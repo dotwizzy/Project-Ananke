@@ -1,0 +1,39 @@
+# Compila a ogni push e pubblica l'installatore come artefatto.
+#
+# Gira su windows-latest e usa lo stesso compilatore della macchina di
+# sviluppo: quello del .NET Framework, gia presente in Windows. Nessuna
+# dipendenza da installare, nessun SDK da scaricare - se questa build passa,
+# passa anche su un computer appena formattato.
+name: build
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile
+        shell: powershell
+        run: .\build.ps1
+
+      - name: Check the outputs exist
+        shell: powershell
+        run: |
+          $exe = 'dist\Ananke\Ananke.exe'
+          $setup = 'dist\Ananke-Setup.exe'
+          foreach ($f in $exe, $setup) {
+            if (-not (Test-Path $f)) { throw "missing: $f" }
+            "{0,-28} {1,8:N0} bytes" -f $f, (Get-Item $f).Length
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ananke-Setup
+          path: dist/Ananke-Setup.exe
+          if-no-files-found: error

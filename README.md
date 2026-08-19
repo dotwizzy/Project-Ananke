@@ -1,43 +1,47 @@
-﻿# Project Ananke
+<div align="center">
 
-> *Organon theion pros to panton kratein*
+<img src="docs/logo.png" width="128" alt="Project Ananke">
 
-A native Windows control panel for HP OMEN laptops, written to replace OMEN
-Gaming Hub. It does the things that actually matter — performance profiles,
-fans, sensors, per-zone keyboard RGB, graphics mode — and it costs about
-**20 MB of RAM while idle** instead of 354 MB.
+# Project Ananke
 
-One executable, roughly 150 KB. No installer bundle, no runtime to download,
-no background service, no kernel driver.
+**_Organon theion pros to panton kratein_**
 
-Developed and tested on an HP OMEN 15-gb0xxx (Ryzen 9 8940HX, RTX 5060,
-Windows 11 25H2).
+A native control panel for HP OMEN laptops, written to replace OMEN Gaming Hub.
+
+<img src="https://img.shields.io/badge/Windows-11-0078D4?style=flat-square" alt="Windows 11">
+<img src="https://img.shields.io/badge/executable-153%20KB-A855F7?style=flat-square" alt="153 KB">
+<img src="https://img.shields.io/badge/idle%20RAM-~20%20MB-EC4899?style=flat-square" alt="20 MB idle">
+<img src="https://img.shields.io/badge/dependencies-none-4ADE80?style=flat-square" alt="no dependencies">
+
+</div>
 
 ---
 
+It does the things that actually matter — performance profiles, fans, sensors,
+per-zone keyboard RGB, graphics mode — and it costs about **20 MB of RAM while
+idle** instead of 354 MB.
+
+One executable, 153 KB. No installer bundle to keep around, no runtime to
+download, no background service, no kernel driver. It compiles with the C#
+compiler that is already inside Windows.
+
+> Developed and tested on an **HP OMEN 15-gb0xxx** (Ryzen 9 8940HX, RTX 5060,
+> Windows 11 25H2). Other OMEN models expose different BIOS opcodes — read
+> [Will it work on my laptop?](#will-it-work-on-my-laptop) before installing.
+
 ## Install
 
-Run **Ananke-Setup.exe**. One UAC prompt, one screen, done.
+Download **`Ananke-Setup.exe`** and run it. One UAC prompt, one screen, done.
 
-It installs into `C:\Program Files\Project Ananke`, adds a Start menu entry
-and registers itself under *Settings > Installed apps*, so it uninstalls like
-any other program. The setup is a single file: the program travels inside it
-as an embedded resource, so there is no half a package to hand over. The
-folder you unpacked it from is disposable.
+<div align="center"><img src="docs/setup.png" width="520" alt="The setup window"></div>
 
-It also registers a scheduled task that starts Ananke at logon with high
-privileges and no window. Elevation is not a luxury: the HP BIOS WMI
-interface (`hpqBIntM`) **is not even visible to a normal user** — it reports
-zero instances — so every read would come back empty. The task is how you get
-those rights without a UAC prompt on every start, and it is the same route
-the OEM software takes.
+It installs into `C:\Program Files\Project Ananke`, adds a Start menu entry and
+registers under **Settings → Installed apps**, so it uninstalls like any other
+program. The setup is a single file — the program travels inside it as an
+embedded resource, so there is no half a package to hand over, and the folder
+you downloaded it into is disposable.
 
 Autostart is a choice, both at install time and afterwards from the tray menu.
-The task is registered either way, because the Start menu shortcut goes
-through it: that is what launches the app already elevated.
-
-There is no MSI and no third-party installer toolkit. For a 150 KB program
-the packaging would have outweighed the payload.
 
 ## Using it
 
@@ -45,43 +49,96 @@ the packaging would have outweighed the payload.
 |---|---|
 | **Performance key** (Fn+F1) | Opens the quick panel; press again to cycle Quiet → Balanced → Performance |
 | **OMEN key** (Fn+F2) | Opens the full window; press again to hide it |
-| Ctrl+Alt+F1 / Ctrl+Alt+F2 | The same two things, as a fallback |
-| Ctrl+1 / Ctrl+2 / Ctrl+3 | Switch page while the window is open |
+| `Ctrl`+`Alt`+`F1` / `F2` | The same two things, as a fallback |
+| `Ctrl`+`1` `2` `3` | Switch page while the window is open |
 | Double-click the tray icon | Opens the window |
 
-Closing the window sends it back to the tray rather than quitting, so the
-hotkeys and the quick panel stay alive. Quit from the tray menu.
+Closing the window sends it back to the tray rather than quitting, so the keys
+and the quick panel stay alive. Quit from the tray menu.
 
-**Performance** — CPU and GPU load and temperature, memory, storage, battery,
-both fan speeds. Performance profile, fan mode, Windows-key lock state, cTGP
-and PPAB status.
+### The quick panel
 
-**Keyboard** — the four RGB zones, read back from the BIOS rather than
-remembered in a file. Apply a colour to one zone or to all of them, and turn
-the backlight on and off.
+<div align="center"><img src="docs/quick-panel.png" width="420" alt="Quick panel"></div>
 
-**Graphics** — hybrid or discrete mode (needs a restart) and the discrete
-GPU's readings.
+Your laptop's performance key raises the panel over whatever you are doing;
+each further press moves to the next profile, and it disappears on its own.
+The whole point is not having to open a window to change one setting.
 
-## How it works, and what it cannot do
+### Performance
 
-- **Everything goes through the HP BIOS WMI interface**, the same one the OEM
-  software uses. No EC poking, no kernel driver, nothing installed on the
-  system beyond one executable.
+<div align="center"><img src="docs/performance.png" width="820" alt="Performance page"></div>
+
+CPU and GPU load, temperature and clock, memory, storage, battery, and both
+fan speeds. Performance profile and fan mode, the Windows-key lock state, and
+whether cTGP and PPAB are boosting the discrete GPU.
+
+### Keyboard
+
+<div align="center"><img src="docs/keyboard.png" width="820" alt="Keyboard page"></div>
+
+The four RGB zones, **read back from the BIOS** rather than remembered in a
+file — what you see is what the keyboard actually has, even after a reboot or
+a change made by something else. Apply a colour to one zone or to all of them.
+
+### Graphics
+
+<div align="center"><img src="docs/graphics.png" width="820" alt="Graphics page"></div>
+
+Hybrid or discrete mode, with the vendor of the adapter currently driving the
+display, and the discrete GPU's readings.
+
+## How it works, and what it will not do
+
+Everything goes through the **HP BIOS WMI interface** (`hpqBIntM`), the same one
+the OEM software uses. No embedded-controller poking, no kernel driver, nothing
+installed on the system beyond one executable.
+
+That interface is invisible to a normal user — it reports zero instances — so
+the app has to run elevated. It gets there through a scheduled task registered
+at install time, which is how you get high privileges without a UAC prompt on
+every start, and it is the same route the OEM software takes.
+
+**What it deliberately cannot do:**
+
 - **No custom fan curves.** Writing a curve means talking to the embedded
   controller directly, which on Windows needs a kernel-mode driver. The three
-  fan modes go through the BIOS instead, which is a supported path.
-- **The graphics mode cannot be read back** — the Linux driver says so too.
-  It is inferred from which adapter is currently driving the display.
+  fan modes go through the BIOS instead, which is a supported path. A driver
+  is a line this project does not cross.
+- **No CPU undervolting.** The MSR module the OEM tooling relies on implements
+  Intel only; on this AMD hardware there is nothing to drive.
+- **The graphics mode cannot be read back** — the Linux driver says so too. It
+  is inferred from which adapter is currently driving the display.
 - **The Windows-key lock cannot be written**, only observed. There is no WMI
   command for it: the embedded controller toggles it on Fn+F10 and the system
   only receives a notification. The app follows those notifications and
-  remembers the state.
-- **CPU temperature** comes from the AMD Ryzen Master SDK command-line tool,
-  the only source for it on this machine. Without it that one reading stays
-  empty; everything else works.
-- **While the window is closed nothing is polled**, and the working set is
-  returned to the system. That is where the ~20 MB figure comes from.
+  remembers the state, and its switch is deliberately read-only rather than a
+  control that pretends to work.
+
+**What it does that the OEM software does not:**
+
+- Follows the Windows theme, light or dark, and your accent colour, live
+- Scales properly with DPI and never clips its own content
+- Polls nothing at all while the window is closed, and hands its working set
+  back to the system — that is where the 20 MB figure comes from
+- Starts in the tray in about a second, with no splash screen and no account
+
+## Will it work on my laptop?
+
+Honest answer: **maybe**, and you should expect to check.
+
+The opcodes are read from the Linux `hp-wmi` driver, which supports a whole
+family of OMEN and Victus machines — but individual models answer differently.
+On this one the documented fan-speed query returns zero forever and a
+different opcode works; the keyboard has four zones where the driver allows
+for eight. Yours may differ again.
+
+Nothing here writes anything it has not read back first, and no setting is
+permanent: everything lives in the BIOS and survives uninstalling, so a bad
+outcome is a value you set back, not a machine you broke.
+
+If something reads wrong on your model, open an issue with your exact model
+number — that is genuinely useful, and it is how the list of supported
+machines grows.
 
 ## Building
 
@@ -89,66 +146,41 @@ GPU's readings.
 .\build.ps1
 ```
 
-No SDK required. It compiles with the C# compiler that ships inside Windows
+No SDK required. It compiles with the C# compiler shipped inside Windows
 (`.NET Framework 4.0`, `csc.exe`), which is why the project has no
-dependencies to download. Output lands in `dist\Ananke\` (the program) and `dist\Ananke-Setup.exe` (the installer, with the program embedded in it).
+dependencies to download and why CI needs nothing but a Windows runner.
+
+Output:
+
+- `dist\Ananke\` — the program
+- `dist\Ananke-Setup.exe` — the installer, with the program embedded in it
 
 ```
-src\          C# sources
+src\          C# sources: hardware layer, theme, drawn controls, window
+installer\    the setup program, built by the same script
 resources\    icons and logos
-installer\    the setup program (also built by build.ps1)
-tools\        development helpers (screenshots, task registration)
+tools\        development helpers (screenshots)
+docs\         images used by this page
 ```
 
-## Credits and sources
+The comments in the source are in Italian; the interface, the documentation
+and the commit history are in English. Where something was found by experiment
+rather than read in a document, the reasoning is written next to the code.
+
+## Credits
 
 This project would not exist without the people who reverse-engineered HP's
-WMI interface and wrote it down in public. Everything below was consulted
-directly while building it.
-
-**The Linux kernel `hp-wmi` driver** — `drivers/platform/x86/hp/hp-wmi.c` —
-is where the command families, the opcodes and the request/response layout
-come from. Copyright (C) 2008 Red Hat (Matthew Garrett, `mjg@redhat.com`),
-Copyright (C) 2010, 2011 Anssi Hannula, with portions based on
-`wistron_btns.c` by Miloslav Trmac, Bernhard Rosenkraenzer and Dmitry
-Torokhov, plus everyone who has contributed OMEN and Victus support since.
-That file is also where it is documented that the graphics-mode setting
-cannot be read back, and it is the source of the Windows-key-lock keymap
-entries that first showed the lock is event-driven rather than readable.
-<https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/platform/x86/hp/hp-wmi.c>
-
-**`omenctl-omen15`** by dotwizzy — the Linux CLI this project was originally
-modelled on, and the immediate source of the OMEN opcode set used here.
-<https://github.com/dotwizzy/omenctl-omen15>
-
-**OmenCore** — the open-source OMEN control application. Studying its
-behaviour is what revealed that the fan-RPM query used by other models
-returns nothing on this one, and how the four-zone keyboard table is laid
-out. Its startup log is also where the limits of CPU undervolting on AMD
-hardware became clear.
-
-**PawnIO** — the signed kernel driver OmenCore uses for embedded-controller
-access. Ananke deliberately does not use it, but its existence is what made
-the trade-off explicit: EC access needs a driver, BIOS calls do not.
-
-**NVIDIA Management Library (NVML)** — discrete GPU temperature, load and
-clock, read through `nvml.dll`, which ships with the NVIDIA driver.
-
-**AMD Ryzen Master SDK** — CPU package temperature, via its command-line
-tool. Note that `GetCurrentTemperature` is deprecated but still present in
-the output of `--api GetPMTableData`.
-
-**Windows performance counters** (`GPU Engine`) — total GPU utilisation
-across both adapters, because in hybrid mode the integrated Radeon draws the
-desktop and NVML alone would report zero almost all the time.
-
-Several details in this project were found experimentally rather than read
-anywhere: the fan-speed opcode that actually answers on this model, the fact
-that the colour table takes four zones and not eight, and the event codes the
-OMEN and performance keys emit. Where that happened, the reasoning is written
-down in the comments next to the code, so the next person does not have to
-rediscover it.
+WMI interface in public and wrote it down. The full list, with what came from
+where, is in **[CREDITS.md](CREDITS.md)** — the short version is the Linux
+kernel `hp-wmi` driver (Matthew Garrett / Red Hat, Anssi Hannula, and everyone
+who added OMEN support since), [`omenctl-omen15`](https://github.com/dotwizzy/omenctl-omen15),
+OmenCore, PawnIO, NVML and the AMD Ryzen Master SDK.
 
 ## Licence
 
-Not decided yet. Ask before redistributing.
+**Not decided yet.** Until it is, ask before redistributing.
+
+Worth knowing for whoever decides: the opcodes come from reading a GPL-2.0
+driver. Interface facts are not themselves copyrightable, so this is a
+question of what is fair to the people above rather than a strict legal
+obligation — but it deserves a deliberate answer, not a default one.

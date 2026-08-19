@@ -1,0 +1,39 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before anything else: this is tested on one machine, an HP OMEN
+        15-gb0xxx. Different OMEN models expose different BIOS opcodes, so
+        please always tell me which laptop you have.
+  - type: input
+    id: model
+    attributes:
+      label: Laptop model
+      placeholder: HP OMEN 15-gb0xxx
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Ananke version
+      description: Tray menu, or right-click Ananke.exe, Properties, Details
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what you expected instead
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Contents of %LOCALAPPDATA%\ananke\errore.log if it exists, and of
+        eventi.log if the problem is about the OMEN or performance keys.
+      render: text

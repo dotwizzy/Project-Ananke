@@ -1,0 +1,8 @@
+# Fine riga normalizzate: il repo tiene LF, il checkout su Windows prende CRLF.
+# Senza questo ogni commit da Windows sporcava l'output di git con avvisi.
+* text=auto eol=crlf
+
+# Binari: mai toccati.
+*.png binary
+*.ico binary
+*.exe binary
