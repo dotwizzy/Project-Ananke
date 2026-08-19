@@ -1,0 +1,9 @@
+# Uscita della compilazione: la si rifa con build.ps1 in due secondi.
+dist/
+
+# Roba di Windows e degli editor
+Thumbs.db
+desktop.ini
+*.user
+*.suo
+.vs/
