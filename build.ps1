@@ -75,6 +75,9 @@ foreach ($f in Get-ChildItem $dist -Recurse -File) {
     $risorse += "/resource:$($f.FullName),payload/$rel"
 }
 
+# Il logo dell'intestazione sta a se, fuori dal payload: serve
+# all'installatore, non al programma installato.
+$risorse += "/resource:$(Join-Path $radice 'resources\logo.png'),logo.png"
 $setup = Join-Path $radice 'dist\Ananke-Setup.exe'
 $argSetup = @('/nologo', '/target:winexe', '/optimize+', "/out:$setup",
               "/win32icon:$icona", "/win32manifest:$(Join-Path $radice 'installer\setup.manifest')",

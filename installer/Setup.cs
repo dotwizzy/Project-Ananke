@@ -1,4 +1,4 @@
-// Setup.cs - l'installatore di Project Ananke.
+﻿// Setup.cs - l'installatore di Project Ananke.
 //
 // Un solo file: il programma da installare sta DENTRO questo eseguibile come
 // risorsa incorporata, quindi non c'e una cartella da tenere insieme e non si
@@ -97,14 +97,29 @@ class Finestra : Form
         };
 
         marchio = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom };
+        // Il marchio si carica dal PNG, non dall'icona.
+        //
+        // L'.ico di questo progetto ha tutte le voci compresse in PNG (e cosi
+        // che si fanno le icone moderne), e Icon.ToBitmap() di .NET su quelle
+        // solleva un'eccezione. Finiva nel catch e spariva tutto: sia il logo
+        // sia l'icona della barra del titolo, che veniva assegnata dopo.
         try
         {
-            // L'icona per l'intestazione si prende da se stessi: e la stessa
-            // che finira nel programma installato.
-            marchio.Image = new Icon(Icona(), 128, 128).ToBitmap();
+            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png"))
+                if (s != null)
+                    // Copia indipendente, non l'immagine legata al flusso:
+                    // Image.FromStream pretende che il flusso resti aperto per
+                    // tutta la vita dell'immagine, e chiudendolo subito il
+                    // disegno falliva in silenzio lasciando il riquadro vuoto.
+                    using (var letta = Image.FromStream(s))
+                        marchio.Image = new Bitmap(letta);
         }
         catch { }
 
+        // L'icona della finestra si prende da se stessi: l'eseguibile ce l'ha
+        // gia dentro come risorsa Win32, e quella strada non passa da GDI+.
+        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
+        catch { }
         titolo = new Label { Text = Programma.NOME, AutoSize = true, ForeColor = Tema.Testo };
         motto  = new Label { Text = Programma.MOTTO, AutoSize = true, ForeColor = Tema.Tenue };
 
@@ -136,22 +151,6 @@ class Finestra : Form
 
         Shown += delegate { Disponi(); };
         Disponi();
-    }
-
-    static string Icona()
-    {
-        // L'icona vive dentro l'eseguibile: per usarla come immagine la si
-        // scrive in una cartella temporanea, che tanto e piccola.
-        string f = Path.Combine(Path.GetTempPath(), "ananke-setup.ico");
-        try
-        {
-            using (var s = Assembly.GetExecutingAssembly()
-                                   .GetManifestResourceStream("payload/resources/ananke.ico"))
-            using (var d = File.Create(f))
-                s.CopyTo(d);
-        }
-        catch { }
-        return f;
     }
 
     Button Pulsante(string testo, bool principale)

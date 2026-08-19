@@ -1,0 +1,19 @@
+name: Idea
+description: Something that could be there and is not
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like it to do
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What are you trying to achieve
+      description: |
+        The reason matters more than the feature: there may already be a way,
+        or a better one. Some things are also impossible without a kernel
+        driver, and that is a line this project does not cross - see the
+        README.
