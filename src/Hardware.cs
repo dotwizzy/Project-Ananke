@@ -41,7 +41,11 @@ using System.Text.RegularExpressions;
 // che nella sua uscita include comunque la riga della temperatura.
 static class Ryzen
 {
-    const string CLI = @"C:\Program Files\AMD\RyzenMasterSDK\AMDRyzenMasterCLI\bin-prebuilt\AMDRyzenMasterCLI.exe";
+    // Percorso ricavato da Windows, non scritto a mano: su un altro computer
+    // "Program Files" puo stare su un altro disco o avere un altro nome.
+    static readonly string CLI = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+        @"AMD\RyzenMasterSDK\AMDRyzenMasterCLI\bin-prebuilt\AMDRyzenMasterCLI.exe");
     static double ultima; static DateTime quando = DateTime.MinValue;
     static readonly Regex RE = new Regex(@"GetCurrentTemperature[\s\.]+([0-9]+[\.,][0-9]+)\s*Celsius",
                                          RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -320,7 +324,10 @@ static class Sistema
     public static double[] Disco()
     {
         ulong lib, tot, totLib;
-        GetDiskFreeSpaceEx("C:\\", out lib, out tot, out totLib);
+        // Il disco di sistema, non "C:" per forza: non e detto che Windows sia
+        // installato li.
+        string radice = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.System));
+        GetDiskFreeSpaceEx(radice, out lib, out tot, out totLib);
         return new[] { (double)(tot - totLib), (double)tot };
     }
     public static double[] Batteria()

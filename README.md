@@ -1,4 +1,4 @@
-# Project Ananke
+﻿# Project Ananke
 
 > *Organon theion pros to panton kratein*
 
@@ -17,18 +17,27 @@ Windows 11 25H2).
 
 ## Install
 
-Double-click **INSTALL.cmd**. One UAC prompt, once.
+Run **Ananke-Setup.exe**. One UAC prompt, one screen, done.
 
-It registers a scheduled task that starts Ananke at logon with high
+It installs into `C:\Program Files\Project Ananke`, adds a Start menu entry
+and registers itself under *Settings > Installed apps*, so it uninstalls like
+any other program. The setup is a single file: the program travels inside it
+as an embedded resource, so there is no half a package to hand over. The
+folder you unpacked it from is disposable.
+
+It also registers a scheduled task that starts Ananke at logon with high
 privileges and no window. Elevation is not a luxury: the HP BIOS WMI
 interface (`hpqBIntM`) **is not even visible to a normal user** — it reports
-zero instances — so every read would come back empty. The scheduled task is
-how you get those rights without a UAC prompt on every start, and it is the
-same route the OEM software takes.
+zero instances — so every read would come back empty. The task is how you get
+those rights without a UAC prompt on every start, and it is the same route
+the OEM software takes.
 
-Autostart is a choice: turn it off any time from the tray menu.
+Autostart is a choice, both at install time and afterwards from the tray menu.
+The task is registered either way, because the Start menu shortcut goes
+through it: that is what launches the app already elevated.
 
-To remove it: **UNINSTALL.cmd**.
+There is no MSI and no third-party installer toolkit. For a 150 KB program
+the packaging would have outweighed the payload.
 
 ## Using it
 
@@ -82,12 +91,12 @@ GPU's readings.
 
 No SDK required. It compiles with the C# compiler that ships inside Windows
 (`.NET Framework 4.0`, `csc.exe`), which is why the project has no
-dependencies to download. Output lands in `dist\Ananke\`.
+dependencies to download. Output lands in `dist\Ananke\` (the program) and `dist\Ananke-Setup.exe` (the installer, with the program embedded in it).
 
 ```
 src\          C# sources
 resources\    icons and logos
-installer\    INSTALL.cmd / UNINSTALL.cmd and their scripts
+installer\    the setup program (also built by build.ps1)
 tools\        development helpers (screenshots, task registration)
 ```
 
