@@ -32,6 +32,10 @@ for ($i = 0; $i -lt 20; $i++) {
     Start-Sleep -Milliseconds 400
 }
 
+# La cartella si rifa da zero a ogni giro: senza, i file di una versione
+# precedente restavano dentro e finivano perfino incorporati nell'installatore
+# (i vecchi INSTALL.cmd hanno viaggiato dentro Setup.exe per un giro intero).
+if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $dist 'resources\icons') | Out-Null
 
 # L'ordine dei sorgenti non conta per csc, ma tenerlo stabile rende leggibili
@@ -58,14 +62,37 @@ foreach ($f in 'ananke.ico', 'omenlogo.png', 'gpu-amd.png', 'gpu-nvidia.png') {
 foreach ($f in 'performance.png', 'keyboard.png', 'gpu.png') {
     Copy-Item (Join-Path $radice "resources\icons\$f") (Join-Path $dist 'resources\icons') -Force
 }
-Copy-Item (Join-Path $radice 'installer\*') $dist -Force
 Copy-Item (Join-Path $radice 'README.md') $dist -Force -EA SilentlyContinue
 
+# ------------------------------------------------------------- installatore
+# Setup.exe si porta dentro tutto il contenuto di dist\Ananke come risorse
+# incorporate: chi lo riceve ha un file solo e non puo consegnarne meta.
+# Il nome della risorsa e il percorso relativo, cosi lo scompattatore sa dove
+# rimettere ogni cosa senza un elenco scritto da un'altra parte.
+$risorse = @()
+foreach ($f in Get-ChildItem $dist -Recurse -File) {
+    $rel = $f.FullName.Substring($dist.Length + 1).Replace('\', '/')
+    $risorse += "/resource:$($f.FullName),payload/$rel"
+}
+
+$setup = Join-Path $radice 'dist\Ananke-Setup.exe'
+$argSetup = @('/nologo', '/target:winexe', '/optimize+', "/out:$setup",
+              "/win32icon:$icona", "/win32manifest:$(Join-Path $radice 'installer\setup.manifest')",
+              '/reference:System.dll', '/reference:System.Drawing.dll',
+              '/reference:System.Windows.Forms.dll', '/reference:System.Core.dll') +
+            $risorse +
+            @((Join-Path $radice 'src\Tema.cs'), (Join-Path $radice 'src\TemaSistema.cs'),
+              (Join-Path $radice 'src\Anello.cs'), (Join-Path $radice 'installer\Lavoro.cs'),
+              (Join-Path $radice 'installer\Setup.cs'))
+& $csc $argSetup
+if ($LASTEXITCODE -ne 0) { Write-Host 'COMPILAZIONE INSTALLATORE FALLITA' -ForegroundColor Red; exit 1 }
+
 $v = (Get-Item $exe).VersionInfo.FileVersion
-$kb = (Get-ChildItem $dist -Recurse -File | Measure-Object Length -Sum).Sum / 1KB
+$kb = (Get-ChildItem (Join-Path $radice 'dist\Ananke') -Recurse -File | Measure-Object Length -Sum).Sum / 1KB
 Write-Host ''
 Write-Host ("  Project Ananke {0} pronto in {1}" -f $v, $dist) -ForegroundColor Green
-Write-Host ("  {0:N0} KB in tutto" -f $kb)
+Write-Host ("  {0:N0} KB la cartella" -f $kb)
+Write-Host ("  {0:N0} KB l'installatore: {1}" -f ((Get-Item $setup).Length / 1KB), $setup)
 
 if ($Avvia) {
     # Avvio diretto e non tramite il task: se l'utente ha spento l'avvio
