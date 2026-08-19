@@ -68,7 +68,10 @@ $p = Get-Process Ananke -EA SilentlyContinue | Select-Object -First 1
 if (-not $p) { Write-Output 'Ananke non e in esecuzione'; exit 1 }
 # Adesso l app parte nascosta nel vassoio: se non c e finestra la si fa aprire
 # con la sua stessa scorciatoia, che e l unico modo dall esterno.
-if ($p.MainWindowHandle -eq [IntPtr]::Zero) {
+# Non basta che ci sia UNA finestra: quando l'app e nel vassoio,
+# MainWindowHandle finisce per puntare a una finestra di servizio (un
+# tooltip), e si fotografava quella. Si pretende il titolo giusto.
+if ($p.MainWindowHandle -eq [IntPtr]::Zero -or $p.MainWindowTitle -ne 'Project Ananke') {
     Add-Type @"
 using System;
 using System.Runtime.InteropServices;
@@ -82,8 +85,9 @@ public class Tasti2 {
     [Tasti2]::keybd_event(0x71, 0, 2, [IntPtr]::Zero)
     [Tasti2]::keybd_event(0x12, 0, 2, [IntPtr]::Zero)
     [Tasti2]::keybd_event(0x11, 0, 2, [IntPtr]::Zero)
-    Start-Sleep -Milliseconds 2000
-    $p = Get-Process Ananke -EA SilentlyContinue | Select-Object -First 1
+    Start-Sleep -Milliseconds 2500
+    $p = Get-Process Ananke -EA SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Project Ananke' } | Select-Object -First 1
+    if (-not $p) { Write-Output 'la finestra non si e aperta'; exit 1 }
 }
 $h = $p.MainWindowHandle
 if ($h -eq [IntPtr]::Zero) { Write-Output 'finestra non trovata'; exit 1 }
