@@ -23,13 +23,18 @@
 //     [3] 3          tail
 //     [4] payload    the profile number, for the calls that carry one
 //
-// Reading is write-then-read: the request goes out as a feature report and
-// the answer comes back in the next one, with the value at byte 4.
+// Reading is write-then-read, and the device answers ONE REQUEST BEHIND: send
+// "which profile are you on", read, and what comes back is the answer to
+// whatever was asked before it. So every read is checked against its question
+// and asked again until the reply matches. Reading once and trusting it is
+// how the profile first came out as zero and every profile came back holding
+// the previous one's effects.
 //
-// Nothing here writes an EFFECT. Choosing what profile 3 looks like is a much
-// larger conversation, and this program has no business rewriting presets the
-// owner set up in Lenovo's software. It selects between them, which is
-// exactly what the key does.
+// Writing an effect (0xCB) is the same frame with a description after it: one
+// effect, its speed and direction, its colours, and the list of zones it
+// covers. The zone list is never invented - the profile is read first and its
+// own list handed straight back - so the only bytes that change are the ones
+// being asked to change.
 
 using System;
 using System.Collections.Generic;
@@ -292,9 +297,15 @@ static class SpectrumKeyboard
 
     public const int PROFILE_COUNT = 6;
 
-    // Brightness as the keyboard itself counts it, which is not the same
-    // scale as the BIOS lighting interface uses. Left here because it is the
-    // one the profiles respect.
+    // Brightness as the keyboard itself counts it: TEN steps, 0 to 9.
+    //
+    // This is why the BIOS backlight switch appeared to do nothing. That
+    // interface has its own three-level idea of brightness, it accepts a
+    // level and reads it back unchanged, and the keyboard pays it no
+    // attention whatsoever - it was sitting at 9 the entire time. The scale
+    // that moves the light is this one.
+    public const int BRIGHTNESS_MAX = 9;
+
     public static int Brightness()
     {
         return Ask(OP_GET_BRIGHTNESS);
@@ -302,7 +313,7 @@ static class SpectrumKeyboard
 
     public static bool SetBrightness(int level)
     {
-        if (level < 0 || level > 2) return false;
+        if (level < 0 || level > BRIGHTNESS_MAX) return false;
         return Tell(OP_BRIGHTNESS, level);
     }
 
@@ -340,7 +351,9 @@ static class SpectrumKeyboard
         return "effect " + type;
     }
 
-    static readonly string[] SPEED_NAMES = { "-", "slowest", "slow", "medium", "fast" };
+    // Zero means the effect has no speed at all - a static colour does not
+    // travel - and one to three are the three the keyboard offers.
+    static readonly string[] SPEED_NAMES = { "-", "slow", "medium", "fast" };
     public static string SpeedName(int speed)
     {
         if (speed >= 0 && speed < SPEED_NAMES.Length) return SPEED_NAMES[speed];
@@ -352,6 +365,145 @@ static class SpectrumKeyboard
         byte[] response = Raw(OP_EFFECT, profile);
         if (response == null) return new Effect[0];
         return Parse(response);
+    }
+
+    // The effect types the keyboard knows, by the numbers it uses.
+    public const int EFFECT_OFF = 255;
+    public const int EFFECT_SCREW_RAINBOW = 1, EFFECT_RAINBOW_WAVE = 2, EFFECT_COLOUR_CHANGE = 3;
+    public const int EFFECT_COLOUR_PULSE = 4, EFFECT_COLOUR_WAVE = 5, EFFECT_SMOOTH = 6;
+    public const int EFFECT_RAIN = 7, EFFECT_RIPPLE = 8, EFFECT_AUDIO_BOUNCE = 9;
+    public const int EFFECT_AUDIO_RIPPLE = 10, EFFECT_ALWAYS_ON = 11, EFFECT_TYPE_LIGHTING = 12;
+
+    // Colour mode: none, let the keyboard pick, or use the list given.
+    public const int COLOUR_NONE = 0, COLOUR_RANDOM = 1, COLOUR_LIST = 2;
+    // Direction, for the effects that travel.
+    public const int DIR_NONE = 0, DIR_BOTTOM_TO_TOP = 1, DIR_TOP_TO_BOTTOM = 2;
+    public const int DIR_RIGHT_TO_LEFT = 3, DIR_LEFT_TO_RIGHT = 4;
+
+    const byte OP_EFFECT_CHANGE = 0xCB;
+
+    // Write an effect into one of the six profiles.
+    //
+    // The key list is not invented: the profile is read first and its own
+    // zone list is reused, so whatever the keyboard thinks it has - 24 zones
+    // here - is exactly what comes back to it. The only bytes that change are
+    // the ones being asked to change.
+    //
+    // The size byte is the one thing this cannot simply copy. The Lenovo
+    // tooling writes the total length; the device reports back four less than
+    // that, which is the header it does not count. Rather than pick a side,
+    // the write is tried one way, read back, and tried the other way if the
+    // keyboard did not take it. Two attempts cost nothing and guessing wrong
+    // silently costs an evening.
+    public static bool SetEffect(int profile, int effectType, int speed,
+                                 int direction, int colourMode, int[] colours)
+    {
+        if (profile < 1 || profile > PROFILE_COUNT) return false;
+
+        ushort[] keys = Zones(profile);
+        if (keys == null || keys.Length == 0) return false;
+
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            byte[] frame = BuildEffect(profile, effectType, speed, direction,
+                                       colourMode, colours, keys, attempt == 0);
+            lock (gate)
+            {
+                IntPtr h = Handle();
+                if (h == INVALID_HANDLE) return false;
+                if (!SetFeature(h, frame)) { LastNote = "set failed"; continue; }
+            }
+
+            // Ask the keyboard what it now holds. This is the whole point:
+            // the device accepts writes it does not act on, and the only
+            // honest confirmation is reading the profile back.
+            System.Threading.Thread.Sleep(150);
+            Effect[] now = Effects(profile);
+            if (now.Length > 0 && now[0].Type == effectType)
+            {
+                LastNote = "ok";
+                return true;
+            }
+        }
+
+        LastNote = "the keyboard did not take the effect";
+        return false;
+    }
+
+    // The zone list a profile already holds, which is the list to give back.
+    public static ushort[] Zones(int profile)
+    {
+        byte[] response = Raw(OP_EFFECT, profile);
+        if (response == null) return null;
+        try
+        {
+            int i = 7;
+            i++;                    // effect number
+            i += 13;                // the effect header
+            int colours = response[i++];
+            i += colours * 3;
+            int count = response[i++];
+            if (count < 1 || count > 200 || i + count * 2 > response.Length) return null;
+            ushort[] keys = new ushort[count];
+            for (int k = 0; k < count; k++)
+            {
+                keys[k] = (ushort)(response[i] | (response[i + 1] << 8));
+                i += 2;
+            }
+            return keys;
+        }
+        catch { return null; }
+    }
+
+    static byte[] BuildEffect(int profile, int effectType, int speed, int direction,
+                              int colourMode, int[] colours, ushort[] keys, bool countHeader)
+    {
+        byte[] b = new byte[REPORT_SIZE];
+        int i = 0;
+        b[i++] = REPORT_ID;
+        b[i++] = OP_EFFECT_CHANGE;
+        int sizeAt = i; b[i++] = 0;      // filled in at the end
+        b[i++] = TAIL;
+
+        b[i++] = (byte)profile;
+        b[i++] = 1;
+        b[i++] = 1;
+
+        b[i++] = 1;                      // effect number
+
+        // The odd bytes between the fields are not padding - they are field
+        // markers, counting 1 to 6 - and the keyboard expects them.
+        b[i++] = 6; b[i++] = 1;
+        b[i++] = (byte)effectType;
+        b[i++] = 2;
+        b[i++] = (byte)speed;
+        b[i++] = 3;
+        b[i++] = 0;                      // clockwise direction, unused here
+        b[i++] = 4;
+        b[i++] = (byte)direction;
+        b[i++] = 5;
+        b[i++] = (byte)colourMode;
+        b[i++] = 6;
+        b[i++] = 0;
+
+        int colourCount = colours == null ? 0 : colours.Length;
+        b[i++] = (byte)colourCount;
+        for (int c = 0; c < colourCount; c++)
+        {
+            b[i++] = (byte)((colours[c] >> 16) & 0xFF);
+            b[i++] = (byte)((colours[c] >> 8) & 0xFF);
+            b[i++] = (byte)(colours[c] & 0xFF);
+        }
+
+        b[i++] = (byte)keys.Length;
+        for (int k = 0; k < keys.Length; k++)
+        {
+            b[i++] = (byte)(keys[k] & 0xFF);
+            b[i++] = (byte)(keys[k] >> 8);
+        }
+
+        b[sizeAt] = (byte)((countHeader ? i : i - 4) % 255);
+        return b;
     }
 
     // The first bytes of a profile's description, as they arrive. Reading a

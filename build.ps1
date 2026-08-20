@@ -40,7 +40,8 @@ New-Item -ItemType Directory -Force (Join-Path $dist 'resources\icons') | Out-Nu
 # The order of the sources does not matter to csc, but keeping it stable makes
 # the error messages readable.
 $sources = 'Version', 'Resources', 'Startup', 'Hardware', 'SystemTheme', 'Theme',
-           'Controls', 'FanCurveEditor', 'SpectrumKeyboard', 'Tray', 'MainWindow', 'Program' |
+           'Controls', 'FanCurveEditor', 'SpectrumKeyboard', 'LightingLibrary', 'AboutWindow',
+           'Tray', 'MainWindow', 'Program' |
            ForEach-Object { Join-Path $root "src\$_.cs" }
 
 # The arguments are built as an array: written inline, PowerShell does not

@@ -48,6 +48,44 @@ static class Lighting
 
         if (args[0] == "profiles") { Profiles(); return; }
 
+        // lighting effect <profile> <type> [speed] [direction] [colour]
+        if (args[0] == "effect" && args.Length >= 3)
+        {
+            int profile = Int(args[1]);
+            int type = Int(args[2]);
+            int speed = args.Length > 3 ? Int(args[3]) : 2;
+            int direction = args.Length > 4 ? Int(args[4]) : SpectrumKeyboard.DIR_LEFT_TO_RIGHT;
+            int[] colours = null;
+            int mode = SpectrumKeyboard.COLOUR_NONE;
+            if (args.Length > 5)
+            {
+                int rgb = System.Convert.ToInt32(args[5].TrimStart('#'), 16);
+                colours = new int[] { rgb };
+                mode = SpectrumKeyboard.COLOUR_LIST;
+            }
+            else if (type == SpectrumKeyboard.EFFECT_RAINBOW_WAVE
+                     || type == SpectrumKeyboard.EFFECT_SCREW_RAINBOW)
+            {
+                // The rainbow effects bring their own colours; asking for a
+                // list as well is how you get one colour instead of all of
+                // them.
+                mode = SpectrumKeyboard.COLOUR_NONE;
+            }
+
+            Console.WriteLine("  writing " + SpectrumKeyboard.EffectName(type)
+                              + " into profile " + profile + "...");
+            bool ok = SpectrumKeyboard.SetEffect(profile, type, speed, direction, mode, colours);
+            Console.WriteLine("  " + (ok ? "the keyboard took it" : "refused")
+                              + "   [" + SpectrumKeyboard.LastNote + "]");
+            if (ok)
+            {
+                SpectrumKeyboard.SetProfile(profile);
+                Thread.Sleep(500);
+            }
+            Profiles();
+            return;
+        }
+
         if (args[0] == "sweep") { Sweep(); return; }
 
         if (args[0] == "brightness" && args.Length > 1)

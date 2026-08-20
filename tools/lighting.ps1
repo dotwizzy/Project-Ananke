@@ -5,7 +5,8 @@
 #   .\tools\lighting.ps1 -Sweep              step through all six, then restore
 #   .\tools\lighting.ps1 -Brightness 2       BIOS backlight: 0 off, 1 dim, 2 bright
 
-param([int]$Profile = 0, [switch]$Sweep, [int]$Brightness = -1, [switch]$Debug2, [switch]$Profiles)
+param([int]$Profile = 0, [switch]$Sweep, [int]$Brightness = -1, [switch]$Debug2, [switch]$Profiles,
+      [int]$Effect = -1, [int]$Into = 0, [int]$Speed = 2, [int]$Direction = 4, [string]$Colour = '')
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -22,7 +23,12 @@ New-Item -ItemType Directory -Force (Join-Path $root 'dist') | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Host 'BUILD FAILED' -ForegroundColor Red; exit 1 }
 
 $arguments = @()
-if ($Debug2) { $arguments += 'debug' }
+if ($Effect -ge 0 -and $Into -gt 0) {
+    $arguments += 'effect'; $arguments += "$Into"; $arguments += "$Effect"
+    $arguments += "$Speed"; $arguments += "$Direction"
+    if ($Colour) { $arguments += $Colour }
+}
+elseif ($Debug2) { $arguments += 'debug' }
 elseif ($Profiles) { $arguments += 'profiles' }
 elseif ($Sweep) { $arguments += 'sweep' }
 elseif ($Brightness -ge 0) { $arguments += 'brightness'; $arguments += "$Brightness" }

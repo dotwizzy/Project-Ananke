@@ -58,8 +58,12 @@ class MainWindow : Form
 
     // Keyboard page.
     Card cardBacklight, cardLocks;
-    Segmented selBacklight, selSpectrum;
+    Segmented selBacklight, selSpectrum, selGroup;
     DataRow rowEffect, rowEffectDetail;
+    Card cardLibrary;
+    ProfileList profileList;
+    PillButton buttonExport, buttonImport;
+    Label noteLibrary;
     Toggle toggleWinKey, toggleTouchpad;
     Label labBacklight, noteKeyboard;
 
@@ -166,9 +170,22 @@ class MainWindow : Form
         };
 
         BuildSidebar();
-        content = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background };
+        // Neither of these is docked, and that is the fix for the sidebar
+        // being clipped mid-resize.
+        //
+        // With Dock, WinForms decides the two rectangles in its own order and
+        // Arrange changes the sidebar's width from inside a layout pass, so
+        // the content panel was sized against a sidebar width that no longer
+        // held. Being added first it also sits ON TOP in the z-order, so when
+        // the two overlapped it was the sidebar that vanished - the strip was
+        // still there, painted over.
+        //
+        // Placed by hand there is one arithmetic, in one place, and no order
+        // to get wrong.
+        content = new Panel { BackColor = Theme.Background };
         Controls.Add(content);
         Controls.Add(sidebar);
+        sidebar.BringToFront();
 
         pageTitle = new Label
         {
@@ -186,7 +203,11 @@ class MainWindow : Form
         foreach (Panel p in new Panel[] { pagePerf, pageCool, pageKeys, pageGpu }) content.Controls.Add(p);
         ShowPage(0);
 
-        content.Resize += delegate { Arrange(); };
+        // The FORM, not the content panel. With nothing docked, resizing the
+        // window no longer moves the panel by itself - and the panel is only
+        // resized from inside Arrange, so listening to it would be listening
+        // to an echo of this program rather than to the user.
+        Resize += delegate { Arrange(); };
         Shown += delegate { SystemTheme.Reread(); ApplyTheme(); Arrange(); };
         DpiChanged += delegate { Arrange(); };
         Arrange();
@@ -210,7 +231,7 @@ class MainWindow : Form
 
     void BuildSidebar()
     {
-        sidebar = new Panel { Dock = DockStyle.Left, Width = 64, BackColor = Theme.Sidebar };
+        sidebar = new Panel { Width = 64, BackColor = Theme.Sidebar };
         string[] icons = { "performance", null, "keyboard", "gpu" };
         nav = new NavIcon[icons.Length];
         for (int i = 0; i < icons.Length; i++)
@@ -231,14 +252,7 @@ class MainWindow : Form
 
         // At the bottom, set apart: what this machine is.
         aboutIcon = new NavIcon();
-        aboutIcon.Click += delegate
-        {
-            MessageBox.Show(Settings.SystemDescription()
-                            + "\n\nProject Ananke " + Version.Number + " — " + Version.Edition
-                            + "\nTested on " + Version.TestedOn
-                            + "\n\nOrganon theion pros to panton kratein",
-                            "Project Ananke", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        };
+        aboutIcon.Click += delegate { ShowAbout(); };
         sidebar.Controls.Add(aboutIcon);
     }
 
@@ -258,6 +272,10 @@ class MainWindow : Form
         // for the timer: that would be a second of empty boxes.
         if (index != 0 && clock != null) Sample();
         if (index == 1) LoadCurve();
+        if (index == 2)
+        {
+            LoadLibrary();
+        }
         if (index == 2 && selSpectrum != null)
         {
             int now = SpectrumKeyboard.Profile();
@@ -401,8 +419,13 @@ class MainWindow : Form
 
         labBacklight = new Label
         { Text = "BACKLIGHT", ForeColor = Theme.Faint, AutoSize = true, Font = Theme.Heading(8f) };
-        selBacklight = new Segmented { Items = new string[] { "Off", "Low", "High" }, Selected = -1 };
-        selBacklight.Chosen += delegate(object s, int i) { Firmware.SetBacklightLevel(i); };
+        // Four steps off a ten-step scale. The keyboard counts brightness 0
+        // to 9 and the BIOS interface counts 0 to 2 and is ignored by the
+        // hardware, so this drives the keyboard and only falls back to the
+        // BIOS on a machine with no Spectrum device.
+        selBacklight = new Segmented
+        { Items = new string[] { "Off", "Low", "Medium", "High" }, Selected = -1 };
+        selBacklight.Chosen += delegate(object s, int i) { SetBacklight(i); };
         p.Controls.Add(labBacklight); p.Controls.Add(selBacklight);
 
         // The six hardware profiles, straight from the keyboard.
@@ -421,6 +444,7 @@ class MainWindow : Form
             {
                 SpectrumKeyboard.SetProfile(i + 1);
                 DescribeProfile(i + 1);
+                Osd("Lighting profile " + (i + 1) + " · " + rowEffect.Value);
                 Sample();
             };
             cardBacklight.Controls.Add(selSpectrum);
@@ -433,24 +457,52 @@ class MainWindow : Form
         noteKeyboard = new Label
         {
             ForeColor = Theme.Faint, AutoSize = false,
-            Text = "These are the keyboard's own profiles, read out of the device: the same six "
-                 + "Fn+Space cycles through, and pressing the key moves this selector too. What "
-                 + "each one contains is read, not assumed - effect, speed, colours and how many "
-                 + "of the 24 zones it covers.\r\n\r\nAnanke selects between them and does not "
-                 + "rewrite them. Authoring an effect is a much larger conversation with the "
-                 + "device, and overwriting presets somebody set up in Lenovo's software would "
-                 + "be a poor way to start."
+            Text = "The keyboard's own six profiles - the ones Fn+Space cycles through, read "
+                 + "from the device rather than remembered."
         };
         cardBacklight.Controls.Add(noteKeyboard);
         p.Controls.Add(cardBacklight);
+
+        // The library. Six slots is a hardware limit; a library above them is
+        // not, and picking one here writes it into whichever slot is selected
+        // above - so all six can be anything.
+        cardLibrary = new Card { Title = "LIBRARY" };
+        string[] groups = LightingLibrary.Groups();
+        selGroup = new Segmented { Items = groups, Selected = 0 };
+        selGroup.Chosen += delegate { LoadLibrary(); };
+        cardLibrary.Controls.Add(selGroup);
+
+        profileList = new ProfileList();
+        profileList.Chosen += delegate(object s, int i) { ApplyLibraryProfile(i); };
+        cardLibrary.Controls.Add(profileList);
+
+        buttonExport = new PillButton { Caption = "Export slots" };
+        buttonExport.Click += delegate { ExportLighting(); };
+        buttonImport = new PillButton { Caption = "Import" };
+        buttonImport.Click += delegate { ImportLighting(); };
+        cardLibrary.Controls.Add(buttonExport);
+        cardLibrary.Controls.Add(buttonImport);
+
+        noteLibrary = new Label
+        {
+            ForeColor = Theme.Faint, AutoSize = false,
+            Text = "Choosing one writes it into the slot selected above, and the slot is read "
+                 + "back before it is called done.\r\n\r\nExport writes all six slots to a plain "
+                 + "text file in %LOCALAPPDATA%\\ananke\\lighting - readable, editable, and "
+                 + "small enough to paste into a message. Import puts one back."
+        };
+        cardLibrary.Controls.Add(noteLibrary);
+        p.Controls.Add(cardLibrary);
 
         // These two belong with the keyboard, not with the performance page:
         // they are what the keyboard does, not what the machine costs.
         cardLocks = new Card { Title = "LOCKS" };
         toggleWinKey = new Toggle { Caption = "Windows key lock" };
-        toggleWinKey.Changed += delegate(object s, bool v) { Firmware.WindowsKeyLocked(v); };
+        toggleWinKey.Changed += delegate(object s, bool v)
+        { Firmware.WindowsKeyLocked(v); Osd(v ? "Windows key locked" : "Windows key unlocked"); };
         toggleTouchpad = new Toggle { Caption = "Touchpad lock", Divider = false };
-        toggleTouchpad.Changed += delegate(object s, bool v) { Firmware.TouchpadLocked(v); };
+        toggleTouchpad.Changed += delegate(object s, bool v)
+        { Firmware.TouchpadLocked(v); Osd(v ? "Touchpad locked" : "Touchpad unlocked"); };
         cardLocks.Controls.Add(toggleWinKey); cardLocks.Controls.Add(toggleTouchpad);
         p.Controls.Add(cardLocks);
         return p;
@@ -492,7 +544,45 @@ class MainWindow : Form
 
     // ------------------------------------------------------------- layout
 
+    // Laying out must not lay out again while it is still going.
+    //
+    // Arrange changes the sidebar's width, and the sidebar is docked, so that
+    // change resizes the content panel, and the content panel's Resize calls
+    // Arrange. Dragging the window edge fed that loop continuously: each pass
+    // read a size the previous pass had just invalidated, and the layout was
+    // computed against numbers that were already stale - which is how the
+    // sidebar ended up clipped halfway through a drag.
+    //
+    // Two fixes, and both are needed. This guard stops the recursion, and the
+    // content width below is computed rather than read, so a pass never
+    // depends on whether the docking has caught up yet.
+    bool arranging, arrangeAgain;
+
     void Arrange()
+    {
+        // A pass asked for while one is running is REMEMBERED, not dropped.
+        // Dropping it was the first attempt and it was worse than the loop it
+        // replaced: the window resized, the nested request was thrown away,
+        // and the layout stayed at the size before last - everything drawn
+        // too large for the window it was in.
+        if (arranging) { arrangeAgain = true; return; }
+
+        arranging = true;
+        try
+        {
+            // Bounded, because a layout that will not settle in four passes
+            // is a layout with a bug in it and spinning would only hide it.
+            for (int pass = 0; pass < 4; pass++)
+            {
+                arrangeAgain = false;
+                ArrangeCore();
+                if (!arrangeAgain) break;
+            }
+        }
+        finally { arranging = false; arrangeAgain = false; }
+    }
+
+    void ArrangeCore()
     {
         // Two distinct factors: positions are in physical pixels and scale
         // with s, but fonts are in pixels here too - see Px - so one number
@@ -516,7 +606,12 @@ class MainWindow : Form
 
         ArrangeSidebar(S, sf);
 
-        int W = content.ClientSize.Width, H = content.ClientSize.Height;
+        // Worked out, not asked for. content.ClientSize is whatever the last
+        // docking pass left behind, and inside this method the sidebar's
+        // width has just changed - so reading it here is reading the past.
+        int W = Math.Max(1, ClientSize.Width - sidebar.Width);
+        int H = Math.Max(1, ClientSize.Height);
+        content.SetBounds(sidebar.Width, 0, W, H);
         int dx = Math.Max(0, (W - S(REF_W - 64)) / 2);
         int dy = Math.Max(0, (H - S(REF_H)) / 2);
         Func<float, int> X = delegate(float v) { return dx + S(v - 64); };
@@ -573,7 +668,9 @@ class MainWindow : Form
     void ArrangeSidebar(Func<float, int> S, float sf)
     {
         int w = S(64);
-        if (sidebar.Width != w) sidebar.Width = w;
+        // The strip is given its whole rectangle, not just a width: nothing
+        // else is deciding its height any more.
+        sidebar.SetBounds(0, 0, w, ClientSize.Height);
         int tile = S(32);
         logo.SetBounds(S(16), S(18), tile, tile);
         logo.Zoom = sf;
@@ -623,27 +720,204 @@ class MainWindow : Form
         if (cardBacklight == null) return;
 
         labBacklight.Font = Px.R(11f * sf);
-        labBacklight.Location = new Point(X(92), Y(78));
-        selBacklight.SetBounds(X(92), Y(100), S(420), S(44));
-        selBacklight.Radius = S(22); selBacklight.Zoom = sf;
+        labBacklight.Location = new Point(X(92), Y(74));
+        selBacklight.SetBounds(X(92), Y(94), S(420), S(40));
+        selBacklight.Radius = S(20); selBacklight.Zoom = sf;
 
-        cardBacklight.SetBounds(X(92), Y(166), S(880), S(268));
+        cardBacklight.SetBounds(X(92), Y(146), S(880), S(116));
         if (selSpectrum != null)
         {
-            selSpectrum.SetBounds(S(24), S(40), S(420), S(44));
-            selSpectrum.Radius = S(22); selSpectrum.Zoom = sf;
-            rowEffect.SetBounds(S(24), S(96), S(420), S(38));
-            rowEffectDetail.SetBounds(S(24), S(134), S(420), S(38));
+            selSpectrum.SetBounds(S(24), S(32), S(400), S(40));
+            selSpectrum.Radius = S(20); selSpectrum.Zoom = sf;
+            rowEffect.SetBounds(S(444), S(28), S(412), S(32));
+            rowEffectDetail.SetBounds(S(444), S(62), S(412), S(32));
             rowEffect.Zoom = rowEffectDetail.Zoom = sf;
         }
-        noteKeyboard.Font = Px.R(11.5f * sf);
-        noteKeyboard.SetBounds(S(476), S(38), S(380), S(212));
+        noteKeyboard.Font = Px.R(11f * sf);
+        noteKeyboard.SetBounds(S(24), S(76), S(400), S(34));
 
-        cardLocks.SetBounds(X(92), Y(452), S(880), S(140));
-        toggleWinKey.SetBounds(S(24), S(40), S(832), S(42));
-        toggleTouchpad.SetBounds(S(24), S(86), S(832), S(42));
+        cardLibrary.SetBounds(X(92), Y(276), S(880), S(258));
+        selGroup.SetBounds(S(24), S(32), S(520), S(38));
+        selGroup.Radius = S(19); selGroup.Zoom = sf;
+        profileList.SetBounds(S(24), S(80), S(520), S(160));
+        profileList.Zoom = sf;
+        noteLibrary.Font = Px.R(11.5f * sf);
+        noteLibrary.SetBounds(S(568), S(32), S(288), S(150));
+        buttonExport.SetBounds(S(568), S(196), S(140), S(38));
+        buttonImport.SetBounds(S(718), S(196), S(138), S(38));
+        buttonExport.Zoom = buttonImport.Zoom = sf;
+
+        cardLocks.SetBounds(X(92), Y(546), S(880), S(84));
+        toggleWinKey.SetBounds(S(24), S(30), S(400), S(40));
+        toggleTouchpad.SetBounds(S(456), S(30), S(400), S(40));
         toggleWinKey.Zoom = toggleTouchpad.Zoom = sf;
-        cardBacklight.Zoom = cardLocks.Zoom = sf;
+        cardBacklight.Zoom = cardLocks.Zoom = cardLibrary.Zoom = sf;
+    }
+
+    // ------------------------------------------------------------- library
+
+    LightingProfile[] shown = new LightingProfile[0];
+
+    void LoadLibrary()
+    {
+        if (profileList == null) return;
+        string[] groups = LightingLibrary.Groups();
+        int g = selGroup.Selected;
+        if (g < 0 || g >= groups.Length) g = 0;
+
+        shown = LightingLibrary.InGroup(groups[g]);
+        string[] names = new string[shown.Length];
+        string[] details = new string[shown.Length];
+        int[][] swatches = new int[shown.Length][];
+        for (int i = 0; i < shown.Length; i++)
+        {
+            names[i] = shown[i].Name;
+            details[i] = shown[i].Summary();
+            swatches[i] = shown[i].Colours;
+        }
+        profileList.Load(names, details, swatches);
+    }
+
+    void ApplyLibraryProfile(int index)
+    {
+        if (index < 0 || index >= shown.Length) return;
+        int slot = selSpectrum == null ? 1 : selSpectrum.Selected + 1;
+        if (slot < 1 || slot > SpectrumKeyboard.PROFILE_COUNT) slot = 1;
+
+        LightingProfile profile = shown[index];
+        if (!LightingLibrary.Apply(profile, slot))
+        {
+            Osd("The keyboard refused " + profile.Name);
+            return;
+        }
+
+        // Selecting the slot again is what makes the keyboard show it. Writing
+        // the effect stores it; it does not switch to it.
+        SpectrumKeyboard.SetProfile(slot);
+        DescribeProfile(slot);
+        Osd(profile.Name + " → slot " + slot);
+    }
+
+    void ExportLighting()
+    {
+        try
+        {
+            string name = "slots-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".ananke";
+            string path = System.IO.Path.Combine(LightingLibrary.Folder(), name);
+            LightingLibrary.Save(path, LightingLibrary.ReadAll());
+            MessageBox.Show("All six slots written to\n\n" + path,
+                            "Project Ananke", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show("Could not export: " + e.Message,
+                            "Project Ananke", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    void ImportLighting()
+    {
+        try
+        {
+            OpenFileDialog dialog = new OpenFileDialog();
+            dialog.InitialDirectory = LightingLibrary.Folder();
+            dialog.Filter = "Ananke lighting (*.ananke)|*.ananke|All files (*.*)|*.*";
+            dialog.Title = "Import keyboard lighting";
+            if (dialog.ShowDialog() != DialogResult.OK) return;
+
+            LightingProfile[] profiles = LightingLibrary.Load(dialog.FileName);
+            if (profiles.Length == 0)
+            {
+                MessageBox.Show("Nothing readable in that file.",
+                                "Project Ananke", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            int written = 0;
+            for (int i = 0; i < profiles.Length && i < SpectrumKeyboard.PROFILE_COUNT; i++)
+                if (LightingLibrary.Apply(profiles[i], i + 1)) written++;
+
+            int active = selSpectrum == null ? 1 : selSpectrum.Selected + 1;
+            if (active >= 1 && active <= SpectrumKeyboard.PROFILE_COUNT)
+            {
+                SpectrumKeyboard.SetProfile(active);
+                DescribeProfile(active);
+            }
+
+            // Says how many landed rather than claiming success: the keyboard
+            // refuses shapes it does not like, and a file written for another
+            // model may hold some of them.
+            MessageBox.Show(written + " of " + profiles.Length + " profiles written to the keyboard.",
+                            "Project Ananke", MessageBoxButtons.OK,
+                            written == profiles.Length ? MessageBoxIcon.Information
+                                                       : MessageBoxIcon.Warning);
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show("Could not import: " + e.Message,
+                            "Project Ananke", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    // Built fresh each time rather than kept: it reads the machine when it
+    // opens, and a window kept from an hour ago would be showing an hour-old
+    // answer to "what is this".
+    void ShowAbout()
+    {
+        try
+        {
+            using (AboutWindow about = new AboutWindow())
+                about.ShowDialog(this);
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show("Could not read the machine: " + e.Message,
+                            "Project Ananke", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    // ------------------------------------------------------------- the toast
+
+    Toast toast;
+
+    // Says on screen what just changed. Made on first use and kept: it
+    // appears and disappears constantly and building a window each time would
+    // be a window built for every keypress.
+    void Osd(string text)
+    {
+        try
+        {
+            if (toast == null) toast = new Toast();
+            toast.Say(text);
+        }
+        catch { }
+    }
+
+    // The four rungs this interface offers, on the keyboard's ten-step scale.
+    static readonly int[] BACKLIGHT_STEPS = { 0, 3, 6, 9 };
+
+    void SetBacklight(int index)
+    {
+        if (index < 0 || index >= BACKLIGHT_STEPS.Length) return;
+
+        if (SpectrumKeyboard.Available())
+            SpectrumKeyboard.SetBrightness(BACKLIGHT_STEPS[index]);
+        else
+            Firmware.SetBacklightLevel(Math.Min(2, index));
+
+        Osd(index == 0 ? "Backlight off" : "Backlight " + selBacklight.Items[index].ToLower());
+        Sample();
+    }
+
+    // Which of the four rungs a raw brightness is nearest.
+    static int BacklightIndex(int level)
+    {
+        if (level < 0) return -1;
+        int best = 0;
+        for (int i = 1; i < BACKLIGHT_STEPS.Length; i++)
+            if (Math.Abs(BACKLIGHT_STEPS[i] - level) < Math.Abs(BACKLIGHT_STEPS[best] - level))
+                best = i;
+        return best;
     }
 
     // What the selected profile holds, read out of the keyboard rather than
@@ -829,6 +1103,7 @@ class MainWindow : Form
         public int GraphicsMode = -1;
         public int BacklightLevel = -1;
         public int SpectrumProfile = -1;
+        public int SpectrumBrightness = -1;
         public bool WinKeyLocked, TouchpadLocked;
         public bool WantKeyboard, WantGraphics, WantCooling;
     }
@@ -870,6 +1145,7 @@ class MainWindow : Form
                 {
                     d.BacklightLevel = Firmware.BacklightLevel();
                     d.SpectrumProfile = SpectrumKeyboard.Profile();
+                    d.SpectrumBrightness = SpectrumKeyboard.Brightness();
                     d.WinKeyLocked = Firmware.WindowsKeyLocked();
                     d.TouchpadLocked = Firmware.TouchpadLocked();
                 }
@@ -887,25 +1163,36 @@ class MainWindow : Form
         {
             double[] gpu = d.Gpu;
             int[] fans = d.Fans;
+
+            // Everything on screen goes through the smoothing first. The raw
+            // readings are what the machine said; these are what a person can
+            // actually read without the numbers dancing.
             double cpuTemp = d.Temperatures != null ? d.Temperatures[0] : 0;
             double gpuTemp = d.Temperatures != null && d.Temperatures[1] > 0
                              ? d.Temperatures[1]
                              : (gpu != null ? gpu[0] : 0);
+            if (cpuTemp > 0) cpuTemp = dampCpuTemp.Next(cpuTemp);
+            if (gpuTemp > 0) gpuTemp = dampGpuTemp.Next(gpuTemp);
 
-            ringCpu.Update(d.CpuLoad, cpuTemp, Ghz(d.CpuMhz));
+            double cpuLoad = dampCpuLoad.Next(d.CpuLoad);
+            double cpuMhz = d.CpuMhz > 0 ? dampCpuMhz.Next(d.CpuMhz) : 0;
+
+            ringCpu.Update(cpuLoad, cpuTemp, Ghz(cpuMhz));
+
             double nv = gpu != null ? gpu[1] : 0;
+            double gpuLoad = dampGpuLoad.Next(nv >= 1 ? nv : Math.Max(nv, d.GpuLoadWindows));
+            double gpuMhz = gpu != null && gpu[2] > 0 ? dampGpuMhz.Next(gpu[2]) : 0;
             // A discrete GPU parked in hybrid mode reports no clock at all,
             // and "0.00 GHz" would read as a broken card rather than a
             // sleeping one. Nothing is shown instead.
-            ringGpu.Update(nv >= 1 ? nv : Math.Max(nv, d.GpuLoadWindows), gpuTemp,
-                           gpu != null ? Ghz(gpu[2]) : "");
+            ringGpu.Update(gpuLoad, gpuTemp, Ghz(gpuMhz));
 
             // The total is the RAM INSTALLED, not what the system can see:
             // a round 32 GB instead of 31.3, because the hardware keeps the
             // rest and watching it vanish from the total looks like a bug.
             double ramTotal = d.RamInstalled > 0 ? d.RamInstalled : d.Ram[1];
-            tileRam.Update(string.Format("{0:N1} / {1:N0} GB",
-                                         d.Ram[0] / 1073741824.0, ramTotal / 1073741824.0),
+            double ramUsed = dampRam.Next(d.Ram[0] / 1073741824.0);
+            tileRam.Update(string.Format("{0:N1} / {1:N0} GB", ramUsed, ramTotal / 1073741824.0),
                            d.Ram[1] > 0 ? d.Ram[0] / d.Ram[1] : 0);
             tileDisk.Update(string.Format("{0:N0} / {1:N0} GB",
                                           d.Disk[0] / 1073741824.0, d.Disk[1] / 1073741824.0),
@@ -921,7 +1208,16 @@ class MainWindow : Form
             // Real rpm. The OMEN reported hundreds and the value had to be
             // multiplied; this firmware answers in rpm and multiplying would
             // have shown a fan spinning at 180000.
-            string fanText = fans != null ? fans[0] + " / " + fans[1] + " rpm" : "--";
+            string fanText = "--";
+            int cpuFanShown = 0;
+            if (fans != null)
+            {
+                // Rounded to ten as well as smoothed: a fan that reads 1847
+                // then 1852 is one fan at one speed.
+                cpuFanShown = (int)Math.Round(dampCpuFan.Next(fans[0]) / 10.0) * 10;
+                int gpuFan = (int)Math.Round(dampGpuFan.Next(fans[1]) / 10.0) * 10;
+                fanText = cpuFanShown + " / " + gpuFan + " rpm";
+            }
             rowFans.Update(fanText, Theme.Text);
 
             rowCpuWatts.Update(d.CpuBudget != null && d.CpuBudget[0] > 0 ? d.CpuBudget[0] + " W" : "--",
@@ -936,10 +1232,10 @@ class MainWindow : Form
 
             int profile = ProfileFromWire(d.WireProfile);
             string profileName = profile >= 0 ? PROFILE_NAMES[profile] : "Unknown";
-            statusLine = profileName + (fans != null ? " · " + fans[0] + " rpm" : "");
+            statusLine = profileName + (fans != null ? " · " + cpuFanShown + " rpm" : "");
             // In the quick panel the three buttons already say the profile:
             // the pill there carries the rpm alone, or the text wraps.
-            rpmLine = fans != null ? fans[0] + " rpm" : "";
+            rpmLine = fans != null ? cpuFanShown + " rpm" : "";
             pill.Update(statusLine);
             if (tray != null) tray.Text = "Ananke · " + statusLine;
             if (quickPanel != null) quickPanel.Refresh(profile, rpmLine);
@@ -961,9 +1257,13 @@ class MainWindow : Form
 
             if (d.WantKeyboard)
             {
-                if (d.BacklightLevel >= 0 && d.BacklightLevel <= 2 &&
-                    selBacklight.Selected != d.BacklightLevel)
-                { selBacklight.Selected = d.BacklightLevel; selBacklight.Invalidate(); }
+                // The keyboard is the authority when it is there; the BIOS
+                // level is only consulted on a machine without one.
+                int rung = d.SpectrumBrightness >= 0
+                           ? BacklightIndex(d.SpectrumBrightness)
+                           : (d.BacklightLevel >= 0 ? Math.Min(3, d.BacklightLevel) : -1);
+                if (rung >= 0 && selBacklight.Selected != rung)
+                { selBacklight.Selected = rung; selBacklight.Invalidate(); }
                 toggleWinKey.Set(d.WinKeyLocked);
                 toggleTouchpad.Set(d.TouchpadLocked);
 
@@ -1003,6 +1303,22 @@ class MainWindow : Form
     {
         return Firmware.ProfileFromWire(wire);
     }
+
+    // ---------------------------------------------------------- smoothing
+
+    // One per figure on screen. The weights are not the same because the
+    // things they measure are not: load is genuinely spiky and should look
+    // responsive, a temperature that appears to jump four degrees in a second
+    // is the sensor talking rather than the chip.
+    readonly Damped dampCpuLoad = new Damped(0.40, 0.6);
+    readonly Damped dampGpuLoad = new Damped(0.40, 0.6);
+    readonly Damped dampCpuTemp = new Damped(0.25, 0.4);
+    readonly Damped dampGpuTemp = new Damped(0.25, 0.4);
+    readonly Damped dampCpuMhz = new Damped(0.30, 8);
+    readonly Damped dampGpuMhz = new Damped(0.30, 8);
+    readonly Damped dampCpuFan = new Damped(0.35, 15);
+    readonly Damped dampGpuFan = new Damped(0.35, 15);
+    readonly Damped dampRam = new Damped(0.35, 0.004);
 
     // ---------------------------------------------------------- watchdog
 
@@ -1152,6 +1468,8 @@ class MainWindow : Form
             startupItem.Checked = Startup.Enabled();
         };
         menu.Items.Add(startupItem);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("About this machine", null, delegate { ShowAbout(); });
         menu.Opening += delegate { startupItem.Checked = Startup.Enabled(); };
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, delegate

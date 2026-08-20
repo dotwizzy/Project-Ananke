@@ -1,0 +1,55 @@
+# Project Ananke keyboard lighting
+# A full six-slot set, as a starting point. Import it from the Keyboard page.
+#
+# One block per slot, in order. effect, speed, direction and colourmode are
+# the keyboard's own numbers - see lighting-templates.md for what they mean.
+# colours are RRGGBB, separated by spaces.
+version = 1
+
+[profile]
+name = Rainbow wave, left to right
+effect = 2          # rainbow wave, brings its own colours
+speed = 2
+direction = 4
+colourmode = 0
+colours =
+
+[profile]
+name = Legion blue, breathing
+effect = 4          # colour pulse
+speed = 2
+direction = 4
+colourmode = 2
+colours = 158DDD
+
+[profile]
+name = Sunset wave
+effect = 5          # colour wave
+speed = 2
+direction = 4
+colourmode = 2
+colours = FF2D2D FF6A00 FFC400
+
+[profile]
+name = Ananke purple, steady
+effect = 11         # always on
+speed = 0
+direction = 4
+colourmode = 2
+colours = A855F7
+
+[profile]
+name = Type lighting
+effect = 12
+speed = 2
+direction = 4
+colourmode = 2
+colours = 22E1FF
+
+[profile]
+name = Off
+effect = 255
+speed = 0
+direction = 4
+colourmode = 0
+colours =
