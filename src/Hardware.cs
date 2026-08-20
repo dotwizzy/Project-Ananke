@@ -1,262 +1,943 @@
-﻿// Hardware.cs - strato hardware di Project Ananke.
+// Hardware.cs - hardware layer of Project Ananke, Legion edition.
 //
-// Estratto tale e quale da OmenBridge.cs, che era il ponte della GUI Python:
-// tutto quello che c e qui dentro e gia stato verificato sulla macchina.
-// Cambia solo chi lo chiama: prima un processo separato via stdin, ora
-// direttamente la finestra, nello stesso processo. Meno RAM, meno pezzi.
+// The OMEN edition of this file spoke to hpqBIntM, HP's BIOS WMI interface,
+// with hand-assembled 128-byte packets. Lenovo publishes the same kind of
+// firmware channel under root\WMI, but as named classes with named methods,
+// so the packet building disappears and the opcodes become method names.
 //
-// Legge comandi riga per riga da stdin e risponde con una riga JSON su stdout.
-// Lo avvia il finto modulo pydbus: un processo solo, vivo quanto la GUI, cosi
-// non si lancia PowerShell a ogni lettura.
+// What replaces what:
+//   fan speeds, temperatures    -> LENOVO_OTHER_METHOD.GetFeatureValue
+//   performance profile         -> LENOVO_GAMEZONE_DATA.Get/SetSmartFanMode
+//   power budget (cTGP, PPAB)   -> GetFeatureValue, per profile
+//   custom fan curve            -> LENOVO_FAN_METHOD.Fan_Set_Table
+//   keyboard backlight          -> LENOVO_LIGHTING_METHOD
+//   graphics mode               -> LENOVO_GAMEZONE_DATA.Get/SetIGPUModeStatus
+//   Windows key lock            -> LENOVO_GAMEZONE_DATA.Get/SetWinKeyStatus
+//   discrete GPU readings       -> nvml.dll, unchanged
+//   load, clock, RAM, disk      -> Win32, unchanged
 //
-// Sostituisce quello che su Fedora fanno il modulo kernel hp-wmi e hwmon:
-//   ventole / profilo / RGB / MUX -> WMI del BIOS HP (hpqBIntM)
-//   temperature                   -> zone termiche ACPI (root\wmi)
-//   temperatura CPU               -> CLI dell SDK Ryzen Master (vedi sotto)
-//   GPU                           -> nvml.dll, senza avviare nvidia-smi
-//   carico e frequenza CPU        -> GetSystemTimes e CallNtPowerInformation
-//   RAM / disco / batteria        -> API Win32 dirette, niente WMI
+// Two things this machine does that the OMEN could not, and they are the
+// reason this port is worth doing rather than a reskin:
 //
-// Va eseguito elevato: hpqBIntM e le zone ACPI non sono leggibili altrimenti.
+//   - A custom fan curve goes through the BIOS. On the OMEN that needed a
+//     kernel driver and the project refused to ship one. Here it is a
+//     supported firmware call, so the line stays uncrossed and the feature
+//     arrives anyway.
+//   - The Windows key lock has a setter. On the OMEN it could only be
+//     watched, because the embedded controller owned it.
+//
+// Two things are worse, and are treated as such rather than papered over:
+//
+//   - GetCPUTemp and GetGPUTemp exist on LENOVO_GAMEZONE_DATA, return
+//     success, and answer zero. Measured on this machine, BIOS RGCN35WW.
+//     The working path is GetFeatureValue, and that is the only one used.
+//   - LENOVO_PANEL_METHOD has no instance here, so the panel controls the
+//     class advertises are not reachable at all.
+//
+// Everything below runs elevated: like hpqBIntM, these classes report zero
+// instances to a normal user and every reading would silently be empty.
 
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Management;
 using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.RegularExpressions;
 
-// Temperatura della CPU.
+// The Lenovo BIOS WMI channel.
 //
-// Su Fedora arriva da k10temp via hwmon. Su Windows non c e un equivalente
-// senza driver: MSAcpi_ThermalZoneTemperature su questa macchina non e
-// implementata (torna zero sensori) e il modulo MSR di PawnIO copre solo Intel.
-//
-// L SDK di AMD Ryzen Master pero e gia installato e porta con se una CLI
-// funzionante. GetCurrentTemperature e deprecata e rimanda a GetPMTableData,
-// che nella sua uscita include comunque la riga della temperatura.
-static class Ryzen
+// One instance per class, fetched once and kept: enumerating root\WMI costs
+// milliseconds and the periodic reading loop would pay it several times a
+// second. One lock guards the whole channel, because a click can land while
+// the background loop is already mid-call and the instances are shared.
+static class Firmware
 {
-    // Percorso ricavato da Windows, non scritto a mano: su un altro computer
-    // "Program Files" puo stare su un altro disco o avere un altro nome.
-    static readonly string CLI = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-        @"AMD\RyzenMasterSDK\AMDRyzenMasterCLI\bin-prebuilt\AMDRyzenMasterCLI.exe");
-    static double ultima; static DateTime quando = DateTime.MinValue;
-    static readonly Regex RE = new Regex(@"GetCurrentTemperature[\s\.]+([0-9]+[\.,][0-9]+)\s*Celsius",
-                                         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    const string SCOPE = @"root\WMI";
 
-    // La CLI di Ryzen Master, se lanciata senza privilegi, non fallisce in
-    // silenzio: apre una finestra di errore "Access Denied". Lanciata dal
-    // ponte dentro la GUI significa un popup in faccia all'utente. Quindi
-    // prima si controlla, e se non siamo elevati non la si chiama affatto.
-    static bool? elevato;
-    static bool Elevato()
+    const string GAMEZONE = "LENOVO_GAMEZONE_DATA";
+    const string OTHER    = "LENOVO_OTHER_METHOD";
+    const string FAN      = "LENOVO_FAN_METHOD";
+    const string LIGHTING = "LENOVO_LIGHTING_METHOD";
+
+    // Feature identifiers, as the firmware numbers them. The low byte pair
+    // selects which profile the value belongs to: 0x01 quiet, 0x02 balanced,
+    // 0x03 performance, 0xFF the custom one. Readings that are the same in
+    // every profile - temperatures, fan speeds - use 0x00.
+    public const uint ID_CPU_TEMPERATURE = 0x05040000;
+    public const uint ID_GPU_TEMPERATURE = 0x05050000;
+    public const uint ID_PCH_TEMPERATURE = 0x05010000;
+    public const uint ID_CPU_FAN_SPEED   = 0x04030001;
+    public const uint ID_GPU_FAN_SPEED   = 0x04030002;
+    public const uint ID_FAN_FULL_SPEED  = 0x04020000;
+    public const uint ID_IGPU_MODE       = 0x00010000;
+    public const uint ID_SUPPORTED_MODES = 0x00070000;
+
+    // Per-profile budgets. Base value, to be combined with the profile byte.
+    public const uint BASE_CPU_SHORT_TERM   = 0x01010000;
+    public const uint BASE_CPU_LONG_TERM    = 0x01020000;
+    public const uint BASE_CPU_PEAK         = 0x01030000;
+    public const uint BASE_CPU_TEMP_LIMIT   = 0x01040000;
+    public const uint BASE_APU_SPPT         = 0x01050000;
+    public const uint BASE_CPU_CROSSLOADING = 0x01060000;
+    public const uint BASE_GPU_PPAB         = 0x02010000;
+    public const uint BASE_GPU_CTGP         = 0x02020000;
+    public const uint BASE_GPU_TEMP_LIMIT   = 0x02030000;
+    public const uint BASE_GPU_DYNAMIC_BOOST = 0x020B0000;
+
+    // Profile numbering, as the firmware wants it on the wire. The UI counts
+    // from zero; this channel counts from one, and the two must not be
+    // confused - asking for "0" here means nothing at all.
+    public const int WIRE_QUIET       = 1;
+    public const int WIRE_BALANCED    = 2;
+    public const int WIRE_PERFORMANCE = 3;
+    public const int WIRE_EXTREME     = 224;
+    public const int WIRE_CUSTOM      = 255;
+
+    static readonly object gate = new object();
+    static readonly Dictionary<string, ManagementObject> instances =
+        new Dictionary<string, ManagementObject>();
+
+    static ManagementObject Instance(string className)
     {
-        if (elevato == null)
+        ManagementObject found;
+        if (instances.TryGetValue(className, out found) && found != null) return found;
+        try
+        {
+            found = new ManagementObjectSearcher(SCOPE, "SELECT * FROM " + className)
+                    .Get().Cast<ManagementObject>().FirstOrDefault();
+        }
+        catch { found = null; }
+        instances[className] = found;
+        return found;
+    }
+
+    // Every call goes through here, and every failure ends up as null rather
+    // than an exception crossing into the drawing code. A firmware that
+    // refuses one opcode is normal; a window that dies because of it is not.
+    static ManagementBaseObject Call(string className, string method,
+                                     Dictionary<string, object> arguments)
+    {
+        bool ok;
+        return Call(className, method, arguments, out ok);
+    }
+
+    // Some of these methods hand back nothing at all - Fan_Set_Table is one -
+    // and for those a null result means "no output to give", not "it failed".
+    // Reading success off the returned object was wrong: a write that had
+    // plainly landed reported itself as refused. `ok` is the honest answer:
+    // false only when the call actually threw.
+    static ManagementBaseObject Call(string className, string method,
+                                     Dictionary<string, object> arguments, out bool ok)
+    {
+        lock (gate)
         {
             try
             {
-                var id = System.Security.Principal.WindowsIdentity.GetCurrent();
-                elevato = new System.Security.Principal.WindowsPrincipal(id)
-                    .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
-            }
-            catch { elevato = false; }
-        }
-        return elevato.Value;
-    }
+                ManagementObject instance = Instance(className);
+                if (instance == null) { ok = false; return null; }
 
-    public static double Temperatura()
-    {
-        if (!Elevato()) return 0;
-        // Qui si avvia un processo esterno, che costa molto piu di una lettura
-        // WMI: la GUI aggiorna ogni secondo ma la temperatura non cambia cosi
-        // in fretta, quindi 2,5 s di cache.
-        if ((DateTime.UtcNow - quando).TotalMilliseconds < 2500) return ultima;
-        quando = DateTime.UtcNow;
-        try
-        {
-            if (!File.Exists(CLI)) return ultima;
-            var psi = new ProcessStartInfo(CLI, "--api GetPMTableData")
+                ManagementBaseObject parameters = null;
+                if (arguments != null && arguments.Count > 0)
+                {
+                    parameters = instance.GetMethodParameters(method);
+                    foreach (KeyValuePair<string, object> a in arguments)
+                        parameters[a.Key] = a.Value;
+                }
+                ManagementBaseObject result = instance.InvokeMethod(method, parameters, null);
+                ok = true;
+                return result;
+            }
+            catch
             {
-                UseShellExecute = false, RedirectStandardOutput = true,
-                RedirectStandardError = true, CreateNoWindow = true,
-                WorkingDirectory = Path.GetDirectoryName(CLI)
-            };
-            using (var p = Process.Start(psi))
-            {
-                string txt = p.StandardOutput.ReadToEnd();
-                if (!p.WaitForExit(5000)) { try { p.Kill(); } catch { } }
-                var m = RE.Match(txt);
-                if (m.Success)
-                    ultima = double.Parse(m.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture);
+                // The instance may have gone stale - it does across sleep -
+                // so drop it and let the next call fetch a fresh one.
+                instances[className] = null;
+                ok = false;
+                return null;
             }
         }
-        catch { }
-        return ultima;
-    }
-}
-
-static class Wmi
-{
-    const uint GAMING = 0x20008, BACKLIGHT = 0x20009, SCRITTURA = 0x02;
-    static readonly byte[] SIGN = { 0x53, 0x45, 0x43, 0x55 };
-    static ManagementObject istanza;
-
-    static ManagementObject Istanza()
-    {
-        if (istanza == null)
-            istanza = new ManagementObjectSearcher(@"root\wmi", "SELECT * FROM hpqBIntM")
-                      .Get().Cast<ManagementObject>().FirstOrDefault();
-        return istanza;
     }
 
-    // Un lucchetto solo per tutto il canale: da quando le letture girano su
-    // un thread di fondo, un click puo arrivare mentre il giro periodico sta
-    // gia parlando col BIOS, e l istanza WMI e una sola e condivisa.
-    static readonly object serratura = new object();
-
-    public static byte[] Chiama(uint famiglia, uint tipo, byte[] dati)
+    static int Int(ManagementBaseObject result, string property, int fallback)
     {
-        lock (serratura)
+        if (result == null) return fallback;
         try
         {
-            var ist = Istanza();
-            if (ist == null) return null;
-            ManagementObject inp = new ManagementClass(@"root\wmi", "hpqBDataIn", null).CreateInstance();
-            inp["Sign"] = SIGN;
-            inp["Command"] = famiglia;
-            inp["CommandType"] = tipo;
-            inp["Size"] = (uint)(dati == null ? 0 : dati.Length);
-            inp["hpqBData"] = (dati == null || dati.Length == 0) ? new byte[128] : dati;
-            ManagementBaseObject p = ist.GetMethodParameters("hpqBIOSInt128");
-            p["InData"] = inp;
-            var o = (ManagementBaseObject)ist.InvokeMethod("hpqBIOSInt128", p, null)["OutData"];
-            if (Convert.ToUInt32(o["rwReturnCode"]) != 0) return null;
-            return (byte[])o["Data"];
+            object v = result[property];
+            if (v == null) return fallback;
+            return Convert.ToInt32(v);
+        }
+        catch { return fallback; }
+    }
+
+    // ------------------------------------------------------------ readings
+
+    public static int FeatureValue(uint id)
+    {
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args["IDs"] = id;
+        return Int(Call(OTHER, "GetFeatureValue", args), "Value", -1);
+    }
+
+    public static bool SetFeatureValue(uint id, int value)
+    {
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args["IDs"] = id;
+        args["value"] = value;
+        return Call(OTHER, "SetFeatureValue", args) != null;
+    }
+
+    // The identifier for one budget in one profile. Pass WIRE_CUSTOM to
+    // reach the values the custom profile is actually running.
+    public static uint IdFor(uint baseId, int wireProfile)
+    {
+        return baseId | (uint)((wireProfile & 0xFF) << 8);
+    }
+
+    // Celsius. CPU, GPU, and the board sensor the GPU fan follows.
+    //
+    // GetCPUTemp and GetGPUTemp on LENOVO_GAMEZONE_DATA are the documented
+    // way to ask, and on this machine they return zero with a success code.
+    // Deliberately not used: a reading that is always zero is worse than no
+    // reading, because it looks like a cold machine.
+    public static double[] Temperatures()
+    {
+        return new double[]
+        {
+            FeatureValue(ID_CPU_TEMPERATURE),
+            FeatureValue(ID_GPU_TEMPERATURE),
+            FeatureValue(ID_PCH_TEMPERATURE)
+        };
+    }
+
+    // RPM, both fans. Idle is 1800 on this chassis and the ceiling is 4600;
+    // a zero here means the call failed, not that the fans stopped.
+    public static int[] FanSpeeds()
+    {
+        int cpu = FeatureValue(ID_CPU_FAN_SPEED);
+        int gpu = FeatureValue(ID_GPU_FAN_SPEED);
+        if (cpu < 0 && gpu < 0) return null;
+        return new int[] { Math.Max(0, cpu), Math.Max(0, gpu) };
+    }
+
+    public static bool FanFullSpeed()
+    {
+        return FeatureValue(ID_FAN_FULL_SPEED) > 0;
+    }
+
+    public static void FanFullSpeed(bool on)
+    {
+        SetFeatureValue(ID_FAN_FULL_SPEED, on ? 1 : 0);
+    }
+
+    // --------------------------------------------------------- performance
+
+    // The profile the firmware is in, on the wire. Callers wanting the UI
+    // numbering should use Profile() instead.
+    public static int WireProfile()
+    {
+        return Int(Call(GAMEZONE, "GetSmartFanMode", null), "Data", -1);
+    }
+
+    // The five profiles, in the order the interface shows them, with the
+    // value each one takes on the wire. Everything else indexes into this:
+    // there is one list, and no second place for the order to drift.
+    public static readonly int[] WIRE_PROFILES =
+    { WIRE_QUIET, WIRE_BALANCED, WIRE_PERFORMANCE, WIRE_EXTREME, WIRE_CUSTOM };
+
+    // Which bit of SupportedPowerModes stands for each profile. These are not
+    // consecutive: quiet, balanced, performance and extreme are bits 0 to 3,
+    // and the custom profile is bit SIXTEEN. Reading bit 3 as "custom" is an
+    // easy mistake and a quiet one - the machine then looks as though it has
+    // no custom profile while it happily has both that and extreme.
+    static readonly int[] PROFILE_BITS = { 0, 1, 2, 3, 16 };
+
+    public const int UI_QUIET = 0, UI_BALANCED = 1, UI_PERFORMANCE = 2,
+                     UI_EXTREME = 3, UI_CUSTOM = 4;
+
+    // 0 quiet, 1 balanced, 2 performance, 3 extreme, 4 custom, -1 unknown.
+    public static int Profile()
+    {
+        return ProfileFromWire(WireProfile());
+    }
+
+    public static int ProfileFromWire(int wire)
+    {
+        for (int i = 0; i < WIRE_PROFILES.Length; i++)
+            if (WIRE_PROFILES[i] == wire) return i;
+        return -1;
+    }
+
+    public static int WireFor(int uiProfile)
+    {
+        if (uiProfile < 0 || uiProfile >= WIRE_PROFILES.Length) return -1;
+        return WIRE_PROFILES[uiProfile];
+    }
+
+    // A second, independent witness to which profile the machine is in.
+    // GetSmartFanMode is what was asked for; GetThermalMode is what the
+    // thermal side of the firmware thinks it is running. When a profile
+    // change does not really take, these two are where it shows.
+    public static int ThermalMode()
+    {
+        return Int(Call(GAMEZONE, "GetThermalMode", null), "Data", -1);
+    }
+
+    public static void SetWireProfile(int wireProfile)
+    {
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args["Data"] = wireProfile;
+        Call(GAMEZONE, "SetSmartFanMode", args);
+    }
+
+    public static void SetProfile(int uiProfile)
+    {
+        int wire = WireFor(uiProfile);
+        if (wire < 0) return;
+        SetWireProfile(wire);
+    }
+
+    // Which profiles the firmware admits to, as a bit set.
+    public static int SupportedProfiles()
+    {
+        return FeatureValue(ID_SUPPORTED_MODES);
+    }
+
+    public static bool SupportsProfile(int uiProfile)
+    {
+        if (uiProfile < 0 || uiProfile >= PROFILE_BITS.Length) return false;
+        int mask = SupportedProfiles();
+        if (mask <= 0) return uiProfile <= UI_PERFORMANCE;   // assume the three basics
+        return (mask & (1 << PROFILE_BITS[uiProfile])) != 0;
+    }
+
+    public static bool SupportsCustomProfile()
+    {
+        return SupportsProfile(UI_CUSTOM);
+    }
+
+    // Performance, Extreme and Custom are refused on battery by the firmware
+    // on most of this family, and asking anyway leaves the interface showing
+    // a profile the machine is not in. Better to know first.
+    public static bool NeedsMains(int uiProfile)
+    {
+        return uiProfile >= UI_PERFORMANCE;
+    }
+
+    public static bool OnMains()
+    {
+        double[] battery = Sys.Battery();
+        return battery != null && battery[1] == 1;
+    }
+
+    // One budget figure, for one profile.
+    //
+    // GetFeatureValue is the obvious way to ask and it is the wrong one:
+    // measured here, it answers zero with a success code for every power
+    // limit in every profile, including the custom one. What it is for is
+    // the live readings above - temperatures, fan speeds - not the limits.
+    //
+    // The limits live in LENOVO_CAPABILITY_DATA_01, one row per identifier,
+    // where the profile byte selects the row and DefaultValue carries the
+    // watts. So the budget is read from the capability table, and only a
+    // running custom profile is asked directly, because that is the one case
+    // where the value can have moved since the table was written.
+    public static int Budget(uint baseId, int wireProfile)
+    {
+        if (wireProfile == WIRE_CUSTOM)
+        {
+            int live = FeatureValue(IdFor(baseId, WIRE_CUSTOM));
+            if (live > 0) return live;
+        }
+        return Capabilities.DefaultValue(IdFor(baseId, wireProfile));
+    }
+
+    // Watts the discrete GPU is allowed on top of its base: the configurable
+    // TGP, the boost above it, and the share handed back to the CPU. The
+    // OMEN edition read the same three numbers out of a four-byte struct;
+    // here each one is its own identifier, and each one is per profile.
+    public static int[] GpuPowerBudget()
+    {
+        int wire = WireProfile();
+        if (wire < 0) return null;
+        return new int[]
+        {
+            Budget(BASE_GPU_CTGP, wire),
+            Budget(BASE_GPU_PPAB, wire),
+            Budget(BASE_GPU_DYNAMIC_BOOST, wire)
+        };
+    }
+
+    // The CPU side of the same picture: sustained, short-term and peak
+    // watts, plus the temperature ceiling.
+    public static int[] CpuPowerBudget()
+    {
+        int wire = WireProfile();
+        if (wire < 0) return null;
+        return new int[]
+        {
+            Budget(BASE_CPU_LONG_TERM, wire),
+            Budget(BASE_CPU_SHORT_TERM, wire),
+            Budget(BASE_CPU_PEAK, wire),
+            Budget(BASE_CPU_TEMP_LIMIT, wire)
+        };
+    }
+
+    // ------------------------------------------------------------ fan curve
+
+    // The curve is ten fan levels, one per temperature step. The steps
+    // themselves are fixed by the firmware and readable from FanCurve.Steps;
+    // the levels index the speed ladder, which on this chassis runs
+    // 1800 2000 2100 2300 2500 3000 3300 3500 4000 4600 RPM.
+    //
+    // The blob is 64 bytes: a table marker, a table id, a reserved word, and
+    // then the ten levels as 16-bit values. Anything shorter is refused
+    // whole, in silence.
+    public static bool SetFanCurve(ushort[] levels)
+    {
+        if (levels == null || levels.Length != 10) return false;
+        // The last gate before the firmware. The editor will not draw an
+        // unsafe curve, but the editor is not the only caller, and a table
+        // that never rises leaves the fans nearly stopped - see
+        // FanCurveShape.IsSafeCurve for what was measured.
+        if (!FanCurveShape.IsSafeCurve(levels)) return false;
+
+        byte[] blob = new byte[64];
+        blob[0] = 1;    // table marker
+        blob[1] = 0;    // table id
+                        // bytes 2..5 stay zero
+        for (int i = 0; i < 10; i++)
+        {
+            byte[] v = BitConverter.GetBytes(levels[i]);
+            blob[6 + i * 2] = v[0];
+            blob[7 + i * 2] = v[1];
+        }
+
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args["FanTable"] = blob;
+        bool ok;
+        Call(FAN, "Fan_Set_Table", args, out ok);
+        return ok;
+    }
+
+    // The highest level the active profile will honour. Measured here: the
+    // custom profile stops at 8, so the top two rungs of the ladder - 4000
+    // and 4600 rpm - belong to Performance and Extreme and cannot be reached
+    // by a curve. Writing a 10 is not refused, it is quietly clamped, which
+    // is worse; the editor is told the real ceiling instead so it never
+    // offers a level the machine will not give.
+    public static int CurveCeiling()
+    {
+        int wire = WireProfile();
+        if (wire < 0) wire = WIRE_CUSTOM;
+        int ceiling = FanCurveShape.Ceiling(wire, 1, 1);
+        return ceiling > 0 ? ceiling : 10;
+    }
+
+    // The curve currently in force for one sensor and fan pair. Answers ten
+    // zeroes unless the custom profile is the active one - the firmware has
+    // nothing custom to report while it is running a stock profile.
+    public static ushort[] FanCurve(int sensorId, int fanId)
+    {
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args["SensorID"] = sensorId;
+        args["FanID"] = fanId;
+        ManagementBaseObject r = Call(FAN, "Fan_Get_Table", args);
+        if (r == null) return null;
+        try
+        {
+            object raw = r["FanTable"];
+            if (raw == null) return null;
+            Array a = (Array)raw;
+            ushort[] table = new ushort[a.Length];
+            for (int i = 0; i < a.Length; i++)
+                table[i] = Convert.ToUInt16(a.GetValue(i));
+            return table;
         }
         catch { return null; }
     }
 
-    public static int[] Ventole()
-    {
-        byte[] r = Chiama(GAMING, 0x2D, new byte[] { 0 });
-        return r == null ? null : new int[] { r[0], r[1] };
-    }
-    public static bool MaxFan()          { byte[] r = Chiama(GAMING, 0x26, null); return r != null && r[0] != 0; }
-    public static void MaxFan(bool on)   { Chiama(GAMING, 0x27, new[] { on ? (byte)1 : (byte)0 }); }
-    public static void Profilo(byte m)   { Chiama(GAMING, 0x1A, new byte[] { 0xFF, m }); }
-    public static void Luci(bool on)     { Chiama(BACKLIGHT, 0x05, new byte[] { on ? (byte)0xE4 : (byte)0x64, 0, 0, 0 }); }
-    public static bool LuciAccese()
-    {
-        byte[] r = Chiama(BACKLIGHT, 0x04, new byte[4]);
-        return r != null && r[0] == 0xE4;
-    }
+    // ------------------------------------------------------------ lighting
 
-    // Le quattro zone come stanno adesso, lette dalla stessa tabella che si
-    // riscrive: mostrare il colore vero e meglio che ricordare l'ultimo
-    // impostato, perche il BIOS lo conserva anche fra un riavvio e l'altro.
-    public static int[] Zone()
-    {
-        byte[] t = Chiama(BACKLIGHT, 0x02, new byte[128]);
-        if (t == null) return null;
-        var z = new int[4];
-        for (int i = 0; i < 4; i++)
-            z[i] = (t[25 + i * 3] << 16) | (t[26 + i * 3] << 8) | t[27 + i * 3];
-        return z;
-    }
+    // Brightness only, for now. The keyboard on this chassis answers on HID
+    // as vendor 048D product C195, which is the per-key Spectrum family
+    // rather than the four zones the OMEN edition drew - so the colour page
+    // needs a different device conversation, not a different opcode, and it
+    // is deliberately left unwired rather than half-wired.
+    const int LIGHT_KEYBOARD = 0;
 
-    // Una zona sola: si rilegge la tabella, si tocca il terzetto giusto e si
-    // riscrive tutta. Una scrittura parziale non esiste.
-    public static void ColoreZona(int zona, int rgb)
-    {
-        byte[] t = Chiama(BACKLIGHT, 0x02, new byte[128]);
-        if (t == null || zona < 0 || zona > 3) return;
-        t[25 + zona * 3] = (byte)(rgb >> 16);
-        t[26 + zona * 3] = (byte)(rgb >> 8);
-        t[27 + zona * 3] = (byte)rgb;
-        Chiama(BACKLIGHT, 0x03, t);
-        Luci(true);
-    }
-
-    public static void Colore(int rgb)
-    {
-        // Ricetta allineata al worker, che e quella verificata sulla macchina:
-        //   - la lettura passa un buffer da 128 byte, non zero
-        //   - si scrivono QUATTRO zone, non otto
-        // Il driver Linux dichiara RGB_ZONE_COUNT 8 perche copre tutta la
-        // famiglia OMEN/Victus, ma questo firmware e "FourZoneWithNumpad":
-        // scrivendone 8 si sporcano 12 byte oltre la fine della tabella e il
-        // BIOS scarta l'intera scrittura. Rispondeva 0 e non cambiava niente.
-        byte[] t = Chiama(BACKLIGHT, 0x02, new byte[128]);
-        if (t == null) return;
-        for (int z = 0; z < 4; z++)
-        {
-            t[25 + z * 3] = (byte)(rgb >> 16); t[25 + z * 3 + 1] = (byte)(rgb >> 8); t[25 + z * 3 + 2] = (byte)rgb;
-        }
-        Chiama(BACKLIGHT, 0x03, t);
-        Luci(true);
-    }
-    // cTGP e PPAB: struct da 4 byte {ctgp, ppab, dstate, temp_rallentamento}
-    // letta con 0x21. Sono i watt extra concessi alla RTX sotto carico.
-    // Super Key Lock: blocca il tasto Windows durante il gioco. Non passa
-    // dalla famiglia gaming ma da HPWMI_GAMING_KEY (0x2000B) usata come
-    // "command", con commandtype 0 e un byte di dato. Lo dice il driver
-    // hp-rgb-lighting.c del repo Linux, che la usa allo stesso modo.
-    // Blocco del tasto Windows: SI LEGGE, NON SI SCRIVE.
+    // Brightness is ONE-BASED here, and that is not a detail. Level 1 is off,
+    // 2 is dim, 3 is bright; level 0 is not a darker setting, it is an
+    // invalid one, and the firmware ignores the whole call. Asking for 0 and
+    // watching the keyboard stay lit is exactly how this was found.
     //
-    // Qui c'era una chiamata inventata (`0x2000B` con commandtype 0) usata sia
-    // per leggere sia per scrivere: essendo identiche, il giro di lettura ogni
-    // secondo scriveva "spento" e disattivava il blocco appena acceso con
-    // Fn+F10. Sembrava che il tasto non funzionasse; funzionava, era l'app a
-    // spegnerlo.
-    //
-    // Nel driver Linux (drivers/platform/x86/hp/hp-wmi.c) per questa funzione
-    // NON esiste alcun comando WMI: ci sono solo due eventi in tabella,
-    //     { KE_IGNORE, 0x21a4  },  Win Lock On
-    //     { KE_IGNORE, 0x121a4 },  Win Lock Off
-    // Il blocco lo fa l'EC da solo e al sistema arriva solo la notifica, sullo
-    // stesso canale hpqBEvnt dei tasti OMEN. Lo stato quindi si insegue con
-    // gli eventi e si ricorda fra un avvio e l'altro.
-    // Su questa macchina il tasto manda EventID 4 con EventData 0 in TUTTI e
-    // due i sensi: e una notifica di commutazione, non uno stato. I codici
-    // 0x21a4/0x121a4 della tabella del driver Linux qui non arrivano mai.
-    // Quindi lo stato si ribalta a ogni evento e si ricorda su disco.
-    public const int EVENTO_WINLOCK = 4;
-    public static byte[] ModiGpu() { return Chiama(GAMING, 0x21, new byte[4]); }
+    // The interface counts brightness from zero like everything else, so the
+    // conversion happens here and nowhere else.
+    public const int BACKLIGHT_OFF = 0, BACKLIGHT_MAX_UI = 2;
 
-    public static bool Mux(bool discreta)
+    public static int[] Lighting()
     {
-        byte[] d = { discreta ? (byte)1 : (byte)0, 0, 0, 0 };
-        return Chiama(SCRITTURA, 0x52, d) != null || Chiama(0x01, 0x52, d) != null;
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args["Lighting_ID"] = LIGHT_KEYBOARD;
+        ManagementBaseObject r = Call(LIGHTING, "Get_Lighting_Current_Status", args);
+        if (r == null) return null;
+        return new int[] { Int(r, "Current_State_Type", -1), Int(r, "Current_Brightness_Level", -1) };
     }
 
-    public static Dictionary<string, double> Temperature()
+    public static bool SetLighting(int stateType, int wireLevel)
     {
-        var r = new Dictionary<string, double>();
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args["Lighting_ID"] = LIGHT_KEYBOARD;
+        args["Current_State_Type"] = stateType;
+        args["Current_Brightness_Level"] = wireLevel;
+        bool ok;
+        Call(LIGHTING, "Set_Lighting_Current_Status", args, out ok);
+        return ok;
+    }
+
+    // 0 off, 1 dim, 2 bright, -1 unknown.
+    public static int BacklightLevel()
+    {
+        int[] state = Lighting();
+        if (state == null || state[1] < 1) return -1;
+        return state[1] - 1;
+    }
+
+    public static bool BacklightOn()
+    {
+        return BacklightLevel() > 0;
+    }
+
+    // The state type is read back first and handed straight back, so changing
+    // brightness never quietly changes the lighting effect along with it.
+    public static void SetBacklightLevel(int level)
+    {
+        if (level < 0) level = 0;
+        int[] current = Lighting();
+        int stateType = current == null ? 0 : Math.Max(0, current[0]);
+        SetLighting(stateType, level + 1);
+    }
+
+    public static void Backlight(bool on)
+    {
+        SetBacklightLevel(on ? 1 : 0);
+    }
+
+    // ------------------------------------------------- Lenovo light presets
+
+    // The six lighting states Fn+Space cycles through.
+    //
+    // They are the firmware's own presets - the numbered row 1 to 6 that the
+    // Lenovo on-screen display draws when you press the key - and they live
+    // in the same call as brightness, as Current_State_Type. How many there
+    // are is not assumed: LENOVO_LIGHTING_DATA says so in State_Type_Num, and
+    // on this chassis it says six.
+    //
+    // Nothing here defines what each one looks like. The firmware owns the
+    // effects; this only selects between them, which is exactly what the key
+    // does, and means the interface and the key can never disagree.
+    public static int LightingPresetCount()
+    {
         try
         {
-            foreach (ManagementObject z in new ManagementObjectSearcher(
-                        @"root\wmi", "SELECT * FROM MSAcpi_ThermalZoneTemperature").Get())
+            foreach (ManagementObject row in new ManagementObjectSearcher(
+                        SCOPE, "SELECT * FROM LENOVO_LIGHTING_DATA WHERE Lighting_Id = 0").Get())
             {
-                string nome = (string)z["InstanceName"];
-                nome = nome.Substring(nome.LastIndexOf('\\') + 1).Replace("_0", "");
-                double c = Convert.ToDouble(z["CurrentTemperature"]) / 10.0 - 273.15;
-                // Sotto i 15 gradi e' spazzatura: TZ1 ogni tanto risponde 0,1 C.
-                // Meglio non mostrare un sensore che inventare una temperatura.
-                if (c > 15 && c < 130) r[nome] = Math.Round(c, 1);
+                int count = Convert.ToInt32(row["State_Type_Num"]);
+                if (count > 1 && count <= 16) return count;
             }
         }
         catch { }
-        return r;
+        return 0;
+    }
+
+    // Zero-based, the way the firmware numbers it. The on-screen display
+    // counts from one, so preset 0 here is the "1" on screen.
+    public static int LightingPreset()
+    {
+        int[] state = Lighting();
+        return state == null ? -1 : state[0];
+    }
+
+    public static bool SetLightingPreset(int preset)
+    {
+        int[] current = Lighting();
+        if (current == null) return false;
+        // The brightness is carried across untouched: choosing an effect must
+        // not quietly dim the keyboard as a side effect.
+        return SetLighting(preset, Math.Max(1, current[1]));
+    }
+
+    // ------------------------------------------------------------ graphics
+
+    public static bool SupportsGraphicsSwitching()
+    {
+        return Int(Call(GAMEZONE, "IsSupportIGPUMode", null), "Data", 0) > 0;
+    }
+
+    // 0 hybrid, 1 integrated only, 2 automatic. Unlike the OMEN, where the
+    // MUX state could not be read back at all and had to be inferred from
+    // which adapter was driving the screen, this one answers.
+    public static int GraphicsMode()
+    {
+        return Int(Call(GAMEZONE, "GetIGPUModeStatus", null), "Data", -1);
+    }
+
+    public static void SetGraphicsMode(int mode)
+    {
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args["mode"] = mode;
+        Call(GAMEZONE, "SetIGPUModeStatus", args);
+    }
+
+    public static string DiscreteGpuId()
+    {
+        ManagementBaseObject r = Call(GAMEZONE, "GetDGPUHWId", null);
+        if (r == null) return null;
+        try { return r["Data"] as string; }
+        catch { return null; }
+    }
+
+    // ---------------------------------------------------------------- keys
+
+    // Read and written, both. The OMEN edition had to follow notifications
+    // and remember the answer on disk because the embedded controller owned
+    // the lock and there was no command for it; here there is one, so the
+    // switch is a real switch and the remembered file is not needed.
+    public static bool SupportsWindowsKeyLock()
+    {
+        return Int(Call(GAMEZONE, "IsSupportDisableWinKey", null), "Data", 0) > 0;
+    }
+
+    public static bool WindowsKeyLocked()
+    {
+        return Int(Call(GAMEZONE, "GetWinKeyStatus", null), "Data", 0) > 0;
+    }
+
+    public static void WindowsKeyLocked(bool locked)
+    {
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args["Data"] = locked ? 1 : 0;
+        Call(GAMEZONE, "SetWinKeyStatus", args);
+    }
+
+    public static bool TouchpadLocked()
+    {
+        return Int(Call(GAMEZONE, "GetTPStatus", null), "Data", 0) > 0;
+    }
+
+    public static void TouchpadLocked(bool locked)
+    {
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args["Data"] = locked ? 1 : 0;
+        Call(GAMEZONE, "SetTPStatus", args);
+    }
+
+    // ------------------------------------------------------------- presence
+
+    // Whether the firmware channel answers at all. Without elevation it does
+    // not, and the honest thing is to say so rather than draw a window full
+    // of dashes.
+    public static bool Available()
+    {
+        return Instance(GAMEZONE) != null;
+    }
+
+    public static bool Elevated()
+    {
+        try
+        {
+            System.Security.Principal.WindowsIdentity id =
+                System.Security.Principal.WindowsIdentity.GetCurrent();
+            return new System.Security.Principal.WindowsPrincipal(id)
+                .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch { return false; }
     }
 }
 
-static class Sistema
+// What the firmware says each setting may be.
+//
+// Two tables, read once and kept, because they describe the chassis and do
+// not change while the machine is running:
+//
+//   CAPABILITY_DATA_01  one row per identifier, carrying the value that
+//                       identifier holds plus the range it may move in
+//   DISCRETE_DATA       for the settings that are not a range at all but a
+//                       short list of allowed values - the GPU budgets are
+//                       like this, so a slider would be the wrong control
+//
+// Nothing here is a guess at what the hardware allows. That matters: a watt
+// figure invented in source is a watt figure that is wrong on the next model.
+static class Capabilities
+{
+    public struct Limit
+    {
+        public uint Id;
+        public int Value;       // what the firmware reports for this setting
+        public int Min, Max, Step;
+        public int[] Choices;   // non-null when the setting is a short list
+        public bool Adjustable; // false when min, max and step are all zero
+    }
+
+    static Dictionary<uint, Limit> table;
+
+    static void Load()
+    {
+        if (table != null) return;
+        Dictionary<uint, Limit> loaded = new Dictionary<uint, Limit>();
+
+        try
+        {
+            foreach (ManagementObject row in new ManagementObjectSearcher(
+                        @"root\WMI", "SELECT * FROM LENOVO_CAPABILITY_DATA_01").Get())
+            {
+                Limit l = new Limit();
+                l.Id = Convert.ToUInt32(row["IDs"]);
+                l.Value = Convert.ToInt32(row["DefaultValue"]);
+                l.Min = Convert.ToInt32(row["MinValue"]);
+                l.Max = Convert.ToInt32(row["MaxValue"]);
+                l.Step = Convert.ToInt32(row["Step"]);
+                l.Adjustable = l.Max > l.Min && l.Step > 0;
+                loaded[l.Id] = l;
+            }
+        }
+        catch { }
+
+        // The discrete lists arrive as one row per allowed value, so they
+        // have to be gathered before they mean anything.
+        Dictionary<uint, List<int>> choices = new Dictionary<uint, List<int>>();
+        try
+        {
+            foreach (ManagementObject row in new ManagementObjectSearcher(
+                        @"root\WMI", "SELECT * FROM LENOVO_DISCRETE_DATA").Get())
+            {
+                uint id = Convert.ToUInt32(row["IDs"]);
+                if (id == 0) continue;
+                if (!choices.ContainsKey(id)) choices[id] = new List<int>();
+                choices[id].Add(Convert.ToInt32(row["Value"]));
+            }
+        }
+        catch { }
+
+        foreach (KeyValuePair<uint, List<int>> c in choices)
+        {
+            Limit l;
+            if (!loaded.TryGetValue(c.Key, out l)) { l = new Limit(); l.Id = c.Key; }
+            c.Value.Sort();
+            l.Choices = c.Value.ToArray();
+            l.Adjustable = l.Choices.Length > 1;
+            loaded[c.Key] = l;
+        }
+
+        table = loaded;
+    }
+
+    public static Limit Get(uint id)
+    {
+        Load();
+        Limit l;
+        if (table.TryGetValue(id, out l)) return l;
+        l = new Limit();
+        l.Id = id;
+        l.Value = -1;
+        return l;
+    }
+
+    public static int DefaultValue(uint id)
+    {
+        return Get(id).Value;
+    }
+
+    public static bool Known(uint id)
+    {
+        Load();
+        return table.ContainsKey(id);
+    }
+
+    // Every identifier the firmware admits to, for the diagnostics page and
+    // for reporting an unfamiliar model.
+    public static uint[] AllIds()
+    {
+        Load();
+        uint[] ids = new uint[table.Count];
+        table.Keys.CopyTo(ids, 0);
+        Array.Sort(ids);
+        return ids;
+    }
+}
+
+// The fixed parts of the cooling design, read once from the firmware's own
+// tables rather than written down here: which sensor drives which fan, at
+// what temperatures the steps sit, and what the fan can actually do.
+static class FanCurveShape
+{
+    public struct Pair
+    {
+        public int Mode;            // the profile this row belongs to, on the wire
+        public int SensorId;
+        public int FanId;
+        public string Name;
+        public ushort[] Steps;      // temperature of each of the ten steps
+        public int MinSpeed;
+        public int MaxSpeed;
+        // How far up the speed ladder this profile is allowed to go. This is
+        // the only thing that differs between the stock profiles: the
+        // temperature steps are identical in all of them, and what makes
+        // Quiet quiet is that it stops at level 7.
+        public int Ceiling;
+    }
+
+    // The floor the firmware will not go below, and the curve it treats as
+    // stock. Neither is derivable: the floor is what the Lenovo tooling
+    // refuses to undercut, and the last two rungs rise because a chip at the
+    // top of its temperature range with the fan at idle is how hardware gets
+    // hurt. They live here rather than in the editor so that the console
+    // tools can use them without dragging a window framework along.
+    public static readonly ushort[] Floor = { 1, 1, 1, 1, 1, 1, 1, 1, 3, 5 };
+    public static readonly ushort[] Default = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+
+    // The highest the FIRST step may be, and it is a safety rule, not taste.
+    //
+    // Measured on this chassis, holding a steady light load for two minutes
+    // and reading where the fans settled:
+    //
+    //     1 1 1 1 1 1 1 1 3 5   the minimum      1250 rpm at 38.7 C
+    //     1 3 5 7 8 8 8 8 8 8   a steep ramp     1800 rpm at 41.2 C
+    //     8 8 8 8 8 8 8 8 8 8   flat at the top   400 rpm at 37.3 C
+    //
+    // The flat table is the dangerous one. Every step at the ceiling reads
+    // back correctly, is accepted without complaint, and leaves the fans
+    // almost stopped - the worst cooling of the three, from the loudest
+    // looking curve. Whatever the firmware does with a table that never
+    // rises, it is not cooling, and a user dragging every point to the top
+    // expecting maximum airflow would get the opposite.
+    //
+    // So a curve has to be a real ramp: it starts low and it climbs. One is
+    // the value measured good and eight the value measured bad; two is the
+    // conservative line between them.
+    public const int MAX_FIRST_LEVEL = 2;
+
+    // A curve is only written if it rises. Anything flat, or falling, is
+    // refused before it reaches the firmware.
+    public static bool IsSafeCurve(ushort[] levels)
+    {
+        if (levels == null || levels.Length != 10) return false;
+        if (levels[0] > MAX_FIRST_LEVEL) return false;
+        for (int i = 1; i < levels.Length; i++)
+            if (levels[i] < levels[i - 1]) return false;
+        for (int i = 0; i < levels.Length; i++)
+            if (levels[i] < Floor[i]) return false;
+        return levels[levels.Length - 1] > levels[0];
+    }
+
+    static Pair[] cached;
+    static ushort[] cachedLadder;
+
+    static void Load()
+    {
+        if (cached != null) return;
+
+        List<Pair> found = new List<Pair>();
+        try
+        {
+            ManagementObjectSearcher search = new ManagementObjectSearcher(
+                @"root\WMI", "SELECT * FROM LENOVO_FAN_TABLE_DATA");
+
+            foreach (ManagementObject row in search.Get())
+            {
+                Pair p = new Pair();
+                p.Mode = Convert.ToInt32(row["Mode"]);
+                p.SensorId = Convert.ToInt32(row["Sensor_ID"]);
+                p.FanId = Convert.ToInt32(row["Fan_Id"]);
+                p.MinSpeed = Convert.ToInt32(row["CurrentFanMinSpeed"]);
+                p.MaxSpeed = Convert.ToInt32(row["CurrentFanMaxSpeed"]);
+                try { p.Ceiling = Convert.ToInt32(row["DesignMaxFanSpeedNumber"]); }
+                catch { p.Ceiling = 0; }
+
+                p.Steps = Ushorts(row["SensorTable_Data"]);
+
+                if (p.SensorId == 1 && p.FanId == 1) p.Name = "CPU";
+                else if (p.SensorId == 5 && p.FanId == 2) p.Name = "GPU";
+                else if (p.SensorId == 4 && p.FanId == 1) p.Name = "Board";
+                else p.Name = "Sensor " + p.SensorId;
+
+                if (cachedLadder == null && p.FanId == 1 && p.SensorId == 1)
+                    cachedLadder = Ushorts(row["FanTable_Data"]);
+
+                found.Add(p);
+            }
+        }
+        catch { }
+
+        cached = found.ToArray();
+        if (cachedLadder == null) cachedLadder = new ushort[0];
+    }
+
+    static ushort[] Ushorts(object value)
+    {
+        Array a = value as Array;
+        if (a == null) return null;
+        ushort[] result = new ushort[a.Length];
+        for (int i = 0; i < a.Length; i++)
+            result[i] = Convert.ToUInt16(a.GetValue(i));
+        return result;
+    }
+
+    // The pairs for one profile. Mode 255 - the custom profile - is the one a
+    // written curve replaces, so it is the default.
+    public static Pair[] Pairs(int wireMode)
+    {
+        Load();
+        List<Pair> some = new List<Pair>();
+        foreach (Pair p in cached) if (p.Mode == wireMode) some.Add(p);
+        return some.ToArray();
+    }
+
+    public static Pair[] Pairs()
+    {
+        return Pairs(Firmware.WIRE_CUSTOM);
+    }
+
+    // What a stock profile tops out at, in rpm, or zero when the firmware
+    // does not say. This is the honest answer to "where is the Quiet fan
+    // preset": there is no separate Quiet curve to show. Every profile shares
+    // the same temperature steps and the same speed ladder, and differs only
+    // in how far up that ladder it is allowed to climb.
+    public static int CeilingRpm(int wireMode, int sensorId, int fanId)
+    {
+        Load();
+        foreach (Pair p in cached)
+        {
+            if (p.Mode != wireMode || p.SensorId != sensorId || p.FanId != fanId) continue;
+            if (p.Ceiling <= 0 || cachedLadder.Length == 0) return 0;
+            int index = Math.Max(0, Math.Min(cachedLadder.Length - 1, p.Ceiling - 1));
+            return cachedLadder[index];
+        }
+        return 0;
+    }
+
+    public static int Ceiling(int wireMode, int sensorId, int fanId)
+    {
+        Load();
+        foreach (Pair p in cached)
+            if (p.Mode == wireMode && p.SensorId == sensorId && p.FanId == fanId)
+                return p.Ceiling;
+        return 0;
+    }
+
+    // The RPM ladder the ten levels index into, taken from the firmware's own
+    // fan table rather than assumed. Level 1 is the slowest the fan is
+    // allowed to turn, not a stopped fan.
+    public static ushort[] SpeedLadder()
+    {
+        Load();
+        return cachedLadder;
+    }
+}
+
+static class Sys
 {
     [StructLayout(LayoutKind.Sequential)] struct FILETIME { public uint L, H; }
     [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out FILETIME idle, out FILETIME kern, out FILETIME usr);
@@ -276,61 +957,65 @@ static class Sistema
     [StructLayout(LayoutKind.Sequential)]
     struct PPI { public uint Number, MaxMhz, CurrentMhz, MhzLimit, MaxIdle, CurIdle; }
 
-    static ulong pIdle, pTot;
-    public static double CpuCarico()
+    static ulong previousIdle, previousTotal;
+    public static double CpuLoad()
     {
         FILETIME i, k, u;
         if (!GetSystemTimes(out i, out k, out u)) return 0;
         ulong idle = ((ulong)i.H << 32) | i.L, kern = ((ulong)k.H << 32) | k.L, usr = ((ulong)u.H << 32) | u.L;
-        ulong tot = kern + usr;
+        ulong total = kern + usr;
         double v = 0;
-        if (pTot != 0 && tot > pTot) v = (1.0 - (double)(idle - pIdle) / (tot - pTot)) * 100.0;
-        pIdle = idle; pTot = tot;
+        if (previousTotal != 0 && total > previousTotal)
+            v = (1.0 - (double)(idle - previousIdle) / (total - previousTotal)) * 100.0;
+        previousIdle = idle; previousTotal = total;
         return Math.Max(0, Math.Min(100, Math.Round(v, 1)));
     }
 
     public static double CpuMhz()
     {
-        int n = Environment.ProcessorCount, sz = Marshal.SizeOf(typeof(PPI));
-        IntPtr buf = Marshal.AllocHGlobal(sz * n);
+        int n = Environment.ProcessorCount, size = Marshal.SizeOf(typeof(PPI));
+        IntPtr buffer = Marshal.AllocHGlobal(size * n);
         try
         {
-            CallNtPowerInformation(11, IntPtr.Zero, 0, buf, (uint)(sz * n));
-            double s = 0;
+            CallNtPowerInformation(11, IntPtr.Zero, 0, buffer, (uint)(size * n));
+            double sum = 0;
             for (int j = 0; j < n; j++)
-                s += ((PPI)Marshal.PtrToStructure(new IntPtr(buf.ToInt64() + j * sz), typeof(PPI))).CurrentMhz;
-            return Math.Round(s / n, 0);
+                sum += ((PPI)Marshal.PtrToStructure(new IntPtr(buffer.ToInt64() + j * size), typeof(PPI))).CurrentMhz;
+            return Math.Round(sum / n, 0);
         }
-        finally { Marshal.FreeHGlobal(buf); }
+        finally { Marshal.FreeHGlobal(buffer); }
     }
 
     public static double[] Ram()
     {
-        var m = new MEMORYSTATUSEX(); m.dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
+        MEMORYSTATUSEX m = new MEMORYSTATUSEX();
+        m.dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
         GlobalMemoryStatusEx(ref m);
-        return new[] { (double)(m.ullTotalPhys - m.ullAvailPhys), (double)m.ullTotalPhys, (double)m.dwMemoryLoad };
+        return new double[] { (double)(m.ullTotalPhys - m.ullAvailPhys), (double)m.ullTotalPhys, (double)m.dwMemoryLoad };
     }
-    // La RAM installata sul telaio, non quella che il sistema si vede
-    // assegnata: il firmware se ne riserva un pezzo e il totale sembrerebbe
-    // sbagliato (31,3 invece di 32).
+
+    // The RAM on the board, not the share the system was left with: the
+    // firmware keeps a piece for itself and the total would read 31.3 GB
+    // where the machine has 32.
     [DllImport("kernel32.dll")] static extern bool GetPhysicallyInstalledSystemMemory(out ulong kb);
-    public static double RamInstallata()
+    public static double RamInstalled()
     {
         ulong kb = 0;
         try { GetPhysicallyInstalledSystemMemory(out kb); } catch { }
         return kb * 1024.0;
     }
 
-    public static double[] Disco()
+    public static double[] Disk()
     {
-        ulong lib, tot, totLib;
-        // Il disco di sistema, non "C:" per forza: non e detto che Windows sia
-        // installato li.
-        string radice = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.System));
-        GetDiskFreeSpaceEx(radice, out lib, out tot, out totLib);
-        return new[] { (double)(tot - totLib), (double)tot };
+        ulong free, total, totalFree;
+        // The system disk, not "C:" on faith: Windows need not be installed
+        // there.
+        string root = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.System));
+        GetDiskFreeSpaceEx(root, out free, out total, out totalFree);
+        return new double[] { (double)(total - totalFree), (double)total };
     }
-    public static double[] Batteria()
+
+    public static double[] Battery()
     {
         SPS s; GetSystemPowerStatus(out s);
         return new double[] { s.BatteryLifePercent == 255 ? -1 : s.BatteryLifePercent, s.ACLineStatus };
@@ -341,109 +1026,111 @@ static class Nvml
 {
     [DllImport("nvml.dll", EntryPoint = "nvmlInit_v2")] static extern int Init();
     [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetHandleByIndex_v2")] static extern int Handle(uint i, out IntPtr d);
-    [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetTemperature")] static extern int Temp(IntPtr d, int sensore, out uint t);
-    [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetUtilizationRates")] static extern int Util(IntPtr d, out Utilizzo u);
-    [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetClockInfo")] static extern int Clock(IntPtr d, int tipo, out uint c);
-    [StructLayout(LayoutKind.Sequential)] struct Utilizzo { public uint gpu, memoria; }
+    [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetTemperature")] static extern int Temp(IntPtr d, int sensor, out uint t);
+    [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetUtilizationRates")] static extern int Util(IntPtr d, out Utilization u);
+    [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetClockInfo")] static extern int Clock(IntPtr d, int type, out uint c);
+    [StructLayout(LayoutKind.Sequential)] struct Utilization { public uint gpu, memory; }
 
-    static bool pronto; static IntPtr dev; static bool provato;
-    static void Prepara()
+    static bool ready, attempted; static IntPtr device;
+    static void Prepare()
     {
-        if (provato) return;
-        provato = true;
-        try { pronto = Init() == 0 && Handle(0, out dev) == 0; } catch { pronto = false; }
+        if (attempted) return;
+        attempted = true;
+        try { ready = Init() == 0 && Handle(0, out device) == 0; } catch { ready = false; }
     }
-    // Ultimi valori buoni. Le chiamate nvml possono fallire (o non essere
-    // supportate nello stato corrente della GPU): senza questa memoria la
-    // variabile resta a zero e pubblicheremmo quello zero come se fosse una
-    // misura. E cosi che il clock risultava 0 MHz mentre nvidia-smi ne
-    // leggeva 1575.
-    static double ultimaTemp, ultimoClock;
 
-    public static double[] Leggi()
+    // Last good values. nvml calls can fail, or be unsupported in the GPU's
+    // current state: without this memory the variable stays at zero and we
+    // would publish that zero as though it were a measurement. That is how
+    // the clock came out as 0 MHz while nvidia-smi read 1575.
+    static double lastTemperature, lastClock;
+
+    public static double[] Read()
     {
-        Prepara();
-        if (!pronto) return null;
-        uint t = 0, c = 0; Utilizzo u = new Utilizzo();
+        Prepare();
+        if (!ready) return null;
+        uint t = 0, c = 0; Utilization u = new Utilization();
         try
         {
-            if (Temp(dev, 0, out t) == 0) ultimaTemp = t;
+            if (Temp(device, 0, out t) == 0) lastTemperature = t;
 
-            double carico = 0;
-            if (Util(dev, out u) == 0) carico = u.gpu;
+            double load = 0;
+            if (Util(device, out u) == 0) load = u.gpu;
 
-            // Solo il graphics clock (0). Il ripiego sul tipo 1 era sbagliato:
-            // restituiva 8152 MHz, cioe il clock della memoria, che per un
-            // core GPU e un valore impossibile. Meglio tenere l'ultimo valore
-            // buono che pubblicarne uno assurdo, e comunque si scarta tutto
-            // cio che esce dall'intervallo plausibile.
-            if (Clock(dev, 0, out c) == 0 && c > 0 && c < 4000) ultimoClock = c;
+            // Graphics clock only. Falling back to type 1 was wrong: it
+            // returned 8152 MHz, the memory clock, which is impossible for a
+            // GPU core. Better to keep the last good value than publish an
+            // absurd one, and anything outside the plausible range is
+            // discarded anyway.
+            if (Clock(device, 0, out c) == 0 && c > 0 && c < 4000) lastClock = c;
 
-            return new double[] { ultimaTemp, carico, ultimoClock };
+            return new double[] { lastTemperature, load, lastClock };
         }
         catch { return null; }
     }
 }
 
-// Utilizzo complessivo delle GPU secondo Windows.
+// Total GPU usage according to Windows.
 //
-// nvml vede solo la RTX. Ma in modalita ibrida il desktop lo disegna la
-// Radeon 610M integrata: a riposo la RTX e allo 0% mentre l'integrata sta al
-// 20% e passa. Mostrare solo la NVIDIA significa mostrare zero quasi sempre.
-// I contatori "GPU Engine" di Windows coprono entrambe le schede.
-static class GpuWin
+// nvml sees only the discrete card. In hybrid mode the desktop is drawn by
+// the integrated Radeon: at rest the RTX sits at 0% while the integrated one
+// is at 20% and more. Showing only the NVIDIA figure means showing zero
+// nearly always. The "GPU Engine" counters cover both adapters.
+static class GpuUsage
 {
-    static double ultimo; static DateTime quando = DateTime.MinValue;
+    static double last; static DateTime when = DateTime.MinValue;
 
-    public static double CaricoTotale()
+    public static double Total()
     {
-        // Enumerare le istanze costa: sono una per processo e per motore.
-        // Con la cache la si paga una volta ogni due secondi.
-        if ((DateTime.UtcNow - quando).TotalMilliseconds < 2000) return ultimo;
-        quando = DateTime.UtcNow;
+        // Enumerating the instances costs: there is one per process and per
+        // engine. With the cache it is paid once every two seconds.
+        if ((DateTime.UtcNow - when).TotalMilliseconds < 2000) return last;
+        when = DateTime.UtcNow;
         try
         {
-            var cat = new PerformanceCounterCategory("GPU Engine");
-            var contatori = new List<PerformanceCounter>();
-            foreach (string ist in cat.GetInstanceNames())
+            PerformanceCounterCategory category = new PerformanceCounterCategory("GPU Engine");
+            List<PerformanceCounter> counters = new List<PerformanceCounter>();
+            foreach (string instance in category.GetInstanceNames())
             {
-                // Solo i motori 3D e compute: sommare anche copy e video
-                // gonfierebbe il totale ben oltre il 100%.
-                if (ist.IndexOf("engtype_3D", StringComparison.OrdinalIgnoreCase) < 0 &&
-                    ist.IndexOf("engtype_Compute", StringComparison.OrdinalIgnoreCase) < 0) continue;
-                contatori.Add(new PerformanceCounter("GPU Engine", "Utilization Percentage", ist, true));
+                // 3D and compute engines only: adding copy and video would
+                // inflate the total well past 100%.
+                if (instance.IndexOf("engtype_3D", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    instance.IndexOf("engtype_Compute", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                counters.Add(new PerformanceCounter("GPU Engine", "Utilization Percentage", instance, true));
             }
-            // Sono contatori a frazione: la prima chiamata stabilisce solo il
-            // punto di partenza e vale sempre zero. Serve un secondo
-            // campionamento a distanza di un attimo, altrimenti il totale
-            // risulta 0% anche con la GPU al lavoro.
-            foreach (var pc in contatori) { try { pc.NextValue(); } catch { } }
+            // These are rate counters: the first call only establishes the
+            // starting point and always reads zero. A second sample a moment
+            // later is required, or the total comes out as 0% with the GPU
+            // hard at work.
+            foreach (PerformanceCounter c in counters) { try { c.NextValue(); } catch { } }
             System.Threading.Thread.Sleep(120);
-            double somma = 0;
-            foreach (var pc in contatori)
+            double sum = 0;
+            foreach (PerformanceCounter c in counters)
             {
-                try { somma += pc.NextValue(); } catch { }
-                pc.Dispose();
+                try { sum += c.NextValue(); } catch { }
+                c.Dispose();
             }
-            ultimo = Math.Min(100.0, somma);
+            last = Math.Min(100.0, sum);
         }
         catch { }
-        return ultimo;
+        return last;
     }
 }
 
-
-// Quale scheda sta pilotando lo schermo. Il BIOS non sa rileggere lo stato
-// del MUX - lo dice il driver stesso - quindi l'unica via e guardare chi ha
-// una risoluzione valorizzata: in Hybrid e la Radeon integrata, in Discrete
-// e la RTX. La risposta si tiene in cache: cambia solo dopo un riavvio.
-static class MuxStato
+// Which adapter is driving the screen.
+//
+// The firmware here does answer GetIGPUModeStatus, unlike the OMEN, so the
+// mode is read rather than guessed. This is kept as the second opinion: the
+// mode says what was asked for, the adapter says what is actually happening,
+// and after a mode change without a reboot the two disagree - which is worth
+// showing rather than hiding.
+static class DisplayAdapter
 {
-    static int stato = -1;   // 0 hybrid, 1 discrete, -1 sconosciuto
+    static int state = -1;   // 0 integrated, 1 discrete, -1 unknown
 
-    public static int Attuale()
+    public static int Current()
     {
-        if (stato >= 0) return stato;
+        if (state >= 0) return state;
         try
         {
             foreach (ManagementObject v in new ManagementObjectSearcher(
@@ -451,12 +1138,12 @@ static class MuxStato
             {
                 object r = v["CurrentHorizontalResolution"];
                 if (r == null || Convert.ToInt32(r) == 0) continue;
-                string n = (v["Name"] ?? "").ToString().ToUpperInvariant();
-                if (n.Contains("NVIDIA") || n.Contains("RTX")) { stato = 1; return stato; }
-                if (n.Contains("RADEON") || n.Contains("AMD"))  { stato = 0; return stato; }
+                string n = (v["Name"] == null ? "" : v["Name"].ToString()).ToUpperInvariant();
+                if (n.Contains("NVIDIA") || n.Contains("RTX")) { state = 1; return state; }
+                if (n.Contains("RADEON") || n.Contains("AMD")) { state = 0; return state; }
             }
         }
         catch { }
-        return stato;
+        return state;
     }
 }

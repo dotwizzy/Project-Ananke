@@ -1,0 +1,328 @@
+﻿
+  Project Ananke - Legion hardware survey
+  2026-08-20 18:16:56
+
+== Machine =======================================================
+  vendor        LENOVO
+  machine type  83M0
+  family        Legion 5 15AHP10
+  sku           LENOVO_MT_83M0_BU_idea_FM_Legion 5 15AHP10
+  bios          RGCN35WW   03/25/2026 01:00:00
+  cpu           AMD Ryzen 7 260 w/ Radeon 780M Graphics
+
+== Interface versions ============================================
+  GAMEZONE GetVersion                        Data=17  ReturnValue=True
+  HardwareInfoSupportVersion                 Data=1  ReturnValue=True
+  IsSupportSmartFan (smartFanVersion)        Data=8  ReturnValue=True
+  LegionZone version                         ERR: Metodo "Get_Support_LegionZone_Version" non trovato
+  GetSupportThermalMode                      ERR: Metodo "GetSupportThermalMode" non trovato
+
+== Power / thermal mode ==========================================
+  GetSmartFanMode (current profile)          Data=2  ReturnValue=True
+  GetThermalMode                             Data=2  ReturnValue=True
+  GetSmartFanSetting                         ERR: Oggetto non valido
+  GetPowerChargeMode                         Data=1  ReturnValue=True
+  GetBIOSOCMode                              Data=2  ReturnValue=True
+  IsBIOSSupportOC                            Data=0  ReturnValue=True
+  IsACFitForOC                               Data=1  ReturnValue=True
+
+== CAPABILITY_DATA_00 - supported feature IDs ====================
+  Active=True  Capability=7  DefaultValue=0  IDs=65536  InstanceName=ACPI\PNP0C14\GMZN_0
+  Active=True  Capability=1  DefaultValue=1  IDs=131072  InstanceName=ACPI\PNP0C14\GMZN_1
+  Active=True  Capability=7  DefaultValue=0  IDs=196608  InstanceName=ACPI\PNP0C14\GMZN_2
+  Active=True  Capability=0  DefaultValue=0  IDs=262144  InstanceName=ACPI\PNP0C14\GMZN_3
+  Active=True  Capability=0  DefaultValue=0  IDs=327681  InstanceName=ACPI\PNP0C14\GMZN_4
+  Active=True  Capability=0  DefaultValue=0  IDs=327682  InstanceName=ACPI\PNP0C14\GMZN_5
+  Active=True  Capability=0  DefaultValue=0  IDs=720896  InstanceName=ACPI\PNP0C14\GMZN_6
+  Active=True  Capability=0  DefaultValue=0  IDs=917760  InstanceName=ACPI\PNP0C14\GMZN_7
+  Active=True  Capability=0  DefaultValue=0  IDs=918016  InstanceName=ACPI\PNP0C14\GMZN_8
+  Active=True  Capability=0  DefaultValue=0  IDs=918272  InstanceName=ACPI\PNP0C14\GMZN_9
+  Active=True  Capability=0  DefaultValue=0  IDs=982784  InstanceName=ACPI\PNP0C14\GMZN_10
+  Active=True  Capability=0  DefaultValue=0  IDs=974848  InstanceName=ACPI\PNP0C14\GMZN_11
+  Active=True  Capability=7  DefaultValue=0  IDs=1048576  InstanceName=ACPI\PNP0C14\GMZN_12
+  Active=True  Capability=0  DefaultValue=0  IDs=1245184  InstanceName=ACPI\PNP0C14\GMZN_13
+  Active=True  Capability=1  DefaultValue=0  IDs=1310720  InstanceName=ACPI\PNP0C14\GMZN_14
+  Active=True  Capability=0  DefaultValue=0  IDs=1376256  InstanceName=ACPI\PNP0C14\GMZN_15
+  Active=True  Capability=0  DefaultValue=0  IDs=1441792  InstanceName=ACPI\PNP0C14\GMZN_16
+  Active=True  Capability=0  DefaultValue=0  IDs=1507328  InstanceName=ACPI\PNP0C14\GMZN_17
+  Active=True  Capability=0  DefaultValue=0  IDs=1572864  InstanceName=ACPI\PNP0C14\GMZN_18
+  Active=True  Capability=1  DefaultValue=0  IDs=1638400  InstanceName=ACPI\PNP0C14\GMZN_19
+  Active=True  Capability=0  DefaultValue=0  IDs=1703936  InstanceName=ACPI\PNP0C14\GMZN_20
+  Active=True  Capability=1  DefaultValue=0  IDs=1769472  InstanceName=ACPI\PNP0C14\GMZN_21
+  Active=True  Capability=0  DefaultValue=0  IDs=1835009  InstanceName=ACPI\PNP0C14\GMZN_22
+  Active=True  Capability=0  DefaultValue=0  IDs=1835010  InstanceName=ACPI\PNP0C14\GMZN_23
+  Active=True  Capability=0  DefaultValue=0  IDs=1900544  InstanceName=ACPI\PNP0C14\GMZN_24
+  Active=True  Capability=1  DefaultValue=0  IDs=1966080  InstanceName=ACPI\PNP0C14\GMZN_25
+  Active=True  Capability=15  DefaultValue=0  IDs=2031616  InstanceName=ACPI\PNP0C14\GMZN_26
+  Active=True  Capability=0  DefaultValue=0  IDs=2162688  InstanceName=ACPI\PNP0C14\GMZN_27
+  Active=True  Capability=73  DefaultValue=0  IDs=2228224  InstanceName=ACPI\PNP0C14\GMZN_28
+  Active=True  Capability=7  DefaultValue=0  IDs=50397185  InstanceName=ACPI\PNP0C14\GMZN_29
+  Active=True  Capability=7  DefaultValue=0  IDs=50397186  InstanceName=ACPI\PNP0C14\GMZN_30
+  Active=True  Capability=3  DefaultValue=1  IDs=50528256  InstanceName=ACPI\PNP0C14\GMZN_31
+  Active=True  Capability=1  DefaultValue=1  IDs=67174400  InstanceName=ACPI\PNP0C14\GMZN_32
+  Active=True  Capability=7  DefaultValue=0  IDs=67239936  InstanceName=ACPI\PNP0C14\GMZN_33
+  Active=True  Capability=7  DefaultValue=1  IDs=67305473  InstanceName=ACPI\PNP0C14\GMZN_34
+  Active=True  Capability=7  DefaultValue=1  IDs=67305474  InstanceName=ACPI\PNP0C14\GMZN_35
+  Active=True  Capability=0  DefaultValue=0  IDs=67305476  InstanceName=ACPI\PNP0C14\GMZN_36
+  Active=True  Capability=0  DefaultValue=0  IDs=67371008  InstanceName=ACPI\PNP0C14\GMZN_37
+  Active=True  Capability=3  DefaultValue=1  IDs=83951616  InstanceName=ACPI\PNP0C14\GMZN_38
+  Active=True  Capability=3  DefaultValue=1  IDs=84148224  InstanceName=ACPI\PNP0C14\GMZN_39
+  Active=True  Capability=3  DefaultValue=1  IDs=84213760  InstanceName=ACPI\PNP0C14\GMZN_40
+  Active=True  Capability=9  DefaultValue=1  IDs=134283264  InstanceName=ACPI\PNP0C14\GMZN_41
+  Active=True  Capability=9  DefaultValue=1  IDs=151060480  InstanceName=ACPI\PNP0C14\GMZN_42
+  Active=True  Capability=7  DefaultValue=1  IDs=100728832  InstanceName=ACPI\PNP0C14\GMZN_43
+  Active=True  Capability=0  DefaultValue=0  IDs=2490368  InstanceName=ACPI\PNP0C14\GMZN_44
+  Active=True  Capability=3  DefaultValue=1  IDs=2555904  InstanceName=ACPI\PNP0C14\GMZN_45
+  Active=True  Capability=9  DefaultValue=0  IDs=67436544  InstanceName=ACPI\PNP0C14\GMZN_46
+
+== CAPABILITY_DATA_01 - ranges (id / default / min / max / step) =
+  Active=True  Capability=1  DefaultValue=50  IDs=16843008  InstanceName=ACPI\PNP0C14\GMZN_0  MaxValue=100  MinValue=45  Step=1
+  Active=True  Capability=1  DefaultValue=85  IDs=16843264  InstanceName=ACPI\PNP0C14\GMZN_1  MaxValue=100  MinValue=45  Step=1
+  Active=True  Capability=1  DefaultValue=100  IDs=16843520  InstanceName=ACPI\PNP0C14\GMZN_2  MaxValue=100  MinValue=45  Step=1
+  Active=True  Capability=7  DefaultValue=85  IDs=16908032  InstanceName=ACPI\PNP0C14\GMZN_3  MaxValue=100  MinValue=45  Step=1
+  Active=True  Capability=1  DefaultValue=100  IDs=16900096  InstanceName=ACPI\PNP0C14\GMZN_4  MaxValue=100  MinValue=45  Step=1
+  Active=True  Capability=1  DefaultValue=45  IDs=16908544  InstanceName=ACPI\PNP0C14\GMZN_5  MaxValue=90  MinValue=40  Step=1
+  Active=True  Capability=1  DefaultValue=65  IDs=16908800  InstanceName=ACPI\PNP0C14\GMZN_6  MaxValue=90  MinValue=40  Step=1
+  Active=True  Capability=1  DefaultValue=80  IDs=16909056  InstanceName=ACPI\PNP0C14\GMZN_7  MaxValue=90  MinValue=40  Step=1
+  Active=True  Capability=7  DefaultValue=65  IDs=16973568  InstanceName=ACPI\PNP0C14\GMZN_8  MaxValue=90  MinValue=40  Step=1
+  Active=True  Capability=1  DefaultValue=85  IDs=16965632  InstanceName=ACPI\PNP0C14\GMZN_9  MaxValue=90  MinValue=40  Step=1
+  Active=True  Capability=1  DefaultValue=35  IDs=17170688  InstanceName=ACPI\PNP0C14\GMZN_10  MaxValue=55  MinValue=30  Step=1
+  Active=True  Capability=1  DefaultValue=55  IDs=17170944  InstanceName=ACPI\PNP0C14\GMZN_11  MaxValue=55  MinValue=30  Step=1
+  Active=True  Capability=1  DefaultValue=50  IDs=17171200  InstanceName=ACPI\PNP0C14\GMZN_12  MaxValue=55  MinValue=30  Step=1
+  Active=True  Capability=7  DefaultValue=55  IDs=17235712  InstanceName=ACPI\PNP0C14\GMZN_13  MaxValue=55  MinValue=30  Step=1
+  Active=True  Capability=1  DefaultValue=55  IDs=17227776  InstanceName=ACPI\PNP0C14\GMZN_14  MaxValue=55  MinValue=30  Step=1
+  Active=True  Capability=1025  DefaultValue=50  IDs=33685760  InstanceName=ACPI\PNP0C14\GMZN_15  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1025  DefaultValue=60  IDs=33686016  InstanceName=ACPI\PNP0C14\GMZN_16  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1025  DefaultValue=100  IDs=33686272  InstanceName=ACPI\PNP0C14\GMZN_17  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1031  DefaultValue=60  IDs=33750784  InstanceName=ACPI\PNP0C14\GMZN_18  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1025  DefaultValue=100  IDs=33742848  InstanceName=ACPI\PNP0C14\GMZN_19  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1025  DefaultValue=10  IDs=33620224  InstanceName=ACPI\PNP0C14\GMZN_20  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1025  DefaultValue=15  IDs=33620480  InstanceName=ACPI\PNP0C14\GMZN_21  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1025  DefaultValue=15  IDs=33620736  InstanceName=ACPI\PNP0C14\GMZN_22  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1031  DefaultValue=15  IDs=33685248  InstanceName=ACPI\PNP0C14\GMZN_23  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1025  DefaultValue=15  IDs=33677312  InstanceName=ACPI\PNP0C14\GMZN_24  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1025  DefaultValue=10  IDs=34275584  InstanceName=ACPI\PNP0C14\GMZN_25  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1025  DefaultValue=10  IDs=34275840  InstanceName=ACPI\PNP0C14\GMZN_26  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1025  DefaultValue=15  IDs=34276096  InstanceName=ACPI\PNP0C14\GMZN_27  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1031  DefaultValue=10  IDs=34340608  InstanceName=ACPI\PNP0C14\GMZN_28  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1025  DefaultValue=15  IDs=34332672  InstanceName=ACPI\PNP0C14\GMZN_29  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=1  DefaultValue=25  IDs=33816832  InstanceName=ACPI\PNP0C14\GMZN_30  MaxValue=70  MinValue=10  Step=1
+  Active=True  Capability=1  DefaultValue=45  IDs=33817088  InstanceName=ACPI\PNP0C14\GMZN_31  MaxValue=70  MinValue=10  Step=1
+  Active=True  Capability=1  DefaultValue=35  IDs=33817344  InstanceName=ACPI\PNP0C14\GMZN_32  MaxValue=70  MinValue=10  Step=1
+  Active=True  Capability=7  DefaultValue=45  IDs=33881856  InstanceName=ACPI\PNP0C14\GMZN_33  MaxValue=70  MinValue=10  Step=1
+  Active=True  Capability=1  DefaultValue=40  IDs=33873920  InstanceName=ACPI\PNP0C14\GMZN_34  MaxValue=70  MinValue=10  Step=1
+  Active=True  Capability=1  DefaultValue=100  IDs=17039616  InstanceName=ACPI\PNP0C14\GMZN_35  MaxValue=100  MinValue=85  Step=1
+  Active=True  Capability=1  DefaultValue=100  IDs=17039872  InstanceName=ACPI\PNP0C14\GMZN_36  MaxValue=100  MinValue=85  Step=1
+  Active=True  Capability=1  DefaultValue=100  IDs=17040128  InstanceName=ACPI\PNP0C14\GMZN_37  MaxValue=100  MinValue=85  Step=1
+  Active=True  Capability=7  DefaultValue=100  IDs=17104640  InstanceName=ACPI\PNP0C14\GMZN_38  MaxValue=100  MinValue=85  Step=1
+  Active=True  Capability=1  DefaultValue=100  IDs=17096704  InstanceName=ACPI\PNP0C14\GMZN_39  MaxValue=100  MinValue=85  Step=1
+  Active=True  Capability=1  DefaultValue=87  IDs=33751296  InstanceName=ACPI\PNP0C14\GMZN_40  MaxValue=87  MinValue=75  Step=1
+  Active=True  Capability=1  DefaultValue=87  IDs=33751552  InstanceName=ACPI\PNP0C14\GMZN_41  MaxValue=87  MinValue=75  Step=1
+  Active=True  Capability=1  DefaultValue=87  IDs=33751808  InstanceName=ACPI\PNP0C14\GMZN_42  MaxValue=87  MinValue=75  Step=1
+  Active=True  Capability=7  DefaultValue=87  IDs=33816320  InstanceName=ACPI\PNP0C14\GMZN_43  MaxValue=87  MinValue=75  Step=1
+  Active=True  Capability=1  DefaultValue=87  IDs=33808384  InstanceName=ACPI\PNP0C14\GMZN_44  MaxValue=87  MinValue=75  Step=1
+  Active=True  Capability=1  DefaultValue=60  IDs=16974080  InstanceName=ACPI\PNP0C14\GMZN_45  MaxValue=125  MinValue=55  Step=1
+  Active=True  Capability=1  DefaultValue=102  IDs=16974336  InstanceName=ACPI\PNP0C14\GMZN_46  MaxValue=125  MinValue=55  Step=1
+  Active=True  Capability=1  DefaultValue=125  IDs=16974592  InstanceName=ACPI\PNP0C14\GMZN_47  MaxValue=125  MinValue=55  Step=1
+  Active=True  Capability=7  DefaultValue=102  IDs=17039104  InstanceName=ACPI\PNP0C14\GMZN_48  MaxValue=125  MinValue=55  Step=1
+  Active=True  Capability=1  DefaultValue=125  IDs=17031168  InstanceName=ACPI\PNP0C14\GMZN_49  MaxValue=125  MinValue=55  Step=1
+  Active=True  Capability=16  DefaultValue=0  IDs=17301760  InstanceName=ACPI\PNP0C14\GMZN_50  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=16  DefaultValue=0  IDs=17302016  InstanceName=ACPI\PNP0C14\GMZN_51  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=16  DefaultValue=0  IDs=17302272  InstanceName=ACPI\PNP0C14\GMZN_52  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=16  DefaultValue=0  IDs=17366784  InstanceName=ACPI\PNP0C14\GMZN_53  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=16  DefaultValue=0  IDs=17358848  InstanceName=ACPI\PNP0C14\GMZN_54  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=32  DefaultValue=0  IDs=17301760  InstanceName=ACPI\PNP0C14\GMZN_55  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=32  DefaultValue=0  IDs=17302016  InstanceName=ACPI\PNP0C14\GMZN_56  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=32  DefaultValue=0  IDs=17302272  InstanceName=ACPI\PNP0C14\GMZN_57  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=32  DefaultValue=0  IDs=17366784  InstanceName=ACPI\PNP0C14\GMZN_58  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=32  DefaultValue=0  IDs=17358848  InstanceName=ACPI\PNP0C14\GMZN_59  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=32  DefaultValue=0  IDs=33882368  InstanceName=ACPI\PNP0C14\GMZN_60  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=353  DefaultValue=0  IDs=33882624  InstanceName=ACPI\PNP0C14\GMZN_61  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=353  DefaultValue=1  IDs=33882880  InstanceName=ACPI\PNP0C14\GMZN_62  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=97  DefaultValue=0  IDs=33947392  InstanceName=ACPI\PNP0C14\GMZN_63  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=353  DefaultValue=1  IDs=33939456  InstanceName=ACPI\PNP0C14\GMZN_64  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=16  DefaultValue=0  IDs=33882368  InstanceName=ACPI\PNP0C14\GMZN_65  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=87  DefaultValue=0  IDs=33882624  InstanceName=ACPI\PNP0C14\GMZN_66  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=87  DefaultValue=1  IDs=33882880  InstanceName=ACPI\PNP0C14\GMZN_67  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=151  DefaultValue=0  IDs=33947392  InstanceName=ACPI\PNP0C14\GMZN_68  MaxValue=0  MinValue=0  Step=0
+  Active=True  Capability=87  DefaultValue=1  IDs=33939456  InstanceName=ACPI\PNP0C14\GMZN_69  MaxValue=0  MinValue=0  Step=0
+
+== CAPABILITY_DATA_02 ============================================
+  Active=True  Capability=1  DataSize=16  DefaultValue=[16B] 77 C7 1C 96 47 25 9D 4F 81 74 7D 86 18 1B 8A 7A  IDs=1769728  InstanceName=ACPI\PNP0C14\GMZN_0
+  Active=True  Capability=1  DataSize=16  DefaultValue=[16B] 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00  IDs=1769984  InstanceName=ACPI\PNP0C14\GMZN_1
+  Active=True  Capability=1  DataSize=16  DefaultValue=[16B] B5 74 D5 DE A0 45 42 4F 87 37 46 34 5C 09 C2 38  IDs=1770240  InstanceName=ACPI\PNP0C14\GMZN_2
+  Active=True  Capability=1  DataSize=16  DefaultValue=[16B] 77 C7 1C 96 47 25 9D 4F 81 74 7D 86 18 1B 8A 7A  IDs=1769729  InstanceName=ACPI\PNP0C14\GMZN_3
+  Active=True  Capability=1  DataSize=16  DefaultValue=[16B] 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00  IDs=1769985  InstanceName=ACPI\PNP0C14\GMZN_4
+  Active=True  Capability=1  DataSize=16  DefaultValue=[16B] B5 74 D5 DE A0 45 42 4F 87 37 46 34 5C 09 C2 38  IDs=1770241  InstanceName=ACPI\PNP0C14\GMZN_5
+  Active=True  Capability=1  DataSize=16  DefaultValue=[16B] 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00  IDs=1834753  InstanceName=ACPI\PNP0C14\GMZN_6
+  Active=True  Capability=1  DataSize=16  DefaultValue=[16B] B5 74 D5 DE A0 45 42 4F 87 37 46 34 5C 09 C2 38  IDs=1826817  InstanceName=ACPI\PNP0C14\GMZN_7
+
+== GetFeatureValue - live readings ===============================
+  IGPUMode (0x00010000)                      value=0  ReturnValue=True
+  SupportedPowerModes (0x00070000)           value=65567  ReturnValue=True
+  OverDrive (0x001A0000)                     value=0  ReturnValue=True
+  CPUShortTermPowerLimit (0x0101FF00)        value=0  ReturnValue=True
+  CPULongTermPowerLimit (0x0102FF00)         value=0  ReturnValue=True
+  CPUPeakPowerLimit (0x0103FF00)             value=0  ReturnValue=True
+  CPUTemperatureLimit (0x0104FF00)           value=0  ReturnValue=True
+  APUsPPTPowerLimit (0x0105FF00)             value=0  ReturnValue=True
+  CPUCrossLoadingPowerLimit (0x0106FF00)     value=0  ReturnValue=True
+  GPUPowerBoost(PPAB) (0x0201FF00)           value=0  ReturnValue=True
+  GPUConfigurableTGP(cTGP) (0x0202FF00)      value=0  ReturnValue=True
+  GPUTemperatureLimit (0x0203FF00)           value=0  ReturnValue=True
+  GPUToCPUDynamicBoost (0x020BFF00)          value=0  ReturnValue=True
+  GPUStatus (0x02070000)                     value=0  ReturnValue=True
+  FanFullSpeed (0x04020000)                  value=0  ReturnValue=True
+  CpuCurrentFanSpeed (0x04030001)            value=1800  ReturnValue=True
+  GpuCurrentFanSpeed (0x04030002)            value=1800  ReturnValue=True
+  PchCurrentFanSpeed (0x04030004)            value=0  ReturnValue=True
+  PchCurrentTemperature (0x05010000)         value=39  ReturnValue=True
+  CpuCurrentTemperature (0x05040000)         value=47  ReturnValue=True
+  GpuCurrentTemperature (0x05050000)         value=45  ReturnValue=True
+
+== Temperatures and fans - direct GAMEZONE path ==================
+  GetCPUTemp                                 Data=0  ReturnValue=True
+  GetGPUTemp                                 Data=0  ReturnValue=True
+  GetCpuFrequency                            Data=334238700  ReturnValue=True
+  GetFanCoolingStatus                        ERR: Oggetto non valido
+  IsSupportFanCooling                        Data=0  ReturnValue=True
+
+== Temperatures and fans - FAN_METHOD path =======================
+  sensor 1 temperature                       ERR: Metodo "Fan_GetCurrentSensorTemperature" non trovato
+  sensor 2 temperature                       ERR: Metodo "Fan_GetCurrentSensorTemperature" non trovato
+  sensor 3 temperature                       ERR: Metodo "Fan_GetCurrentSensorTemperature" non trovato
+  sensor 4 temperature                       ERR: Metodo "Fan_GetCurrentSensorTemperature" non trovato
+  sensor 5 temperature                       ERR: Metodo "Fan_GetCurrentSensorTemperature" non trovato
+  fan 1 speed                                ERR: Metodo "Fan_GetCurrentFanSpeed" non trovato
+  fan 2 speed                                ERR: Metodo "Fan_GetCurrentFanSpeed" non trovato
+  fan 3 speed                                ERR: Metodo "Fan_GetCurrentFanSpeed" non trovato
+  fan 4 speed                                ERR: Metodo "Fan_GetCurrentFanSpeed" non trovato
+  Fan_Get_FullSpeed                          ERR: Metodo "Fan_Get_FullSpeed" non trovato
+
+== FAN_TABLE_DATA - sensor/fan pairs and their ceilings ==========
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=7  EndOnlyUpwardAdjustNumber=10  Fan_Id=1  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_0  MaxSensorTemperature=127  MinSensorTemperature=36  Mode=1  Reserved=0  Sensor_ID=1  SensorTable_Data=[10] 36, 39, 42, 45, 127, 127, 127, 127, 127, 127  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=7  EndOnlyUpwardAdjustNumber=10  Fan_Id=2  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_1  MaxSensorTemperature=78  MinSensorTemperature=56  Mode=1  Reserved=0  Sensor_ID=5  SensorTable_Data=[10] 56, 56, 56, 56, 56, 60, 64, 69, 74, 78  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=7  EndOnlyUpwardAdjustNumber=10  Fan_Id=1  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_2  MaxSensorTemperature=89  MinSensorTemperature=60  Mode=1  Reserved=0  Sensor_ID=4  SensorTable_Data=[10] 60, 60, 60, 60, 64, 67, 70, 78, 84, 89  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=9  EndOnlyUpwardAdjustNumber=10  Fan_Id=1  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_3  MaxSensorTemperature=127  MinSensorTemperature=36  Mode=3  Reserved=0  Sensor_ID=1  SensorTable_Data=[10] 36, 39, 42, 45, 127, 127, 127, 127, 127, 127  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=9  EndOnlyUpwardAdjustNumber=10  Fan_Id=2  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_4  MaxSensorTemperature=78  MinSensorTemperature=56  Mode=3  Reserved=0  Sensor_ID=5  SensorTable_Data=[10] 56, 56, 56, 56, 56, 60, 64, 69, 74, 78  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=9  EndOnlyUpwardAdjustNumber=10  Fan_Id=1  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_5  MaxSensorTemperature=89  MinSensorTemperature=60  Mode=3  Reserved=0  Sensor_ID=4  SensorTable_Data=[10] 60, 60, 60, 60, 64, 67, 70, 78, 84, 89  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=8  EndOnlyUpwardAdjustNumber=10  Fan_Id=1  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_6  MaxSensorTemperature=127  MinSensorTemperature=36  Mode=2  Reserved=0  Sensor_ID=1  SensorTable_Data=[10] 36, 39, 42, 45, 127, 127, 127, 127, 127, 127  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=8  EndOnlyUpwardAdjustNumber=10  Fan_Id=2  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_7  MaxSensorTemperature=78  MinSensorTemperature=56  Mode=2  Reserved=0  Sensor_ID=5  SensorTable_Data=[10] 56, 56, 56, 56, 56, 60, 64, 69, 74, 78  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=8  EndOnlyUpwardAdjustNumber=10  Fan_Id=1  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_8  MaxSensorTemperature=89  MinSensorTemperature=60  Mode=2  Reserved=0  Sensor_ID=4  SensorTable_Data=[10] 60, 60, 60, 60, 64, 67, 70, 78, 84, 89  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=8  EndOnlyUpwardAdjustNumber=10  Fan_Id=1  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_9  MaxSensorTemperature=127  MinSensorTemperature=36  Mode=255  Reserved=0  Sensor_ID=1  SensorTable_Data=[10] 36, 39, 42, 45, 127, 127, 127, 127, 127, 127  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=8  EndOnlyUpwardAdjustNumber=10  Fan_Id=2  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_10  MaxSensorTemperature=78  MinSensorTemperature=56  Mode=255  Reserved=0  Sensor_ID=5  SensorTable_Data=[10] 56, 56, 56, 56, 56, 60, 64, 69, 74, 78  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=8  EndOnlyUpwardAdjustNumber=10  Fan_Id=1  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_11  MaxSensorTemperature=89  MinSensorTemperature=60  Mode=255  Reserved=0  Sensor_ID=4  SensorTable_Data=[10] 60, 60, 60, 60, 64, 67, 70, 78, 84, 89  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=10  EndOnlyUpwardAdjustNumber=10  Fan_Id=1  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_12  MaxSensorTemperature=127  MinSensorTemperature=36  Mode=224  Reserved=0  Sensor_ID=1  SensorTable_Data=[10] 36, 39, 42, 45, 127, 127, 127, 127, 127, 127  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=10  EndOnlyUpwardAdjustNumber=10  Fan_Id=2  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_13  MaxSensorTemperature=78  MinSensorTemperature=56  Mode=224  Reserved=0  Sensor_ID=5  SensorTable_Data=[10] 56, 56, 56, 56, 56, 60, 64, 69, 74, 78  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+  Active=True  CurrentFanMaxSpeed=4600  CurrentFanMinSpeed=1800  DesignMaxFanSpeedNumber=10  EndOnlyUpwardAdjustNumber=10  Fan_Id=1  FanSpeedStep=0  FanTable_Data=[10] 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600  FanTable_Len=10  InstanceName=ACPI\PNP0C14\GMZN_14  MaxSensorTemperature=89  MinSensorTemperature=60  Mode=224  Reserved=0  Sensor_ID=4  SensorTable_Data=[10] 60, 60, 60, 60, 64, 67, 70, 78, 84, 89  SensorTable_Len=10  SensorTemperatureStep=0  StartOnlyUpwardAdjustNumber=0
+
+== FAN_MAX_SPEED_DATA ============================================
+  LENOVO_FAN_MAX_SPEED_DATA ERR: Non supportato
+
+== Fan_Get_Table - the current curves, raw =======================
+  Fan_Get_Table(sensor 1, fan 1)             FanTable=[10] 0, 0, 0, 0, 0, 0, 0, 0, 0, 0  FanTableSize=10  SensorTable=[10] 0, 0, 0, 0, 0, 0, 0, 0, 0, 0  SensorTableSize=10  ReturnValue=True
+  Fan_Get_Table(sensor 5, fan 2)             FanTable=[10] 0, 0, 0, 0, 0, 0, 0, 0, 0, 0  FanTableSize=10  SensorTable=[10] 0, 0, 0, 0, 0, 0, 0, 0, 0, 0  SensorTableSize=10  ReturnValue=True
+  Fan_Get_Table(sensor 4, fan 1)             FanTable=[10] 0, 0, 0, 0, 0, 0, 0, 0, 0, 0  FanTableSize=10  SensorTable=[10] 0, 0, 0, 0, 0, 0, 0, 0, 0, 0  SensorTableSize=10  ReturnValue=True
+
+== Supported power modes, decoded ================================
+  raw value  65567  (0x1001F)
+    bit 0   Quiet
+    bit 1   Balanced
+    bit 2   Performance
+    bit 3   Custom/GodMode
+    bit 4   unnamed
+    bit 16  unnamed
+
+== Lighting ======================================================
+  IsSupportLightingFeature(0)                ERR: Impossibile trovare il parametro 'Lighting_ID' nel metodo 'IsSupportLightingFeature' della classe 'LENOVO_GAMEZONE_DATA'.
+  IsSupportLightingFeature(1)                ERR: Impossibile trovare il parametro 'Lighting_ID' nel metodo 'IsSupportLightingFeature' della classe 'LENOVO_GAMEZONE_DATA'.
+  GetKeyboardLight                           ERR: Oggetto non valido
+  GetKeyboardfeaturelist                     Data=61524  ReturnValue=True
+
+  LIGHTING_DATA rows:
+  Active=True  Brightness_Level=4  Control_Interface=0  Default_Brightness_Level=3  Default_State=1  InstanceName=ACPI\PNP0C14\GMZN_0  Lighting_Id=0  Lighting_Type=5  State_Type_Num=6
+  Active=True  Brightness_Level=4  Control_Interface=0  Default_Brightness_Level=3  Default_State=0  InstanceName=ACPI\PNP0C14\GMZN_1  Lighting_Id=255  Lighting_Type=0  State_Type_Num=6
+  Active=True  Brightness_Level=0  Control_Interface=1  Default_Brightness_Level=0  Default_State=1  InstanceName=ACPI\PNP0C14\GMZN_2  Lighting_Id=255  Lighting_Type=0  State_Type_Num=2
+  Active=True  Brightness_Level=0  Control_Interface=1  Default_Brightness_Level=0  Default_State=1  InstanceName=ACPI\PNP0C14\GMZN_3  Lighting_Id=4  Lighting_Type=0  State_Type_Num=4
+
+  Get_Lighting_Current_Status(0)             Current_Brightness_Level=1  Current_State_Type=0  ReturnValue=True
+  Get_Lighting_Current_Status(1)             Current_Brightness_Level=0  Current_State_Type=0  ReturnValue=True
+  Get_Lighting_Current_Status(2)             Current_Brightness_Level=0  Current_State_Type=0  ReturnValue=True
+  Get_Lighting_Current_Status(3)             Current_Brightness_Level=0  Current_State_Type=1  ReturnValue=True
+  Get_Lighting_Current_Status(4)             Current_Brightness_Level=0  Current_State_Type=1  ReturnValue=True
+
+  HID keyboards under vendor 048D:
+    OK  HID\VID_048D&PID_C195&MI_00&COL05\8&17BE5DDC&0&0004
+    OK  HID\VID_048D&PID_C195&MI_00&COL01\8&17BE5DDC&0&0000
+    OK  HID\VID_048D&PID_C195&MI_00&COL06\8&17BE5DDC&0&0005
+    OK  HID\VID_048D&PID_C195&MI_01\8&2F81EA21&0&0000
+    OK  HID\VID_048D&PID_C195&MI_00&COL02\8&17BE5DDC&0&0001
+    OK  HID\VID_048D&PID_C195&MI_00&COL07\8&17BE5DDC&0&0006
+    OK  USB\VID_048D&PID_C195&MI_00\7&30DEC859&0&0000
+    OK  HID\VID_048D&PID_C195&MI_00&COL03\8&17BE5DDC&0&0002
+    OK  USB\VID_048D&PID_C195&MI_01\7&30DEC859&0&0001
+
+== Graphics ======================================================
+  IsSupportIGPUMode                          Data=3  ReturnValue=True
+  GetIGPUModeStatus                          Data=0  ReturnValue=True
+  GetDGPUHWId                                Data=PCI\VEN_10DE&DEV_2D19&SUBSYS_800B17AA  ReturnValue=True
+  IsSupportGpuOC                             Data=5  ReturnValue=True
+  IsSupportGSync                             Data=2  ReturnValue=True
+  GetGSyncStatus                             Data=0  ReturnValue=True
+  Get_DGPU_Device_DIDVID                     ERR: Metodo "Get_DGPU_Device_DIDVID" non trovato
+
+  DISCRETE_DATA:
+  Active=True  IDs=33685248  InstanceName=ACPI\PNP0C14\GMZN_0  Value=0
+  Active=True  IDs=33685248  InstanceName=ACPI\PNP0C14\GMZN_1  Value=10
+  Active=True  IDs=33685248  InstanceName=ACPI\PNP0C14\GMZN_2  Value=15
+  Active=True  IDs=0  InstanceName=ACPI\PNP0C14\GMZN_3  Value=0
+  Active=True  IDs=0  InstanceName=ACPI\PNP0C14\GMZN_4  Value=0
+  Active=True  IDs=34340608  InstanceName=ACPI\PNP0C14\GMZN_5  Value=0
+  Active=True  IDs=34340608  InstanceName=ACPI\PNP0C14\GMZN_6  Value=10
+  Active=True  IDs=34340608  InstanceName=ACPI\PNP0C14\GMZN_7  Value=15
+  Active=True  IDs=0  InstanceName=ACPI\PNP0C14\GMZN_8  Value=0
+  Active=True  IDs=33750784  InstanceName=ACPI\PNP0C14\GMZN_9  Value=50
+  Active=True  IDs=33750784  InstanceName=ACPI\PNP0C14\GMZN_10  Value=60
+  Active=True  IDs=33750784  InstanceName=ACPI\PNP0C14\GMZN_11  Value=80
+  Active=True  IDs=33750784  InstanceName=ACPI\PNP0C14\GMZN_12  Value=90
+  Active=True  IDs=33750784  InstanceName=ACPI\PNP0C14\GMZN_13  Value=100
+
+== Keys ==========================================================
+  IsSupportDisableWinKey                     Data=1  ReturnValue=True
+  GetWinKeyStatus                            Data=0  ReturnValue=True
+  IsSupportDisableTP                         Data=1  ReturnValue=True
+  GetTPStatus                                Data=0  ReturnValue=True
+  GetMacrokeyCount                           Data=0  ReturnValue=True
+
+== Panel =========================================================
+  Panel_Get_Support_Status                   no instance
+  Panel_Get_Status                           no instance
+  Panel_Get_Display_Mode                     no instance
+  Panel_Get_Low_Latency_Mode                 no instance
+  Panel_Get_MPRT                             no instance
+  Panel_Get_Gamut_Switch                     no instance
+  Panel_Get_Game_Aid_FPS                     no instance
+
+  Active=True  DefaultRefreshRate=165  InstanceName=ACPI\PNP0C14\GMZN_0  InternalPanelHwID=1095077652  MaximumRefreshRate=165  MinimumRefreshRate=60  Mode=1
+
+== Battery =======================================================
+  Active=True  CurrentSetting=BAT0 BatMaker,0x8  InstanceName=ACPI\PNP0C14\4_0
+  Active=True  CurrentSetting=BAT0 HwId ,0x56  InstanceName=ACPI\PNP0C14\4_1
+  Active=True  CurrentSetting=BAT0 MfgDate ,20250823  InstanceName=ACPI\PNP0C14\4_2
+
+== Overclocking data =============================================
+  Active=True  CpuType=1  DefaultValue=1088421888  InstanceName=ACPI\PNP0C14\GMZN_0  Interval=200  MaxValue=1092616192  MinValue=1065353216  mode=0  NOCOrderid=4  OCOrderid=1  OCValue=1077936128  Reserved=0  ScaleValue=1065353216  Tuneid=1095582721
+  Active=True  CpuType=1  DefaultValue=1128792064  InstanceName=ACPI\PNP0C14\GMZN_1  Interval=200  MaxValue=1128792064  MinValue=0  mode=0  NOCOrderid=4  OCOrderid=1  OCValue=1103626240  Reserved=0  ScaleValue=1065353216  Tuneid=1095582722
+  Active=True  CpuType=1  DefaultValue=2147483648  InstanceName=ACPI\PNP0C14\GMZN_2  Interval=200  MaxValue=1106247680  MinValue=3253731328  mode=0  NOCOrderid=4  OCOrderid=1  OCValue=1065353216  Reserved=0  ScaleValue=1065353216  Tuneid=1095582723
+  LENOVO_GPU_OVERCLOCKING_DATA ERR: Non supportato
+  LENOVO_MEMORY_OC_DATA ERR: Non supportato
+
+== Environment ===================================================
+  LenovoVantageService           Running
+  LenovoLegionZone               not installed
+  ImControllerService            not installed
+  LenovoFnAndFunctionKeys        Running
+  nvml.dll                       present
+
+  Survey complete.
+

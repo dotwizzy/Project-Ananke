@@ -1,6 +1,47 @@
 # Changelog
 
-## 1.0.0 — 19 August 2026
+## 2.0.0 — 20 August 2026 — Legion edition
+
+The same program, carried from HP OMEN to Lenovo Legion. `src\Hardware.cs` was
+rewritten against the Lenovo BIOS WMI interface under `root\WMI`; everything
+else is the OMEN edition with the pages it now has room for.
+
+**New because the firmware allows it**
+- **Custom fan curves.** Ten fan levels per temperature step, for each of the
+  three sensor-and-fan pairs, through `Fan_Set_Table`. Steps and rpm are read
+  from the firmware, the curve cannot fall as the chip heats up, and levels
+  below the safe floor `1 1 1 1 1 1 1 1 3 5` are refused. On the OMEN this
+  needed a kernel driver and was refused outright.
+- **A fourth profile, Custom**, alongside Quiet, Balanced and Performance.
+- **Power budget in watts** — CPU sustained, GPU cTGP, GPU dynamic boost —
+  read per profile from `LENOVO_CAPABILITY_DATA_01` instead of the OMEN's
+  on/off indicator.
+- **The Windows key lock is writable**, so it is a real switch rather than an
+  indicator. Touchpad lock alongside it.
+- **Graphics mode is read back** from the firmware rather than inferred, with
+  the adapter driving the display kept as a second opinion.
+
+**Changed**
+- Fan speeds are real rpm; the OMEN reported hundreds and multiplied by 100.
+- CPU temperature comes from the firmware, not from an external Ryzen Master
+  process on a 2.5 second cache.
+- No state is remembered on disk any more. The OMEN edition kept the profile
+  and the key lock in files because neither could be read back; both can here.
+- The keyboard page is backlight brightness only. This chassis has a per-key
+  Spectrum keyboard on HID, not four BIOS-addressable zones, so the colour
+  grid is not wired up rather than half wired.
+- Everything is in English, source included.
+
+**Tools**
+- `tools\probe.ps1` — a read-only survey of what a Legion answers, producing
+  a report to attach to an issue.
+- `build.ps1 -SelfTest` — the hardware layer with no window, printing every
+  reading in one place.
+
+**Footprint**
+- One 168 KB executable. Still no service, no kernel driver, no runtime.
+
+## 1.0.0 — 19 August 2026 — OMEN edition
 
 First working release.
 

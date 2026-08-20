@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="1.0.0.0" name="ProjectAnanke.Setup" type="win32" />
-  <!-- Amministratore obbligatorio: si scrive in Program Files e si crea
-       un'attivita pianificata con privilegi massimi. Chiederlo dal manifesto
-       e' la strada giusta - Windows mostra il suo prompt una volta sola,
-       prima che il programma parta. -->
+  <assemblyIdentity version="2.0.0.0" name="ProjectAnanke.Setup" type="win32" />
+  <!-- Administrator required: it writes into Program Files and creates a
+       scheduled task with the highest privileges. Asking from the manifest is
+       the right route - Windows shows its prompt once, before the program
+       starts. -->
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
@@ -12,16 +12,16 @@
       </requestedPrivileges>
     </security>
   </trustInfo>
-  <!-- Consapevolezza del DPI per monitor: senza, su uno schermo al 200% la
-       finestra verrebbe disegnata a 1x e poi ingrandita, sfocata. -->
+  <!-- Per-monitor DPI awareness: without it, on a display at 200% the window
+       would be drawn at 1x and then blown up, blurred. -->
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
       <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
       <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">permonitorv2</dpiAwareness>
     </windowsSettings>
   </application>
-  <!-- Dichiarare la compatibilita con Windows 10/11 evita che il sistema
-       applichi le correzioni per programmi vecchi. -->
+  <!-- Declaring compatibility with Windows 10/11 keeps the system from
+       applying its fixes for old programs. -->
   <compatibility xmlns="urn:schemas-microsoft-com:compat.v1">
     <application>
       <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />

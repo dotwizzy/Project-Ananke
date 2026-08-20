@@ -1,27 +1,27 @@
-﻿# build.ps1 - compila Project Ananke e prepara la cartella da installare.
+# build.ps1 - compiles Project Ananke and prepares the folder to install.
 #
-# Non serve nessun SDK: si usa il compilatore C# che Windows ha gia dentro
-# (.NET Framework 4.0). Percio il progetto non ha dipendenze da scaricare e
-# l'eseguibile finito sta in 150 KB.
+# No SDK required: it uses the C# compiler Windows already has inside it
+# (.NET Framework 4.0). That is why the project has nothing to download and
+# why the finished executable fits in about 150 KB.
 #
-# Uscita: dist\Ananke\ - eseguibile, risorse e installer, pronta da copiare
-# dove si vuole. L'app cerca le risorse accanto a se stessa.
+# Output: dist\Ananke\ - executable, resources and installer, ready to copy
+# wherever it is wanted. The program looks for its resources next to itself.
 #
-# Se Ananke e in esecuzione va lanciato elevato: il processo gira con
-# privilegi alti e altrimenti non si riesce a sovrascrivere l'eseguibile.
+# If Ananke is running this has to be launched elevated: the process runs with
+# high privileges and otherwise the executable cannot be overwritten.
 
-param([switch]$Avvia)
+param([switch]$Run, [switch]$SelfTest)
 
 $ErrorActionPreference = 'Stop'
-$radice = $PSScriptRoot
-$dist   = Join-Path $radice 'dist\Ananke'
-$csc    = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$root = $PSScriptRoot
+$dist = Join-Path $root 'dist\Ananke'
+$csc  = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 
-if (-not (Test-Path $csc)) { Write-Host "Manca il compilatore: $csc" -ForegroundColor Red; exit 1 }
+if (-not (Test-Path $csc)) { Write-Host "Compiler missing: $csc" -ForegroundColor Red; exit 1 }
 
-# Chiudere il processo non basta: Windows rilascia il file dell'eseguibile con
-# qualche istante di ritardo e csc fallirebbe con "file utilizzato da un altro
-# processo". Si aspetta finche il file e davvero scrivibile.
+# Closing the process is not enough: Windows releases the executable's file a
+# moment later and csc would fail with "in use by another process". Wait until
+# the file is genuinely writable.
 $exe = Join-Path $dist 'Ananke.exe'
 Get-Process Ananke -EA SilentlyContinue | Stop-Process -Force -EA SilentlyContinue
 for ($i = 0; $i -lt 20; $i++) {
@@ -32,78 +32,90 @@ for ($i = 0; $i -lt 20; $i++) {
     Start-Sleep -Milliseconds 400
 }
 
-# La cartella si rifa da zero a ogni giro: senza, i file di una versione
-# precedente restavano dentro e finivano perfino incorporati nell'installatore
-# (i vecchi INSTALL.cmd hanno viaggiato dentro Setup.exe per un giro intero).
+# The folder is rebuilt from scratch every time: without that, files from an
+# earlier version stayed inside and were even embedded into the installer.
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $dist 'resources\icons') | Out-Null
 
-# L'ordine dei sorgenti non conta per csc, ma tenerlo stabile rende leggibili
-# i messaggi di errore.
-$sorgenti = 'Versione', 'Risorse', 'Avvio', 'Hardware', 'TemaSistema', 'Tema',
-            'Anello', 'Vassoio', 'Finestra', 'Programma' |
-            ForEach-Object { Join-Path $radice "src\$_.cs" }
+# The order of the sources does not matter to csc, but keeping it stable makes
+# the error messages readable.
+$sources = 'Version', 'Resources', 'Startup', 'Hardware', 'SystemTheme', 'Theme',
+           'Controls', 'FanCurveEditor', 'SpectrumKeyboard', 'Tray', 'MainWindow', 'Program' |
+           ForEach-Object { Join-Path $root "src\$_.cs" }
 
-# Gli argomenti si costruiscono come array: scritti in riga, PowerShell non
-# attacca il risultato di (Join-Path ...) alla parola /win32icon: e csc si
-# ritrovava l'opzione vuota e nessun sorgente.
-$icona = Join-Path $radice 'resources\ananke.ico'
-$argomenti = @('/nologo', '/target:winexe', '/optimize+', "/out:$exe", "/win32icon:$icona",
+# The arguments are built as an array: written inline, PowerShell does not
+# join the result of (Join-Path ...) to the word /win32icon: and csc ended up
+# with an empty option and no sources.
+$icon = Join-Path $root 'resources\ananke.ico'
+$arguments = @('/nologo', '/target:winexe', '/optimize+', "/out:$exe", "/win32icon:$icon",
                '/reference:System.dll', '/reference:System.Drawing.dll',
                '/reference:System.Windows.Forms.dll', '/reference:System.Management.dll',
-               '/reference:System.Core.dll') + $sorgenti
-& $csc $argomenti
-if ($LASTEXITCODE -ne 0) { Write-Host 'COMPILAZIONE FALLITA' -ForegroundColor Red; exit 1 }
+               '/reference:System.Core.dll') + $sources
+& $csc $arguments
+if ($LASTEXITCODE -ne 0) { Write-Host 'BUILD FAILED' -ForegroundColor Red; exit 1 }
 
-# Solo le risorse che il codice carica davvero.
-foreach ($f in 'ananke.ico', 'omenlogo.png', 'gpu-amd.png', 'gpu-nvidia.png') {
-    Copy-Item (Join-Path $radice "resources\$f") (Join-Path $dist 'resources') -Force
+# The hardware self test: same layer, no window. It prints every reading in
+# one place, which is where a wrong one is obvious and in the window it is
+# invisible.
+if ($SelfTest) {
+    $test = Join-Path $root 'dist\selftest.exe'
+    & $csc @('/nologo', '/target:exe', '/optimize+', "/out:$test",
+             '/reference:System.dll', '/reference:System.Management.dll',
+             '/reference:System.Core.dll',
+             (Join-Path $root 'src\Hardware.cs'), (Join-Path $root 'tools\selftest.cs'))
+    if ($LASTEXITCODE -ne 0) { Write-Host 'SELF TEST BUILD FAILED' -ForegroundColor Red; exit 1 }
+    Write-Host "  self test: $test"
+}
+
+# Only the resources the code actually loads.
+foreach ($f in 'ananke.ico', 'logo.png', 'gpu-amd.png', 'gpu-nvidia.png') {
+    Copy-Item (Join-Path $root "resources\$f") (Join-Path $dist 'resources') -Force
 }
 foreach ($f in 'performance.png', 'keyboard.png', 'gpu.png') {
-    Copy-Item (Join-Path $radice "resources\icons\$f") (Join-Path $dist 'resources\icons') -Force
+    Copy-Item (Join-Path $root "resources\icons\$f") (Join-Path $dist 'resources\icons') -Force
 }
-Copy-Item (Join-Path $radice 'README.md') $dist -Force -EA SilentlyContinue
+Copy-Item (Join-Path $root 'README.md') $dist -Force -EA SilentlyContinue
 
-# ------------------------------------------------------------- installatore
-# Setup.exe si porta dentro tutto il contenuto di dist\Ananke come risorse
-# incorporate: chi lo riceve ha un file solo e non puo consegnarne meta.
-# Il nome della risorsa e il percorso relativo, cosi lo scompattatore sa dove
-# rimettere ogni cosa senza un elenco scritto da un'altra parte.
-$risorse = @()
+# --------------------------------------------------------------- installer
+# Setup.exe carries the whole contents of dist\Ananke inside it as embedded
+# resources: whoever receives it has one file and cannot hand over half of it.
+# The resource name is the relative path, so the unpacker knows where each
+# thing goes without a list written somewhere else.
+$resources = @()
 foreach ($f in Get-ChildItem $dist -Recurse -File) {
-    $rel = $f.FullName.Substring($dist.Length + 1).Replace('\', '/')
-    $risorse += "/resource:$($f.FullName),payload/$rel"
+    $relative = $f.FullName.Substring($dist.Length + 1).Replace('\', '/')
+    $resources += "/resource:$($f.FullName),payload/$relative"
 }
 
-# Il logo dell'intestazione sta a se, fuori dal payload: serve
-# all'installatore, non al programma installato.
-$risorse += "/resource:$(Join-Path $radice 'resources\logo.png'),logo.png"
-$setup = Join-Path $radice 'dist\Ananke-Setup.exe'
-$argSetup = @('/nologo', '/target:winexe', '/optimize+', "/out:$setup",
-              "/win32icon:$icona", "/win32manifest:$(Join-Path $radice 'installer\setup.manifest')",
-              '/reference:System.dll', '/reference:System.Drawing.dll',
-              '/reference:System.Windows.Forms.dll', '/reference:System.Core.dll') +
-            $risorse +
-            @((Join-Path $radice 'src\Tema.cs'), (Join-Path $radice 'src\TemaSistema.cs'),
-              (Join-Path $radice 'src\Anello.cs'), (Join-Path $radice 'installer\Lavoro.cs'),
-              (Join-Path $radice 'installer\Setup.cs'))
-& $csc $argSetup
-if ($LASTEXITCODE -ne 0) { Write-Host 'COMPILAZIONE INSTALLATORE FALLITA' -ForegroundColor Red; exit 1 }
+# The header logo stands apart, outside the payload: it belongs to the
+# installer, not to the installed program.
+$resources += "/resource:$(Join-Path $root 'resources\logo.png'),logo.png"
+$setup = Join-Path $root 'dist\Ananke-Setup.exe'
+$setupArguments = @('/nologo', '/target:winexe', '/optimize+', "/out:$setup",
+                    "/win32icon:$icon", "/win32manifest:$(Join-Path $root 'installer\setup.manifest')",
+                    '/reference:System.dll', '/reference:System.Drawing.dll',
+                    '/reference:System.Windows.Forms.dll', '/reference:System.Core.dll') +
+                  $resources +
+                  @((Join-Path $root 'src\Theme.cs'), (Join-Path $root 'src\SystemTheme.cs'),
+                    (Join-Path $root 'src\Controls.cs'), (Join-Path $root 'installer\Work.cs'),
+                    (Join-Path $root 'installer\Setup.cs'))
+& $csc $setupArguments
+if ($LASTEXITCODE -ne 0) { Write-Host 'INSTALLER BUILD FAILED' -ForegroundColor Red; exit 1 }
 
-$v = (Get-Item $exe).VersionInfo.FileVersion
-$kb = (Get-ChildItem (Join-Path $radice 'dist\Ananke') -Recurse -File | Measure-Object Length -Sum).Sum / 1KB
+$version = (Get-Item $exe).VersionInfo.FileVersion
+$kb = (Get-ChildItem $dist -Recurse -File | Measure-Object Length -Sum).Sum / 1KB
 Write-Host ''
-Write-Host ("  Project Ananke {0} pronto in {1}" -f $v, $dist) -ForegroundColor Green
-Write-Host ("  {0:N0} KB la cartella" -f $kb)
-Write-Host ("  {0:N0} KB l'installatore: {1}" -f ((Get-Item $setup).Length / 1KB), $setup)
+Write-Host ("  Project Ananke {0} ready in {1}" -f $version, $dist) -ForegroundColor Green
+Write-Host ("  {0:N0} KB the folder" -f $kb)
+Write-Host ("  {0:N0} KB the installer: {1}" -f ((Get-Item $setup).Length / 1KB), $setup)
 
-if ($Avvia) {
-    # Avvio diretto e non tramite il task: se l'utente ha spento l'avvio
-    # automatico il task risulta disabilitato e `schtasks /run` fallirebbe.
-    # Questo script gira gia elevato, quindi il figlio eredita i privilegi.
-    Start-Process -FilePath $exe -ArgumentList '/vassoio' -WorkingDirectory $dist
+if ($Run) {
+    # Started directly rather than through the task: if autostart is off the
+    # task is disabled and `schtasks /run` would fail. This script already
+    # runs elevated, so the child inherits the privileges.
+    Start-Process -FilePath $exe -ArgumentList '/tray' -WorkingDirectory $dist
     Start-Sleep -Seconds 5
     $p = Get-Process Ananke -EA SilentlyContinue
-    if ($p) { Write-Host ("  in esecuzione, PID {0}, {1:N0} MB" -f $p.Id, ($p.WorkingSet64 / 1MB)) }
-    else    { Write-Host '  NON e partito' -ForegroundColor Yellow }
+    if ($p) { Write-Host ("  running, PID {0}, {1:N0} MB" -f $p.Id, ($p.WorkingSet64 / 1MB)) }
+    else    { Write-Host '  it did NOT start' -ForegroundColor Yellow }
 }

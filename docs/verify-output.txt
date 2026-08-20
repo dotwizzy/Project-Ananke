@@ -1,0 +1,73 @@
+﻿
+  Project Ananke - write verification
+
+  starting profile: Balanced  (wire 2)
+
+  -- Power profiles --------------------------------------
+    supported mask 0x1001F
+    [ok  ] Quiet                  wire 1, thermal mode 1, ceiling 3300 rpm
+    [ok  ] Balanced               wire 2, thermal mode 2, ceiling 3500 rpm
+    [ok  ] Performance            wire 3, thermal mode 3, ceiling 4000 rpm
+    [ok  ] Extreme                wire 224, thermal mode 224, ceiling 4600 rpm
+    [ok  ] Custom                 wire 255, thermal mode 255, ceiling 3500 rpm
+
+  -- Fan full speed --------------------------------------
+    was off, in the custom profile
+    [ok  ] flag reads back on     on
+    [ok  ] fans go to full        1800/1800 -> 4900/4800 rpm
+    [ok  ] restored               off
+
+  -- Keyboard backlight ----------------------------------
+    was level 0 (wire 1)
+    [note] raw wire levels        0->1  1->1  2->2  3->3  4->3  5->3
+    [ok  ] off, dim, bright       0->0  1->1  2->2
+    [ok  ] restored               level 0
+
+  -- Windows key lock ------------------------------------
+    [ok  ] toggles                locked
+    [ok  ] restored               unlocked
+
+  -- Touchpad lock ---------------------------------------
+    [ok  ] toggles                locked
+    [ok  ] restored               unlocked
+
+  -- Custom fan curve ------------------------------------
+    ladder 1800 2000 2100 2300 2500 3000 3300 3500 4000 4600
+    [ok  ] enters custom          wire 255
+    ceiling for this profile: level 8 = 3500 rpm
+    curve before: 1 2 3 4 5 6 7 8 8 8
+    [ok  ] write accepted         yes
+    curve after:  1 3 5 7 8 8 8 8 8 8
+    [ok  ] reads back             1 3 5 7 8 8 8 8 8 8
+    CPU    (sensor 1, fan 1) reads 1 3 5 7 8 8 8 8 8 8
+    GPU    (sensor 5, fan 2) reads 1 3 5 7 8 8 8 8 8 8
+    Board  (sensor 4, fan 1) reads 1 3 5 7 8 8 8 8 8 8
+    [ok  ] a flat curve is refused 8 8 8 8 8 8 8 8 8 8 rejected before it reaches the firmware
+    floor  1 1 1 1 1 1 1 1 3 5
+        20s  45 C  4200 rpm
+        40s  45 C  3600 rpm
+        60s  46 C  3100 rpm
+        80s  43 C  2400 rpm
+        100s  41 C  1700 rpm
+        120s  41 C  0 rpm
+      settled: 1250 rpm at 40.5 C
+    steep ramp  1 3 5 7 8 8 8 8 8 8
+        20s  42 C  0 rpm
+        40s  43 C  1500 rpm
+        60s  42 C  1800 rpm
+        80s  53 C  1800 rpm
+        100s  41 C  1800 rpm
+        120s  40 C  1800 rpm
+      settled: 1800 rpm at 40.5 C
+
+    shape                      curve                  settled rpm
+    floor              1 1 1 1 1 1 1 1 3 5    1250
+    steep ramp         1 3 5 7 8 8 8 8 8 8    1800
+    [ok  ] a steeper curve cools harder floor -> 1250 rpm, steep -> 1800 rpm
+    curve restored to: 1 2 3 4 5 6 7 8 8 8
+
+  restoring the starting profile...
+  restored: Balanced
+
+  19 passed, 0 failed, 0 skipped
+
