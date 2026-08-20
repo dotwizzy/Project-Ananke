@@ -205,6 +205,10 @@ static class LightingLibrary
 
     // -------------------------------------------------------------- files
 
+    // An effect number that means "the keyboard did not answer". Not a real
+    // one: the device numbers its effects 1 to 13 and 255 for off.
+    public const int UNREADABLE = -1;
+
     public static string Folder()
     {
         string d = Path.Combine(Settings.Folder(), "lighting");
@@ -219,6 +223,9 @@ static class LightingLibrary
     public static bool Apply(LightingProfile profile, int slot)
     {
         if (profile == null) return false;
+        // Never write a slot that could not be read. Importing a file made on
+        // a machine that was not answering must change nothing.
+        if (profile.Effect == UNREADABLE) return false;
         return SpectrumKeyboard.SetEffect(slot, profile.Effect, profile.Speed,
                                           profile.Direction, profile.ColourMode,
                                           profile.Colours);
@@ -236,6 +243,16 @@ static class LightingLibrary
             p.Group = "Slot " + slot;
             if (effects.Length == 0)
             {
+                // A slot that would not answer is marked UNREADABLE, not left
+                // holding the default effect.
+                //
+                // It used to keep whatever LightingProfile starts life with -
+                // "always on" - and that is a quiet disaster: an export of a
+                // keyboard that did not answer would look like six perfectly
+                // valid static profiles, and importing it somewhere else would
+                // write them. A round trip test even passed on it, because
+                // garbage compared equal to garbage.
+                p.Effect = UNREADABLE;
                 p.Name = "Slot " + slot + ", unreadable";
                 profiles.Add(p);
                 continue;
@@ -245,7 +262,10 @@ static class LightingLibrary
             p.Speed = e.Speed;
             p.Direction = e.Direction;
             p.ColourMode = e.ColorMode;
-            p.Colours = e.Colors;
+            // "No colours" has ONE representation here: null. The parser hands
+            // back an empty array and the file hands back null, and a round
+            // trip that compares the two disagrees with itself.
+            p.Colours = (e.Colors != null && e.Colors.Length > 0) ? e.Colors : null;
             p.Name = "Slot " + slot + ", " + SpectrumKeyboard.EffectName(e.Type);
             profiles.Add(p);
         }
@@ -263,6 +283,14 @@ static class LightingLibrary
 
         foreach (LightingProfile p in profiles)
         {
+            // A slot that would not answer is written as a comment, so the
+            // file records the gap without pretending to fill it.
+            if (p.Effect == UNREADABLE)
+            {
+                text.AppendLine();
+                text.AppendLine("# " + p.Name + " - not written, the keyboard did not answer");
+                continue;
+            }
             text.AppendLine();
             text.AppendLine("[profile]");
             text.AppendLine("name = " + p.Name);

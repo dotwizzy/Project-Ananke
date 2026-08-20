@@ -50,15 +50,55 @@ static class Startup
     // exist WITHOUT a logon trigger - that was the case during development,
     // where it was launched by hand - and enabling it would have changed
     // nothing. So switching it on rewrites the task with the right trigger.
+    //
+    // Rewritten through PowerShell rather than schtasks, and that is not
+    // decoration. `schtasks /create` cannot express the settings the
+    // installer registers, so recreating the task with it silently handed
+    // back two Windows defaults: do not start on battery, and stop after
+    // three days. Toggling autostart from the tray would therefore have
+    // stopped the program launching on battery - a setting nobody touched,
+    // broken by a switch that appeared to do one thing.
+    //
+    // This is the same registration the installer performs, so the two can
+    // never drift apart.
     public static void Enabled(bool on)
     {
         if (!on) { Run("/change /tn \"" + TASK + "\" /disable"); return; }
 
         string exe = Application.ExecutablePath;
-        Run("/create /f /tn \"" + TASK + "\""
-          + " /tr \"\\\"" + exe + "\\\" /tray\""
-          + " /sc onlogon /rl highest");
+        string where = System.IO.Path.GetDirectoryName(exe);
+        string user = Environment.UserDomainName + "\\" + Environment.UserName;
+
+        string command =
+            "$a = New-ScheduledTaskAction -Execute '" + exe + "' -Argument '/tray' -WorkingDirectory '" + where + "'; "
+          + "$i = New-ScheduledTaskTrigger -AtLogOn -User '" + user + "'; "
+          + "$c = New-ScheduledTaskPrincipal -UserId '" + user + "' -LogonType Interactive -RunLevel Highest; "
+          + "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
+          + "-ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable; "
+          + "Unregister-ScheduledTask -TaskName '" + TASK + "' -Confirm:$false -EA SilentlyContinue; "
+          + "Register-ScheduledTask -TaskName '" + TASK + "' -Action $a -Trigger $i -Principal $c "
+          + "-Settings $s -Description 'Project Ananke - native control for Lenovo Legion laptops' | Out-Null";
+
+        RunPowerShell(command);
         Run("/change /tn \"" + TASK + "\" /enable");
+    }
+
+    static void RunPowerShell(string command)
+    {
+        try
+        {
+            Process p = new Process();
+            p.StartInfo = new ProcessStartInfo("powershell.exe",
+                "-NoProfile -ExecutionPolicy Bypass -Command \"" + command + "\"")
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            p.Start();
+            p.StandardOutput.ReadToEnd();
+            p.WaitForExit(30000);
+        }
+        catch { }
     }
 
     public static bool Exists()

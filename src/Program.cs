@@ -29,41 +29,6 @@ static class Settings
         return d;
     }
 
-    public static string SystemDescription()
-    {
-        string cpu = "CPU";
-        try
-        {
-            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
-                       @"HARDWARE\DESCRIPTION\System\CentralProcessor\0"))
-                if (k != null)
-                    cpu = (k.GetValue("ProcessorNameString") ?? "CPU").ToString().Trim();
-        }
-        catch { }
-        ulong kb = 0;
-        try { GetPhysicallyInstalledSystemMemory(out kb); } catch { }
-
-        string model = "";
-        try
-        {
-            using (System.Management.ManagementObjectSearcher s =
-                       new System.Management.ManagementObjectSearcher(
-                           "SELECT SystemFamily, Model FROM Win32_ComputerSystem"))
-                foreach (System.Management.ManagementObject o in s.Get())
-                {
-                    object family = o["SystemFamily"];
-                    object type = o["Model"];
-                    model = (family == null ? "" : family.ToString())
-                          + (type == null ? "" : "  (" + type + ")");
-                    break;
-                }
-        }
-        catch { }
-
-        return (model.Length > 0 ? model + "\n" : "") + cpu + "        RAM " + (kb / 1048576) + " GB";
-    }
-
-    [DllImport("kernel32.dll")] static extern bool GetPhysicallyInstalledSystemMemory(out ulong kb);
 }
 
 static class Program

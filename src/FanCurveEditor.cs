@@ -111,13 +111,6 @@ class FanCurveEditor : Control
             Levels[Levels.Length - 1] = (ushort)Math.Min(MaxLevel, Levels[0] + 1);
     }
 
-    // What the editor will not let the pointer do, said in words, because a
-    // handle that refuses to move needs to explain itself.
-    public string Constraint(int point)
-    {
-        if (point == 0) return "the first step stays low: a curve has to be a ramp";
-        return null;
-    }
 
     Rectangle Plot()
     {
