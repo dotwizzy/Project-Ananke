@@ -215,8 +215,20 @@ All of it, with the measurements, is in
 
 ### 🚧 Not done yet
 
-- **Per-key colour and zone editing.** Effects can be written; choosing which
-  of the 24 zones each covers cannot, yet.
+- **🗺️ Choosing which zones an effect covers.** Writing zones already works —
+  Ananke reads a profile's 24-zone list and hands it back untouched. What is
+  missing is knowing what those zones *are*. The keyboard gives 24 numbers and
+  nothing else: nothing says that 7 is the function row or 19 the numpad, and
+  offering 24 numbered checkboxes to guess at would be worse than offering
+  nothing. Three steps, in order:
+  1. **Map them.** Opcodes `0xC4` (zone count) and `0xC5` (layout pages) are
+     not used yet. Then confirm by eye — light zone 1 alone, look, write it
+     down, twenty-four times. Tedious, and the only honest way; the result is
+     a reference file for this model, like the fan measurements.
+  2. **More than one effect per profile.** The format already carries a list;
+     Ananke writes a single effect covering all 24. "WASD red, everything else
+     blue" is two effects in one profile, each with its own slice.
+  3. **A keyboard to click on.** Pointless before step 1.
 - **CPU undervolting.** The firmware publishes AMD Precision Boost Overdrive
   limits with real ranges, and the probe already reads them. Writing them waits
   until the safety behaviour around it is as deliberate as the fan curve's.
