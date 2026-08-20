@@ -159,6 +159,115 @@ class QuickPanel : Form
     }
 }
 
+// The little panel that says what just changed.
+//
+// Windows and Lenovo both put one of these on screen when a hardware key is
+// pressed, and Ananke needs one for the same reason: the keyboard backlight,
+// the touchpad lock and the Windows key lock all change something you cannot
+// see from where you are looking. Without a word on screen, pressing the
+// control and watching nothing happen is indistinguishable from a control
+// that does not work - which is exactly what the BIOS backlight switch felt
+// like before it was fixed.
+//
+// It is drawn the way the rest of the program is drawn, rather than borrowing
+// the system's toast, so it belongs to the same application by sight.
+class Toast : Form
+{
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+
+    string message = "";
+    readonly Timer life;
+    float zoom = 1f;
+
+    // No focus, ever. This appears while the user is in a game or a document
+    // and stealing the keyboard for a second would be worse than saying
+    // nothing at all.
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            CreateParams p = base.CreateParams;
+            p.ExStyle |= 0x08000000;   // WS_EX_NOACTIVATE
+            p.ExStyle |= 0x00000080;   // WS_EX_TOOLWINDOW: keep it out of Alt+Tab
+            return p;
+        }
+    }
+
+    public Toast()
+    {
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        TopMost = true;
+        StartPosition = FormStartPosition.Manual;
+        BackColor = Theme.Card;
+        DoubleBuffered = true;
+
+        HandleCreated += delegate
+        {
+            int dark = 1; DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+            int corners = 2; DwmSetWindowAttribute(Handle, 33, ref corners, sizeof(int));
+        };
+
+        life = new Timer { Interval = 1600 };
+        life.Tick += delegate { life.Stop(); Hide(); };
+    }
+
+    public void Say(string text)
+    {
+        message = text;
+        IntPtr handle = Handle;
+        try { zoom = Math.Max(1f, GetDpiForWindow(Handle) / 96f); } catch { zoom = 1f; }
+
+        int width, height;
+        using (Font f = Px.R(15f * zoom))
+        using (Graphics g = CreateGraphics())
+            width = (int)g.MeasureString(text, f).Width + (int)(56 * zoom);
+        height = (int)(52 * zoom);
+        width = Math.Max((int)(220 * zoom), width);
+
+        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        // Low and centred, where a game's own overlay would not be.
+        SetBounds(area.X + (area.Width - width) / 2,
+                  area.Bottom - height - (int)(96 * zoom), width, height);
+
+        BackColor = Theme.Card;
+        if (!Visible) Show();
+        Invalidate();
+        life.Stop();
+        life.Start();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+
+        using (System.Drawing.Drawing2D.GraphicsPath path = Theme.Rounded(r, r.Height / 2))
+        using (SolidBrush b = new SolidBrush(Theme.Card))
+        using (Pen pen = new Pen(Theme.Edge))
+        { g.FillPath(b, path); g.DrawPath(pen, path); }
+
+        int d = (int)(9 * zoom), x = (int)(20 * zoom);
+        using (SolidBrush b = new SolidBrush(Theme.Purple))
+            g.FillEllipse(b, x, (Height - d) / 2, d, d);
+
+        using (Font f = Px.R(15f * zoom))
+        using (SolidBrush b = new SolidBrush(Theme.Text))
+            g.DrawString(message, f, b,
+                         new RectangleF(x + d + (int)(12 * zoom), 0,
+                                        Width - x - d - (int)(28 * zoom), Height),
+                         new StringFormat
+                         {
+                             LineAlignment = StringAlignment.Center,
+                             FormatFlags = StringFormatFlags.NoWrap
+                         });
+    }
+}
+
 // A tray menu that looks like Windows 11 instead of the stock one.
 //
 // The default ContextMenuStrip is grey with hard edges: it looks like XP next

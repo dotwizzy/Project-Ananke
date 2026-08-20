@@ -1,233 +1,317 @@
 <div align="center">
 
-<img src="docs/logo.png" width="128" alt="Project Ananke">
+<img src="docs/logo.png" width="120" alt="Project Ananke">
 
 # Project Ananke — Legion edition
 
 **_Organon theion pros to panton kratein_**
 
-A native control panel for Lenovo Legion laptops, written to replace Lenovo
-Vantage, Legion Zone and Legion Space.
+### A native control panel for Lenovo Legion laptops 🐉
 
-<img src="https://img.shields.io/badge/Windows-11-0078D4?style=flat-square" alt="Windows 11">
-<img src="https://img.shields.io/badge/executable-168%20KB-A855F7?style=flat-square" alt="168 KB">
-<img src="https://img.shields.io/badge/dependencies-none-4ADE80?style=flat-square" alt="no dependencies">
-<img src="https://img.shields.io/badge/service-none-EC4899?style=flat-square" alt="no service">
-<img src="https://img.shields.io/badge/driver-none-38BDF8?style=flat-square" alt="no driver">
+Replaces Lenovo Vantage, Legion Zone and Legion Spectrum.
+One executable. No service, no driver, no runtime to install.
+
+<img src="https://img.shields.io/badge/Windows-11-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 11">
+<img src="https://img.shields.io/badge/219_KB-A855F7?style=for-the-badge" alt="219 KB">
+<img src="https://img.shields.io/badge/no_dependencies-4ADE80?style=for-the-badge" alt="no dependencies">
+<img src="https://img.shields.io/badge/no_driver-EC4899?style=for-the-badge" alt="no driver">
 
 </div>
 
 ---
 
-This is [Project Ananke](https://github.com/dotwizzy/project-ananke) carried
-over from HP OMEN to Lenovo Legion. Same idea, same shape, same refusal to
-install anything: one executable, no background service, no kernel driver, no
-runtime to download. It compiles with the C# compiler that is already inside
-Windows.
+## 📖 What is this
 
-> Developed and tested on a **Lenovo Legion 5 15AHP10** (machine type 83M0,
-> Ryzen 7 260 + RTX 5060 Laptop, BIOS RGCN35WW, Windows 11 26200). Other Legion
-> models number their opcodes differently — read
-> [Will it work on my laptop?](#will-it-work-on-my-laptop) before installing.
+This is [**Project Ananke**](https://github.com/dotwizzy/project-ananke) carried
+from HP OMEN to Lenovo Legion. Same idea, same shape, same refusal to install
+anything: one executable, no background service, no kernel driver, nothing to
+download. It compiles with the C# compiler that is **already inside Windows**.
 
-## What the chassis changed
+> 💻 Built and measured on a **Lenovo Legion 5 15AHP10** (machine type 83M0,
+> Ryzen 7 260 + RTX 5060 Laptop, BIOS RGCN35WW, Windows 11 26200).
+> Other Legions number their opcodes differently — read
+> [Will it work on mine?](#-will-it-work-on-mine) before installing.
 
-The OMEN edition and this one do the same job through completely different
-firmware. Three of those differences are worth stating plainly, because they
-are the reason this is a port and not a rebuild.
+---
 
-**A custom fan curve is here.** On the OMEN it was the one feature the project
-refused to ship: writing a curve meant writing to the embedded controller,
-which on Windows means a kernel driver, and that was a line it would not cross.
-Lenovo puts the same thing behind a BIOS call. The line stays uncrossed and the
-feature arrives anyway.
+## 📦 Install
 
-**CPU and GPU undervolting is on the table.** The OMEN edition could not touch
-it — the MSR module its tooling relied on implements Intel only. Here the
-firmware publishes AMD Precision Boost Overdrive limits of its own. Not wired
-into the interface yet; the numbers are already read by the probe.
+Download **`Ananke-Setup.exe`** from Releases and run it. One UAC prompt, one
+screen, done.
 
-**The Windows key lock is a real switch**, not an indicator. On the OMEN the
-embedded controller owned it and there was no command to write it, so the
-switch was deliberately read-only. This firmware has a setter.
+**Nothing else to install.** The program targets the .NET Framework that ships
+inside Windows 10 and 11, so there is no runtime to download, no Visual C++
+redistributable, no service and no driver. The installer carries the whole
+program inside itself as an embedded resource, so there is no half a package to
+hand over.
 
-Some things went the other way. `GetCPUTemp` and `GetGPUTemp` exist on
-`LENOVO_GAMEZONE_DATA`, return success, and answer zero on this machine; the
-working path is `GetFeatureValue`, and it is the only one used.
-`LENOVO_PANEL_METHOD` advertises twenty-two panel controls and has no instance
-here at all.
+It goes into `C:\Program Files\Project Ananke`, registers under
+**Settings → Installed apps**, and uninstalls like anything else. Autostart is
+a choice, at install time and afterwards from the tray.
 
-## The pages
+---
 
-**Performance** — CPU and GPU load, temperature and clock, memory, storage,
-battery, both fans. The four profiles, the fan override, and the power budget
-the firmware is actually running: sustained CPU watts, GPU cTGP, GPU dynamic
-boost.
+## ✨ What it does
 
-**Cooling** — the fan curve. Ten fan levels, one per temperature step, with a
-preset row for the shapes worth having and a view selector for which sensor's
-temperatures to read it against. Both the steps and the rpm each level
-corresponds to come from the firmware, so no number on that graph was invented
-here.
+<table>
+<tr><td width="50%" valign="top">
 
-The safety rules on that page are not decoration. They come from holding this
+### ⚡ Performance
+CPU and GPU load, temperature and clock. Memory, storage, battery, both fans.
+
+**Five profiles** — Quiet, Balanced, Performance, **Extreme**, Custom.
+
+**Power budget in watts**, per profile, read from the firmware's own capability
+table: CPU sustained, GPU cTGP, GPU dynamic boost.
+
+</td><td width="50%" valign="top">
+
+### 🌀 Cooling
+A **real fan curve**. Ten levels, one per temperature step, with presets and a
+safety floor the firmware itself will not undercut.
+
+On the OMEN this needed a kernel driver and the project refused to ship one.
+Lenovo puts it behind a BIOS call, so it is here and nothing was installed to
+get it.
+
+</td></tr>
+<tr><td width="50%" valign="top">
+
+### 🌈 Keyboard
+The keyboard's **six hardware profiles** — the ones Fn+Space cycles — read out
+of the device and switchable from here.
+
+A **library** of ready-made effects to write into any of the six, plus
+**export and import** so a profile can be shared. 24 colour zones.
+
+Brightness, Windows key lock, touchpad lock.
+
+</td><td width="50%" valign="top">
+
+### 🖥️ Graphics
+Hybrid, iGPU only, or automatic — read back from the firmware, not guessed.
+
+The adapter currently driving the display as a second opinion, and the discrete
+GPU's temperature, load and clock.
+
+</td></tr>
+</table>
+
+---
+
+## 🔥 What this laptop turned out to allow
+
+Measured, not guessed. `tools\probe.ps1` produces this for any machine.
+
+| | 🤫 Quiet | ⚖️ Balanced | 🚀 Performance | 🎛️ Custom may be |
+|---|---|---|---|---|
+| CPU sustained | 45 W | 65 W | 80 W | **40–90 W** |
+| CPU short term | 50 W | 85 W | 100 W | **45–100 W** |
+| CPU peak | 60 W | 102 W | 125 W | **55–125 W** |
+| GPU cTGP | 50 W | 60 W | 100 W | **50/60/80/90/100 W** |
+| GPU dynamic boost | 10 W | 15 W | 15 W | **0/10/15 W** |
+
+Fan ladder: `1800 2000 2100 2300 2500 3000 3300 3500 4000 4600` rpm.
+Profile ceilings: Quiet 3300 · Balanced 3500 · Performance 4000 · **Extreme 4600**.
+
+---
+
+## 🧊 Safety — the part that matters
+
+The fan curve rules here are not decoration. They come from holding this
 machine under a steady load and watching where the fans settled:
 
 | curve | settled |
 |---|---|
 | `1 1 1 1 1 1 1 1 3 5` — the minimum | 1250 rpm |
-| `1 3 5 7 8 8 8 8 8 8` — a steep ramp | **1800 rpm** |
-| `8 8 8 8 8 8 8 8 8 8` — flat at the top | **400 rpm** |
+| `1 3 5 7 8 8 8 8 8 8` — a steep ramp | ✅ **1800 rpm** |
+| `8 8 8 8 8 8 8 8 8 8` — flat at the top | ⚠️ **400 rpm** |
 
-A flat table is accepted, reads back correctly, and nearly stops the fans — the
-worst cooling from the loudest-looking curve. So Ananke will not write one: a
-curve has to start low and climb, it can never fall as the chip heats up, and
-it can never go below the floor the Lenovo tooling itself refuses to undercut.
-On top of that, if the CPU holds 96 °C for five seconds while running a curve
-this program wrote, the stock ramp goes back on its own and the tray says so.
-Cooling should never be worse because Ananke was running.
+A flat table is accepted, reads back correctly, and **nearly stops the fans** —
+the worst cooling from the loudest-looking curve. So Ananke will not write one:
 
-**Keyboard** — backlight brightness, read back from the BIOS rather than
-remembered in a file. Plus the Windows key and touchpad locks.
+- 🛡️ a curve must start low and climb
+- 🛡️ it can never fall as the chip heats up
+- 🛡️ it can never go below the floor the Lenovo tooling itself refuses to undercut
+- 🛡️ if the CPU holds 96 °C for five seconds, the stock ramp goes back on its
+  own and the tray says so
 
-**Graphics** — hybrid, iGPU only or automatic, with the adapter currently
-driving the display as a second opinion, and the discrete GPU's readings.
+**Cooling should never be worse because Ananke was running.**
 
-## What this laptop turned out to allow
+Two more things only measuring shows: below 36 °C the fans stop completely
+(that is the chassis, not a fault), and above the last step the firmware takes
+over and drives them harder than the curve asks. The curve is a floor for
+cooling, never a cap on safety.
 
-Measured, not guessed. `tools\probe.ps1` produces this for any machine.
+---
 
-| | Quiet | Balanced | Performance | Custom may be |
-|---|---|---|---|---|
-| CPU sustained | 45 W | 65 W | 80 W | 40–90 W |
-| CPU short term | 50 W | 85 W | 100 W | 45–100 W |
-| CPU peak | 60 W | 102 W | 125 W | 55–125 W |
-| CPU temperature limit | 100 °C | 100 °C | 100 °C | 85–100 °C |
-| GPU cTGP | 50 W | 60 W | 100 W | 50/60/80/90/100 W |
-| GPU dynamic boost | 10 W | 15 W | 15 W | 0/10/15 W |
-| GPU temperature limit | 87 °C | 87 °C | 87 °C | 75–87 °C |
-
-Fan ladder: 1800, 2000, 2100, 2300, 2500, 3000, 3300, 3500, 4000, 4600 rpm.
-
-## Using it
+## ⌨️ Using it
 
 | Key | What it does |
 |---|---|
-| `Ctrl`+`Alt`+`F1` | Opens the quick panel; press again to cycle the profile |
-| `Ctrl`+`Alt`+`F2` | Opens the full window; press again to hide it |
-| `Fn`+`Q` | Raises the quick panel showing the profile the firmware moved to |
-| `1` `2` `3` `4` | Switch page while the window is open |
-| Double-click the tray icon | Opens the window |
+| `Ctrl`+`Alt`+`F1` | Quick panel; press again to cycle the profile |
+| `Ctrl`+`Alt`+`F2` | Open the window; press again to hide it |
+| `Fn`+`Q` | Raises the quick panel on the profile the firmware moved to |
+| `Fn`+`Space` | Cycles the keyboard's six lighting profiles |
+| `1` `2` `3` `4` | Switch page |
 
-`Fn`+`Q` is not a key as far as Windows is concerned — the embedded controller
-handles it and it sends no scancode. What it does is change the thermal mode
-and raise a WMI event, which the program listens for. Every laptop event it
-receives is written to `%LOCALAPPDATA%\ananke\events.log`, which is how the
-rest of the special keys get identified on a model nobody has tried yet.
+`Fn`+`Q` and `Fn`+`Space` are not keys as far as Windows is concerned — the
+embedded controller handles them and they send no scancode. Every laptop event
+Ananke receives is written to `%LOCALAPPDATA%\ananke\events.log`, which is how
+the rest get identified on a model nobody has tried yet.
 
-Closing the window sends it back to the tray rather than quitting. Quit from
-the tray menu.
+Closing the window sends it to the tray. Quit from the tray menu.
 
-## How it works, and what it will not do
+---
+
+## 🎨 Lighting templates
+
+A profile is a small text file. Write one by hand, send it to somebody, import
+it back.
+
+👉 **[How to write a template](docs/lighting-templates.md)** — every effect
+number, speed, direction and colour mode, with worked examples.
+👉 **[example.ananke](docs/example.ananke)** — a full six-slot set to start from.
+
+There is no community swapping Lenovo Spectrum profiles, because Lenovo's own
+software has no way to get one out of itself. This format exists so there can
+be one.
+
+---
+
+## 🔬 How it works
 
 Everything goes through the **Lenovo BIOS WMI interface** under `root\WMI` —
-`LENOVO_GAMEZONE_DATA`, `LENOVO_OTHER_METHOD`, `LENOVO_FAN_METHOD`,
-`LENOVO_LIGHTING_METHOD`, `LENOVO_CAPABILITY_DATA_01` — the same one the OEM
-software uses. No embedded-controller poking, no kernel driver, nothing
-installed on the system beyond one executable.
+the same one the OEM software uses — plus **HID** for the keyboard. No embedded
+controller poking, no kernel driver, nothing installed beyond one executable.
 
-That interface reports zero instances to a normal user, so the program has to
-run elevated. It gets there through a scheduled task registered at install
-time, which is how you get high privileges without a UAC prompt on every
-start, and it is the same route the OEM software takes.
+That interface reports zero instances to a normal user, so the program runs
+elevated. It gets there through a scheduled task registered at install time,
+which is how you get high privileges without a UAC prompt on every start, and
+it is the route the OEM software takes too.
 
-**What it deliberately does not do yet:**
+<details>
+<summary><b>🧭 Things that had to be learned the hard way</b></summary>
 
-- **Per-key keyboard colour.** This chassis has a Spectrum keyboard speaking
-  HID (vendor `048D`, product `C195`), not the four BIOS-addressable zones the
-  OMEN edition drew. That is a different conversation with a different device,
-  and half of it would be worse than none. Brightness works.
-- **CPU overclocking and undervolting.** The firmware publishes PBO scalar,
-  boost frequency and an all-core curve optimiser, with real ranges. Reading
-  them is done; writing them is not, and it will not be until the safety
-  behaviour around them is as deliberate as the fan curve's.
+- `GetCPUTemp` and `GetGPUTemp` **return zero** with a success code.
+  `GetFeatureValue` is the path that works.
+- `GetFeatureValue` answers zero for **every power limit**; the limits live in
+  `LENOVO_CAPABILITY_DATA_01`.
+- `SupportedPowerModes` bit 3 is **Extreme**, and Custom is **bit 16**. Reading
+  bit 3 as "custom" hides both.
+- There is **one fan table**, not three — writing it changes all three
+  sensor and fan pairs.
+- The six on-screen lighting presets are **not** the six WMI "state types".
+  They live in the keyboard, over HID.
+- The BIOS backlight level is **not** the brightness the hardware uses. The
+  keyboard counts 0 to 9 and ignores the other one.
+- The Spectrum keyboard **answers one request behind**, so every read is
+  checked against its own question before it is believed.
+
+All of it, with the measurements, is in
+**[docs/hardware-83M0.md](docs/hardware-83M0.md)**.
+
+</details>
+
+### 🚧 Not done yet
+
+- **Per-key colour and zone editing.** Effects can be written; choosing which
+  of the 24 zones each covers cannot, yet.
+- **CPU undervolting.** The firmware publishes AMD Precision Boost Overdrive
+  limits with real ranges, and the probe already reads them. Writing them waits
+  until the safety behaviour around it is as deliberate as the fan curve's.
 - **Panel controls.** `LENOVO_PANEL_METHOD` has no instance on this machine.
 
-Nothing here writes anything it has not read back first, and no setting is
-permanent: everything lives in the firmware and survives uninstalling, so a
-bad outcome is a value you set back, not a machine you broke.
+---
 
-## Will it work on my laptop?
+## 🔎 Will it work on mine?
 
 Honest answer: **maybe**, and you should expect to check.
 
 Run the probe first. It is read-only — it calls no `Set_*` method and writes
-nothing to the firmware — and it writes down everything your machine answers:
+nothing to the firmware:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\probe.ps1
 ```
 
-It needs an elevated prompt, and it produces `docs\probe-report.txt` alongside
-a machine-readable `docs\probe.json`. If something reads wrong, open an issue
-with your exact model number and that report attached — that is genuinely
-useful, and it is how the list of supported machines grows.
+It needs an elevated prompt and produces `docs\probe-report.txt`. If something
+reads wrong, open an issue with your exact model and that report attached.
 
-There is also a self test that exercises the hardware layer itself and prints
-every reading in one place:
+There is also a **write** verification that exercises every control and puts it
+back — 19 checks, all passing on this machine:
+
+```powershell
+.\tools\verify.ps1
+```
+
+And a self test that prints every reading in one place:
 
 ```powershell
 .\build.ps1 -SelfTest
 ```
 
-## Building
+---
+
+## 🔨 Building
 
 ```powershell
 .\build.ps1
 ```
 
 No SDK required. It compiles with the C# compiler shipped inside Windows
-(`.NET Framework 4.0`, `csc.exe`), which is why the project has no
-dependencies to download and why CI needs nothing but a Windows runner.
-
-Output:
-
-- `dist\Ananke\` — the program
-- `dist\Ananke-Setup.exe` — the installer, with the program embedded in it
+(.NET Framework 4.0, `csc.exe`), which is why the project has nothing to
+download and why CI needs nothing but a Windows runner.
 
 ```
-src\          C# sources: hardware layer, theme, drawn controls, window
+src\          hardware layer, keyboard, theme, drawn controls, windows
 installer\    the setup program, built by the same script
-tools\        probe, self test, screenshots
-resources\    icons and logos
-docs\         probe reports and the images used by this page
+tools\        probe, verify, lighting, self test, screenshots
+docs\         measurements, lighting templates
 ```
 
-## Credits
+Output: `dist\Ananke\` and `dist\Ananke-Setup.exe`.
 
-This port would not exist without two bodies of work.
+---
 
-[**Project Ananke**](https://github.com/dotwizzy/project-ananke) is the
-original: the shape of the interface, the drawn controls, the theme, the
-installer, and the idea that a control panel can be 150 KB and install nothing.
-Everything outside `src\Hardware.cs` descends from it.
+## 🙏 Credits
 
-[**Lenovo Legion Toolkit**](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit)
-is where the Lenovo firmware interface was learned: which classes exist, what
-their methods are called, how the capability tables are laid out, how a fan
-table is packed, and — importantly — what the safe minimum curve is. LLT is
-GPL-3.0; no code was copied, but the interface knowledge came from reading it,
-and that deserves saying out loud rather than in a footnote.
+This program exists because other people did hard work in public and wrote it
+down. The full list, with what came from where, is in
+**[CREDITS.md](CREDITS.md)**. The short version:
 
-The full list is in **[CREDITS.md](CREDITS.md)**.
+| | |
+|---|---|
+| 🌀 [**Project Ananke**](https://github.com/dotwizzy/project-ananke) | by **dotwizzy** — the original, for HP OMEN. The interface, the drawn controls, the theme, the installer, and the idea that a control panel can be 150 KB and install nothing. Everything outside the hardware layer descends from it. |
+| 🐉 [**Lenovo Legion Toolkit**](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit) | by **Bartosz Cichecki** and the **LLT Team** — where the Lenovo firmware interface was learned. Which classes exist, what their methods are called, how the capability tables are laid out, how a fan table is packed, the Spectrum HID protocol, and the safe minimum fan curve. GPL-3.0. |
+| 🐧 [**OmenCtl**](https://github.com/dotwizzy/OmenCtl) / [**omenctl-omen15**](https://github.com/dotwizzy/omenctl-omen15) | the Linux ancestors, and the reason this program separates a hardware layer from an interface layer at all. |
+| 🐧 [**LenovoLegionLinux**](https://github.com/johnfanv2/LenovoLegionLinux) | by **johnfanv2** — the kernel-side work on the same firmware. |
+| 🧩 [**hp-wmi**](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/platform/x86/hp/hp-wmi.c) | **Matthew Garrett**, **Anssi Hannula**, Red Hat and everyone who added OMEN support — where the original edition learned its interface. |
+| 🔌 **OmenCore**, [**PawnIO**](https://github.com/namazso/PawnIO) | for making the driver trade-off explicit, which is why neither edition ships one. |
+| 🎮 **NVML**, **Windows performance counters** | the readings that are not the firmware's. |
 
-## Licence
+No code was copied from LLT — the hardware layer here is written from scratch
+against .NET Framework 4.0, which shares nothing with LLT's .NET 9 — but the
+interface knowledge came from reading it, and that deserves saying out loud
+rather than in a footnote.
+
+---
+
+## ⚖️ Licence
 
 **Not decided yet**, inherited from the original. Until it is, ask before
 redistributing.
 
-Worth knowing for whoever decides: this edition learned its interface from
-reading a GPL-3.0 project, where the original learned its from a GPL-2.0
-driver. Interface facts are not themselves copyrightable, so this is a question
-of what is fair to the people above rather than a strict legal obligation — but
-it deserves a deliberate answer, not a default one.
+Worth knowing for whoever decides: this edition learned its interface from a
+GPL-3.0 project, where the original learned its from a GPL-2.0 driver.
+Interface facts are not themselves copyrightable, so this is a question of what
+is fair to the people above rather than a strict legal obligation — but it
+deserves a deliberate answer, not a default one.
+
+<div align="center">
+
+---
+
+**_Organon theion pros to panton kratein_** — a divine instrument for mastering all things
+
+</div>

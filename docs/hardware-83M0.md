@@ -156,8 +156,75 @@ would be describing something the hardware does not have.
 brightness levels. `Get_Lighting_Current_Status(0)` answers.
 
 The keyboard itself is on HID: **vendor `048D`, product `C195`**, which masks
-to `C100` — the per-key Spectrum family, not the four BIOS-addressable zones
-of the OMEN. Colour needs a HID conversation that is not written yet.
+to `C100` — the Spectrum family, not the four BIOS-addressable zones of the
+OMEN.
+
+### The six presets are NOT the WMI state types
+
+`State_Type_Num = 6` is a coincidence that costs an evening. The six numbered
+presets the Lenovo on-screen display draws on Fn+Space live in the keyboard,
+not in the BIOS interface, and are reached over HID. Selecting between the WMI
+state types changes something — but not that, and the difference is obvious
+the moment you look at the keyboard.
+
+Likewise **the BIOS backlight level is not the brightness the hardware uses**.
+That interface has three levels, accepts one, reads it back unchanged, and the
+keyboard ignores it: it was sitting at 9 on its own ten-step scale the whole
+time. `0xCD` reads that scale and `0xCE` writes it.
+
+### The HID conversation
+
+A 960-byte feature report, report id 7, on the one HID collection whose
+`FeatureReportByteLength` is 960 — nine collections share the vendor and
+product, and only that one answers.
+
+```
+[0] 07  report id      [1] type       [2] size       [3] 03 tail
+[4] payload (profile number, for the calls that carry one)
+```
+
+| type | what |
+|---|---|
+| `0xD1` | are you a Spectrum keyboard |
+| `0xCA` | which profile is active |
+| `0xC8` | change profile |
+| `0xCD` / `0xCE` | read / write brightness, 0 to 9 |
+| `0xCC` | read a profile's effects |
+| `0xCB` | write a profile's effects |
+
+**The device answers one request behind.** Send a question, read, and what
+comes back is the reply to the question before it. Every read here is checked
+against its own question and asked again until the two match — reading once
+and trusting it is how the profile first came out as zero and every profile
+came back holding the previous one's effects.
+
+An effect description, after the four-byte header:
+
+```
+[4] profile   [5][6] unknown
+per effect:
+  effect number, 06, 01, TYPE, 02, SPEED, 03, CLOCKWISE, 04, DIRECTION,
+  05, COLOUR MODE, 06, 00, colour count, RGB × count, zone count, zones × 2
+```
+
+The odd bytes between the fields are not padding: they count 1 to 6, and the
+keyboard expects them.
+
+### What this machine shipped with
+
+| profile | effect |
+|---|---|
+| 1 | Colour wave, medium |
+| 2 | Colour pulse `#158DDD` |
+| 3 | Audio bounce |
+| 4 | Smooth |
+| 5 | Always on `#158DDD` |
+| 6 | off (effect `255`) |
+
+**24 zones**, not the four the OMEN edition drew. Effect types run 1 to 13:
+screw rainbow, rainbow wave, colour change, colour pulse, colour wave, smooth,
+rain, ripple, audio bounce, audio ripple, always on, type lighting, aura sync.
+Speed is 0 to 3, direction 1 to 4, colour mode is none, random or a list.
 
 ## Graphics
 

@@ -23,4 +23,8 @@ static class Version
     // every opcode below was measured on this one and nowhere else.
     public const string Edition = "Legion edition";
     public const string TestedOn = "Lenovo Legion 5 15AHP10 (83M0), BIOS RGCN35WW";
+
+    // The motto, in one place, so the window and the installer cannot
+    // disagree about it.
+    public const string Description = "Organon theion pros to panton kratein";
 }

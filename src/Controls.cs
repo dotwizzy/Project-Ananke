@@ -204,6 +204,197 @@ class Toggle : Control
     }
 }
 
+// A reading that stops twitching.
+//
+// Every number on the Performance page comes from a sensor read once a
+// second, and sensors are noisy: a CPU at rest reports 3%, then 11%, then 5%,
+// and the ring redraws every time. Nothing is wrong with any of those
+// readings, but a figure that never holds still for a second cannot be read
+// at a glance, and watching it flicker is worse than useless - it looks
+// broken.
+//
+// Two things happen here. The value is smoothed, each new reading counting
+// for a fraction of what is shown, so a single odd sample cannot yank the
+// display anywhere. And there is a deadband: once smoothed, a change smaller
+// than a threshold is not published at all, so a temperature sitting between
+// 54 and 55 shows one of them instead of alternating.
+//
+// Load moves fast and should look like it, so it takes more of each reading.
+// Temperature genuinely moves slowly and takes less.
+class Damped
+{
+    readonly double weight;     // how much of each new reading to take
+    readonly double deadband;   // below this, the shown value does not move
+    double shown;
+    bool started;
+
+    public Damped(double weight, double deadband)
+    {
+        this.weight = weight;
+        this.deadband = deadband;
+    }
+
+    public double Next(double reading)
+    {
+        // A first reading is taken whole: starting from zero and easing
+        // towards the truth would show a machine warming up from absolute
+        // zero every time the window opens.
+        if (!started) { started = true; shown = reading; return shown; }
+
+        double smoothed = shown + (reading - shown) * weight;
+        if (Math.Abs(smoothed - shown) >= deadband) shown = smoothed;
+        return shown;
+    }
+
+    public double Value { get { return shown; } }
+}
+
+// A list of lighting profiles: name, what it does, and the colours it uses
+// drawn as dots rather than written as hex.
+//
+// The segmented control is the right shape for four choices and the wrong one
+// for forty, so this exists. It scrolls with the wheel and draws only the
+// rows that are on screen, which is why it costs nothing at forty entries or
+// four hundred.
+class ProfileList : Control
+{
+    public string[] Names = new string[0];
+    public string[] Details = new string[0];
+    public int[][] Swatches = new int[0][];
+    public int Selected = -1;
+    public float Zoom = 1f;
+
+    public event EventHandler<int> Chosen;
+
+    int scroll;
+    int hover = -1;
+
+    public ProfileList()
+    {
+        DoubleBuffered = true; ResizeRedraw = true;
+        Cursor = Cursors.Hand;
+        // Without this the wheel goes to whatever is behind, and a list that
+        // cannot be scrolled where the pointer is looks broken.
+        SetStyle(ControlStyles.Selectable, true);
+    }
+
+    int RowHeight { get { return (int)(46 * Zoom); } }
+
+    public void Load(string[] names, string[] details, int[][] swatches)
+    {
+        Names = names ?? new string[0];
+        Details = details ?? new string[0];
+        Swatches = swatches ?? new int[0][];
+        Selected = -1;
+        scroll = 0;
+        Invalidate();
+    }
+
+    int MaxScroll()
+    {
+        int total = Names.Length * RowHeight;
+        return Math.Max(0, total - Height);
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        scroll = Math.Max(0, Math.Min(MaxScroll(), scroll - e.Delta / 2));
+        Invalidate();
+        base.OnMouseWheel(e);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        int i = Row(e.Y);
+        if (i != hover) { hover = i; Invalidate(); }
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        if (hover != -1) { hover = -1; Invalidate(); }
+        base.OnMouseLeave(e);
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        int i = Row(e.Y);
+        if (i < 0) return;
+        Selected = i;
+        Invalidate();
+        if (Chosen != null) Chosen(this, i);
+    }
+
+    int Row(int y)
+    {
+        int i = (y + scroll) / Math.Max(1, RowHeight);
+        return (i < 0 || i >= Names.Length) ? -1 : i;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+
+        int rowHeight = RowHeight;
+        int first = Math.Max(0, scroll / rowHeight);
+        int last = Math.Min(Names.Length - 1, (scroll + Height) / rowHeight);
+
+        for (int i = first; i <= last; i++)
+        {
+            int y = i * rowHeight - scroll;
+            Rectangle row = new Rectangle(0, y, Width - (int)(10 * Zoom), rowHeight - 2);
+
+            if (i == Selected || i == hover)
+                using (GraphicsPath path = Theme.Rounded(row, (int)(9 * Zoom)))
+                using (SolidBrush b = new SolidBrush(i == Selected ? Theme.Selected : Theme.Tile))
+                    g.FillPath(b, path);
+
+            using (Font f = Px.R(14f * Zoom))
+            using (SolidBrush b = new SolidBrush(Theme.Text))
+                g.DrawString(Names[i], f, b, row.X + 14 * Zoom, y + 5 * Zoom);
+
+            if (i < Details.Length)
+                using (Font f = Px.R(11f * Zoom))
+                using (SolidBrush b = new SolidBrush(Theme.Faint))
+                    g.DrawString(Details[i], f, b, row.X + 14 * Zoom, y + rowHeight * 0.52f);
+
+            // The colours as dots on the right. A hex triplet is a fact; a
+            // dot is the colour.
+            if (i < Swatches.Length && Swatches[i] != null)
+            {
+                int d = (int)(14 * Zoom);
+                int x = row.Right - (int)(16 * Zoom) - d;
+                for (int c = Swatches[i].Length - 1; c >= 0; c--)
+                {
+                    Color colour = Color.FromArgb((Swatches[i][c] >> 16) & 255,
+                                                  (Swatches[i][c] >> 8) & 255,
+                                                  Swatches[i][c] & 255);
+                    using (SolidBrush b = new SolidBrush(colour))
+                    using (Pen pen = new Pen(Color.FromArgb(90, 0, 0, 0)))
+                    {
+                        g.FillEllipse(b, x, y + (rowHeight - d) / 2, d, d);
+                        g.DrawEllipse(pen, x, y + (rowHeight - d) / 2, d, d);
+                    }
+                    x -= d + (int)(6 * Zoom);
+                }
+            }
+        }
+
+        // A hint that there is more, rather than a scrollbar: the list is
+        // short and a bar would be more chrome than content.
+        if (MaxScroll() > 0)
+        {
+            int barHeight = Math.Max((int)(24 * Zoom), Height * Height / Math.Max(1, Names.Length * rowHeight));
+            int barY = (Height - barHeight) * scroll / Math.Max(1, MaxScroll());
+            using (GraphicsPath path = Theme.Rounded(
+                       new Rectangle(Width - (int)(5 * Zoom), barY, (int)(4 * Zoom), barHeight), 2))
+            using (SolidBrush b = new SolidBrush(Theme.Track))
+                g.FillPath(b, path);
+        }
+    }
+}
+
 // A pill-shaped button. The segmented control covers choices; this covers
 // actions, which are a different thing and should not look like a choice that
 // happens to stay selected.

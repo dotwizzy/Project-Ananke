@@ -32,6 +32,25 @@ else is the OMEN edition with the pages it now has room for.
   grid is not wired up rather than half wired.
 - Everything is in English, source included.
 
+**Keyboard lighting**
+- The six hardware profiles, over HID, read and switched from the interface -
+  the same ones Fn+Space cycles, so the key and the program never disagree.
+- What each profile contains is read out of the device: effect, speed,
+  direction, colours, and how many of the 24 zones it covers.
+- Effects can be written, so any of the six can be anything. A library of
+  ready-made ones ships with the program, grouped by kind.
+- Export and import: all six slots to a plain text file and back, because
+  Lenovo's own software has no way to get a profile out of itself.
+- Brightness drives the keyboard's ten-step scale. The BIOS one has three
+  levels, reads back whatever you set, and the hardware ignores it - which is
+  why that switch appeared to do nothing.
+
+**Fixed**
+- The sidebar was clipped during a resize. Nothing is docked any more: the
+  strip and the content are placed by one arithmetic in one place, and a
+  layout pass asked for while one is running is remembered instead of dropped.
+- The logo top left was still HP OMEN's.
+
 **Tools**
 - `tools\probe.ps1` — a read-only survey of what a Legion answers, producing
   a report to attach to an issue.
