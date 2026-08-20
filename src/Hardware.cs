@@ -519,10 +519,6 @@ static class Firmware
         SetLighting(stateType, level + 1);
     }
 
-    public static void Backlight(bool on)
-    {
-        SetBacklightLevel(on ? 1 : 0);
-    }
 
     // ------------------------------------------------- Lenovo light presets
 
@@ -560,14 +556,6 @@ static class Firmware
         return state == null ? -1 : state[0];
     }
 
-    public static bool SetLightingPreset(int preset)
-    {
-        int[] current = Lighting();
-        if (current == null) return false;
-        // The brightness is carried across untouched: choosing an effect must
-        // not quietly dim the keyboard as a side effect.
-        return SetLighting(preset, Math.Max(1, current[1]));
-    }
 
     // ------------------------------------------------------------ graphics
 

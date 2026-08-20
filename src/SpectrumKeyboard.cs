@@ -525,12 +525,26 @@ static class SpectrumKeyboard
 
 
 
+    // Same drop-and-retry the simple reads get, and for the same measured
+    // reason: the first exchange on a freshly opened handle comes back with
+    // ERROR_INVALID_HANDLE often enough to matter. Ask had the retry and
+    // worked; this did not and returned nothing, which is why the six
+    // profiles read as empty in a fresh process while the profile number read
+    // fine two lines earlier.
     static byte[] Raw(byte type, int payload)
+    {
+        byte[] answer = RawOnce(type, payload);
+        if (answer != null) return answer;
+        lock (gate) { Forget(); }
+        return RawOnce(type, payload);
+    }
+
+    static byte[] RawOnce(byte type, int payload)
     {
         lock (gate)
         {
             IntPtr h = Handle();
-            if (h == INVALID_HANDLE) return null;
+            if (h == INVALID_HANDLE) { LastNote = "no device"; return null; }
             return Exchange(h, type, payload);
         }
     }
