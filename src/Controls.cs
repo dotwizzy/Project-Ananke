@@ -134,14 +134,39 @@ class DataRow : Control
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        // The value is right-aligned into whatever the caption left behind,
+        // and trimmed with an ellipsis if it still will not fit.
+        //
+        // It used to be drawn across the full width, on top of the caption.
+        // With short values - a temperature, a wattage - that was invisible.
+        // Give it a row like "NVIDIA GeForce RTX 5060 Laptop GPU · AMD Radeon
+        // 780M" and it walks straight over the word Graphics and off the
+        // right-hand edge. Nothing here can overlap anything now.
+        float gap = 16f * Zoom;
+        float captionWidth = 0;
         using (Font f = Px.R(13f * Zoom))
         using (SolidBrush b = new SolidBrush(Theme.RowName))
-            g.DrawString(Caption, f, b, 0, Height * 0.22f);
+        {
+            if (!string.IsNullOrEmpty(Caption))
+            {
+                captionWidth = g.MeasureString(Caption, f).Width;
+                g.DrawString(Caption, f, b, 0, Height * 0.22f);
+            }
+        }
+
+        float left = captionWidth > 0 ? captionWidth + gap : 0;
         using (Font f = Px.B(15f * Zoom))
         using (SolidBrush b = new SolidBrush(ValueColour))
         {
-            StringFormat sf = new StringFormat { Alignment = StringAlignment.Far };
-            g.DrawString(Value, f, b, new RectangleF(0, Height * 0.20f, Width, Height * 0.6f), sf);
+            StringFormat sf = new StringFormat
+            {
+                Alignment = StringAlignment.Far,
+                FormatFlags = StringFormatFlags.NoWrap,
+                Trimming = StringTrimming.EllipsisCharacter
+            };
+            g.DrawString(Value, f, b,
+                         new RectangleF(left, Height * 0.20f,
+                                        Math.Max(10f, Width - left), Height * 0.6f), sf);
         }
         if (Divider)
             using (Pen pen = new Pen(Theme.Divider))

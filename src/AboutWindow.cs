@@ -201,7 +201,10 @@ class AboutWindow : Form
                              + (sticks > 0 ? " · " + sticks + (sticks == 1 ? " module" : " modules") : "")
                              + (ramKind.Length > 0 ? " · " + ramKind : "")
                              + (ramSpeed.Length > 0 ? " · " + ramSpeed : ""));
-        Add(machine, "Graphics", string.Join("   ·   ", adapters.ToArray()));
+        // One row per adapter. Two graphics cards on one line is a line that
+        // does not fit on any window worth having, and this machine has two.
+        for (int i = 0; i < adapters.Count; i++)
+            Add(machine, i == 0 ? "Graphics" : "", Tidy(adapters[i]));
         Add(machine, "Display", refresh);
         Add(machine, "Windows", windows + (build.Length > 0 ? "   ·   build " + build : ""));
 
@@ -237,6 +240,13 @@ class AboutWindow : Form
             case 30: return "LPDDR4";
             default: return "";
         }
+    }
+
+    // Vendors put trademark marks in the device name and nobody reading a
+    // spec sheet needs them.
+    static string Tidy(string name)
+    {
+        return name.Replace("(TM)", "").Replace("(R)", "").Replace("  ", " ").Trim();
     }
 
     static void Add(List<string[]> into, string name, string value)
