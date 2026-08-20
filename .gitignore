@@ -1,9 +1,13 @@
-# Uscita della compilazione: la si rifa con build.ps1 in due secondi.
+# Build output: build.ps1 makes it again in two seconds.
 dist/
 
-# Roba di Windows e degli editor
+# Windows and editor leftovers
 Thumbs.db
 desktop.ini
 *.user
 *.suo
 .vs/
+
+# Probe output for a machine that is not this one: useful to send in an
+# issue, not to carry in the repository.
+docs/probe-*.local.*

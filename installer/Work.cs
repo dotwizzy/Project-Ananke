@@ -1,0 +1,192 @@
+// Work.cs - what the installer actually does.
+//
+// Kept apart from the window on purpose: what it touches on the system reads
+// in a row here, instead of having to be found among the button handlers. It
+// is four things in all: a folder in Program Files, a scheduled task, a Start
+// menu shortcut and an entry in "Installed apps".
+//
+// Nothing is written to the registry outside the uninstall key, no service
+// and no driver is installed, and the user's settings stay in
+// %LOCALAPPDATA%\ananke, outside all of this.
+
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using Microsoft.Win32;
+
+static class Work
+{
+    public delegate void Step(int percent, string what);
+
+    // ------------------------------------------------------------- install
+    public static void Install(string where, bool withStartup, bool withMenu, Step step)
+    {
+        step(5, "closing the running copy");
+        CloseRunning();
+
+        step(20, "copying files");
+        Directory.CreateDirectory(where);
+        Unpack(where);
+
+        // The installer copies itself in: it is its own uninstaller, and the
+        // entry in "Installed apps" has to point at something that stays.
+        string self = Assembly.GetExecutingAssembly().Location;
+        string copy = Path.Combine(where, "Setup.exe");
+        if (!string.Equals(self, copy, StringComparison.OrdinalIgnoreCase))
+            File.Copy(self, copy, true);
+
+        step(55, "registering startup");
+        RegisterTask(Path.Combine(where, "Ananke.exe"), where, withStartup);
+
+        step(75, "creating shortcut");
+        if (withMenu) Shortcut(where);
+
+        step(88, "registering in Installed apps");
+        UninstallEntry(where, copy);
+
+        step(96, "starting");
+        Run("schtasks.exe", "/run /tn \"" + Setup.TASK + "\"");
+        step(100, "done");
+    }
+
+    // -------------------------------------------------------------- remove
+    public static void Remove(Step step)
+    {
+        step(10, "closing");
+        CloseRunning();
+
+        step(35, "removing startup");
+        Run("schtasks.exe", "/delete /f /tn \"" + Setup.TASK + "\"");
+
+        step(55, "removing shortcut");
+        try { File.Delete(ShortcutPath()); } catch { }
+
+        step(70, "removing the entry from Installed apps");
+        try { Registry.LocalMachine.DeleteSubKeyTree(Setup.KEY, false); } catch { }
+
+        step(85, "removing files");
+        // The folder cannot be deleted from inside it: this executable lives
+        // there and Windows holds it open while it runs. It is handed to a
+        // command that waits for us to exit and then takes it away.
+        string where = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        ProcessStartInfo p = new ProcessStartInfo("cmd.exe",
+            "/c timeout /t 3 /nobreak >nul & rmdir /s /q \"" + where + "\"")
+        { UseShellExecute = false, CreateNoWindow = true };
+        try { Process.Start(p); } catch { }
+        step(100, "done");
+    }
+
+    // --------------------------------------------------------------- parts
+    static void CloseRunning()
+    {
+        foreach (Process p in Process.GetProcessesByName("Ananke"))
+        { try { p.Kill(); p.WaitForExit(4000); } catch { } }
+        System.Threading.Thread.Sleep(600);
+    }
+
+    // The program sits inside this executable as embedded resources, with the
+    // relative path written into the name: "payload/resources/icons/gpu.png"
+    // ends up as "<where>\resources\icons\gpu.png".
+    static void Unpack(string where)
+    {
+        Assembly asm = Assembly.GetExecutingAssembly();
+        foreach (string name in asm.GetManifestResourceNames())
+        {
+            if (!name.StartsWith("payload/")) continue;
+            string relative = name.Substring("payload/".Length).Replace('/', '\\');
+            string destination = Path.Combine(where, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination));
+            using (Stream s = asm.GetManifestResourceStream(name))
+            using (FileStream d = File.Create(destination))
+                s.CopyTo(d);
+        }
+    }
+
+    // The scheduled task is how the program gets high privileges without a
+    // UAC prompt on every launch: the Lenovo BIOS WMI classes are not even
+    // visible to a normal user. It always exists, even with autostart off -
+    // in that case it simply has no trigger, and it is there so the Start
+    // menu shortcut can launch the program already elevated.
+    static void RegisterTask(string exe, string where, bool atLogon)
+    {
+        string user = Environment.UserDomainName + "\\" + Environment.UserName;
+        string trigger = atLogon
+            ? "$i = New-ScheduledTaskTrigger -AtLogOn -User '" + user + "'; "
+            : "$i = $null; ";
+        string description = Setup.NAME + " - native control for Lenovo Legion laptops";
+        string command =
+            "$a = New-ScheduledTaskAction -Execute '" + exe + "' -Argument '/tray' -WorkingDirectory '" + where + "'; "
+          + trigger
+          + "$c = New-ScheduledTaskPrincipal -UserId '" + user + "' -LogonType Interactive -RunLevel Highest; "
+          + "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
+          + "-ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable; "
+          + "Unregister-ScheduledTask -TaskName '" + Setup.TASK + "' -Confirm:$false -EA SilentlyContinue; "
+          + "if ($i) { Register-ScheduledTask -TaskName '" + Setup.TASK + "' -Action $a -Trigger $i -Principal $c -Settings $s "
+          + "-Description '" + description + "' | Out-Null } "
+          + "else { Register-ScheduledTask -TaskName '" + Setup.TASK + "' -Action $a -Principal $c -Settings $s "
+          + "-Description '" + description + "' | Out-Null }";
+        Run("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"" + command + "\"");
+    }
+
+    static string ShortcutPath()
+    {
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
+            Setup.NAME + ".lnk");
+    }
+
+    // The shortcut points at schtasks, not at the executable: launched by
+    // hand the exe would not be elevated and would not see the firmware. This
+    // way a double click opens the program with the right privileges and
+    // without asking anything.
+    static void Shortcut(string where)
+    {
+        string lnk = ShortcutPath();
+        string exe = Path.Combine(where, "Ananke.exe");
+        string command =
+            "$s = (New-Object -ComObject WScript.Shell).CreateShortcut('" + lnk + "'); "
+          + "$s.TargetPath = '" + Environment.GetFolderPath(Environment.SpecialFolder.System) + "\\schtasks.exe'; "
+          + "$s.Arguments = '/run /tn \"" + Setup.TASK + "\"'; "
+          + "$s.WorkingDirectory = '" + where + "'; "
+          + "$s.IconLocation = '" + exe + ",0'; "
+          + "$s.Description = '" + Setup.MOTTO + "'; "
+          + "$s.WindowStyle = 7; $s.Save()";
+        Run("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"" + command + "\"");
+    }
+
+    static void UninstallEntry(string where, string setup)
+    {
+        using (RegistryKey k = Registry.LocalMachine.CreateSubKey(Setup.KEY))
+        {
+            if (k == null) return;
+            string version = "2.0.0";
+            try { version = FileVersionInfo.GetVersionInfo(Path.Combine(where, "Ananke.exe")).FileVersion; }
+            catch { }
+            long size = 0;
+            try
+            {
+                foreach (string f in Directory.GetFiles(where, "*", SearchOption.AllDirectories))
+                    size += new FileInfo(f).Length;
+            }
+            catch { }
+            k.SetValue("DisplayName", Setup.NAME);
+            k.SetValue("DisplayVersion", version);
+            k.SetValue("DisplayIcon", Path.Combine(where, "Ananke.exe"));
+            k.SetValue("InstallLocation", where);
+            k.SetValue("UninstallString", "\"" + setup + "\" /uninstall");
+            k.SetValue("Publisher", Setup.NAME);
+            k.SetValue("Comments", Setup.MOTTO);
+            k.SetValue("EstimatedSize", (int)(size / 1024), RegistryValueKind.DWord);
+            k.SetValue("NoModify", 1, RegistryValueKind.DWord);
+            k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+        }
+    }
+
+    static void Run(string program, string arguments)
+    {
+        ProcessStartInfo i = new ProcessStartInfo(program, arguments)
+        { UseShellExecute = false, CreateNoWindow = true };
+        using (Process p = Process.Start(i)) { if (p != null) p.WaitForExit(30000); }
+    }
+}

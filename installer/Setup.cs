@@ -1,40 +1,40 @@
-﻿// Setup.cs - l'installatore di Project Ananke.
+// Setup.cs - the Project Ananke installer.
 //
-// Un solo file: il programma da installare sta DENTRO questo eseguibile come
-// risorsa incorporata, quindi non c'e una cartella da tenere insieme e non si
-// puo consegnare mezzo pacchetto. Si scompatta in Program Files, registra
-// l'avvio e la voce in "App installate", e sparisce.
+// One file: the program being installed sits INSIDE this executable as an
+// embedded resource, so there is no folder to keep together and no way to
+// hand over half a package. It unpacks into Program Files, registers the
+// startup entry and the "Installed apps" entry, and disappears.
 //
-// Niente WiX, niente Inno Setup, niente MSI: si compila con il compilatore C#
-// che Windows ha gia dentro, come il resto del progetto. Un MSI avrebbe
-// richiesto un toolkit da scaricare per costruirlo, e per un'app da 150 KB
-// sarebbe stato piu pesante l'imballaggio del contenuto.
+// No WiX, no Inno Setup, no MSI: it compiles with the C# compiler Windows
+// already has inside it, like the rest of the project. An MSI would have
+// meant a toolkit to download in order to build it, and for a 150 KB program
+// the wrapping would have outweighed the contents.
 //
-// L'elevazione arriva dal manifesto (requireAdministrator): serve per scrivere
-// in Program Files e per creare un'attivita pianificata con privilegi massimi.
-// Senza quei privilegi l'interfaccia WMI del BIOS HP non e nemmeno visibile.
+// Elevation comes from the manifest (requireAdministrator): it is needed to
+// write into Program Files and to create a scheduled task with the highest
+// privileges. Without those privileges the Lenovo BIOS WMI interface is not
+// even visible.
 
 using System;
-using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
 
-static class Programma
+static class Setup
 {
-    public const string NOME = "Project Ananke";
+    public const string NAME = "Project Ananke";
     public const string MOTTO = "Organon theion pros to panton kratein";
     public const string TASK = "ProjectAnanke";
-    public const string CHIAVE =
+    public const string KEY =
         @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ProjectAnanke";
 
-    public static string Destinazione
+    public static string Destination
     {
         get
         {
             return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), NOME);
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), NAME);
         }
     }
 
@@ -45,13 +45,13 @@ static class Programma
         catch { try { SetProcessDPIAware(); } catch { } }
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        TemaSistema.Rileggi();
+        SystemTheme.Reread();
 
-        bool rimuovi = false;
-        foreach (var a in args)
-            if (a.Equals("/uninstall", StringComparison.OrdinalIgnoreCase)) rimuovi = true;
+        bool remove = false;
+        foreach (string a in args)
+            if (a.Equals("/uninstall", StringComparison.OrdinalIgnoreCase)) remove = true;
 
-        Application.Run(new Finestra(rimuovi));
+        Application.Run(new SetupWindow(remove));
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -60,189 +60,190 @@ static class Programma
     static extern bool SetProcessDPIAware();
 }
 
-class Finestra : Form
+class SetupWindow : Form
 {
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern uint GetDpiForWindow(IntPtr h);
 
-    readonly bool rimozione;
-    PictureBox marchio;
-    Label titolo, motto, percorso, esito;
-    Scheda scheda;
-    Interruttore intAvvio, intMenu;
-    Button azione, chiudi;
-    ProgressBar barra;
-    bool fatto;
+    readonly bool removing;
+    PictureBox badge;
+    Label title, motto, path, outcome;
+    Card card;
+    Toggle toggleStartup, toggleMenu;
+    Button action, cancel;
+    ProgressBar bar;
+    bool finished;
 
-    const float RIF_L = 520f, RIF_A = 400f;
+    const float REF_W = 520f, REF_H = 400f;
 
-    public Finestra(bool rimuovi)
+    public SetupWindow(bool remove)
     {
-        rimozione = rimuovi;
-        Text = Programma.NOME + (rimuovi ? " - Uninstall" : " Setup");
-        BackColor = Tema.Sfondo;
-        ForeColor = Tema.Testo;
+        removing = remove;
+        Text = Setup.NAME + (remove ? " - Uninstall" : " Setup");
+        BackColor = Theme.Background;
+        ForeColor = Theme.Text;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.None;
         HandleCreated += delegate
         {
-            int scuro = TemaSistema.Chiaro ? 0 : 1;
-            DwmSetWindowAttribute(Handle, 20, ref scuro, sizeof(int));
-            int angoli = 2;
-            DwmSetWindowAttribute(Handle, 33, ref angoli, sizeof(int));
+            int dark = SystemTheme.Light ? 0 : 1;
+            DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+            int corners = 2;
+            DwmSetWindowAttribute(Handle, 33, ref corners, sizeof(int));
         };
 
-        marchio = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom };
-        // Il marchio si carica dal PNG, non dall'icona.
+        badge = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom };
+        // The mark is loaded from the PNG, not from the icon.
         //
-        // L'.ico di questo progetto ha tutte le voci compresse in PNG (e cosi
-        // che si fanno le icone moderne), e Icon.ToBitmap() di .NET su quelle
-        // solleva un'eccezione. Finiva nel catch e spariva tutto: sia il logo
-        // sia l'icona della barra del titolo, che veniva assegnata dopo.
+        // This project's .ico has all of its entries stored as PNG - that is
+        // how modern icons are made - and .NET's Icon.ToBitmap() throws on
+        // those. It fell into the catch and everything vanished: the logo and
+        // the title bar icon, which was assigned afterwards.
         try
         {
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png"))
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png"))
                 if (s != null)
-                    // Copia indipendente, non l'immagine legata al flusso:
-                    // Image.FromStream pretende che il flusso resti aperto per
-                    // tutta la vita dell'immagine, e chiudendolo subito il
-                    // disegno falliva in silenzio lasciando il riquadro vuoto.
-                    using (var letta = Image.FromStream(s))
-                        marchio.Image = new Bitmap(letta);
+                    // An independent copy, not the image bound to the stream:
+                    // Image.FromStream expects the stream to stay open for the
+                    // life of the image, and closing it immediately made the
+                    // drawing fail in silence, leaving an empty box.
+                    using (Image read = Image.FromStream(s))
+                        badge.Image = new Bitmap(read);
         }
         catch { }
 
-        // L'icona della finestra si prende da se stessi: l'eseguibile ce l'ha
-        // gia dentro come risorsa Win32, e quella strada non passa da GDI+.
+        // The window icon comes from this executable: it already carries it
+        // as a Win32 resource, and that route does not go through GDI+.
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
         catch { }
-        titolo = new Label { Text = Programma.NOME, AutoSize = true, ForeColor = Tema.Testo };
-        motto  = new Label { Text = Programma.MOTTO, AutoSize = true, ForeColor = Tema.Tenue };
 
-        scheda = new Scheda { Titolo = rimuovi ? "REMOVE" : "OPTIONS" };
-        percorso = new Label { AutoSize = false, ForeColor = Tema.Tenue };
-        percorso.Text = (rimuovi ? "Removing from " : "Installing into ") + Programma.Destinazione
-                      + (rimuovi ? "" : "\r\nSettings stay in %LOCALAPPDATA%\\ananke");
-        scheda.Controls.Add(percorso);
+        title = new Label { Text = Setup.NAME, AutoSize = true, ForeColor = Theme.Text };
+        motto = new Label { Text = Setup.MOTTO, AutoSize = true, ForeColor = Theme.Faint };
 
-        if (!rimuovi)
+        card = new Card { Title = remove ? "REMOVE" : "OPTIONS" };
+        path = new Label { AutoSize = false, ForeColor = Theme.Faint };
+        path.Text = (remove ? "Removing from " : "Installing into ") + Setup.Destination
+                  + (remove ? "" : "\r\nSettings stay in %LOCALAPPDATA%\\ananke");
+        card.Controls.Add(path);
+
+        if (!remove)
         {
-            intAvvio = new Interruttore { Nome = "Start with Windows", Acceso = true };
-            intMenu  = new Interruttore { Nome = "Start menu shortcut", Acceso = true, Separatore = false };
-            scheda.Controls.Add(intAvvio);
-            scheda.Controls.Add(intMenu);
+            toggleStartup = new Toggle { Caption = "Start with Windows", On = true };
+            toggleMenu = new Toggle { Caption = "Start menu shortcut", On = true, Divider = false };
+            card.Controls.Add(toggleStartup);
+            card.Controls.Add(toggleMenu);
         }
 
-        esito = new Label { AutoSize = false, ForeColor = Tema.Tenue, Text = "" };
-        barra = new ProgressBar { Style = ProgressBarStyle.Continuous, Visible = false, Maximum = 100 };
+        outcome = new Label { AutoSize = false, ForeColor = Theme.Faint, Text = "" };
+        bar = new ProgressBar { Style = ProgressBarStyle.Continuous, Visible = false, Maximum = 100 };
 
-        azione = Pulsante(rimuovi ? "Remove" : "Install", true);
-        azione.Click += delegate { Esegui(); };
-        chiudi = Pulsante("Cancel", false);
-        chiudi.Click += delegate { Close(); };
+        action = MakeButton(remove ? "Remove" : "Install", true);
+        action.Click += delegate { Go(); };
+        cancel = MakeButton("Cancel", false);
+        cancel.Click += delegate { Close(); };
 
-        Controls.Add(marchio); Controls.Add(titolo); Controls.Add(motto);
-        Controls.Add(scheda); Controls.Add(esito); Controls.Add(barra);
-        Controls.Add(azione); Controls.Add(chiudi);
+        Controls.Add(badge); Controls.Add(title); Controls.Add(motto);
+        Controls.Add(card); Controls.Add(outcome); Controls.Add(bar);
+        Controls.Add(action); Controls.Add(cancel);
 
-        Shown += delegate { Disponi(); };
-        Disponi();
+        Shown += delegate { Arrange(); };
+        Arrange();
     }
 
-    Button Pulsante(string testo, bool principale)
+    Button MakeButton(string text, bool primary)
     {
-        var b = new Button
+        Button b = new Button
         {
-            Text = testo, FlatStyle = FlatStyle.Flat, TabStop = false,
-            BackColor = principale ? Tema.Selezione : Tema.Scheda,
-            ForeColor = Tema.Testo, Cursor = Cursors.Hand
+            Text = text, FlatStyle = FlatStyle.Flat, TabStop = false,
+            BackColor = primary ? Theme.Selected : Theme.Card,
+            ForeColor = Theme.Text, Cursor = Cursors.Hand
         };
-        b.FlatAppearance.BorderColor = principale ? Tema.Viola : Tema.Bordo;
+        b.FlatAppearance.BorderColor = primary ? Theme.Purple : Theme.Edge;
         return b;
     }
 
-    void Disponi()
+    void Arrange()
     {
         float s = 1f;
         try { if (IsHandleCreated) s = Math.Max(1f, GetDpiForWindow(Handle) / 96f); } catch { }
         Func<float, int> S = delegate(float v) { return (int)Math.Round(v * s); };
 
-        ClientSize = new Size(S(RIF_L), S(RIF_A));
-        marchio.SetBounds(S(32), S(28), S(72), S(72));
-        titolo.Font = Car.B(23f * s);
-        titolo.Location = new Point(S(120), S(38));
-        motto.Font = Car.F(13f * s);
+        ClientSize = new Size(S(REF_W), S(REF_H));
+        badge.SetBounds(S(32), S(28), S(72), S(72));
+        title.Font = Px.B(23f * s);
+        title.Location = new Point(S(120), S(38));
+        motto.Font = Px.R(13f * s);
         motto.Location = new Point(S(122), S(72));
 
-        scheda.SetBounds(S(32), S(124), S(456), S(168));
-        scheda.Scala = s;
-        percorso.Font = Car.F(12f * s);
-        percorso.SetBounds(S(20), S(44), S(416), S(44));
-        if (intAvvio != null)
+        card.SetBounds(S(32), S(124), S(456), S(168));
+        card.Zoom = s;
+        path.Font = Px.R(12f * s);
+        path.SetBounds(S(20), S(44), S(416), S(44));
+        if (toggleStartup != null)
         {
-            intAvvio.SetBounds(S(20), S(96), S(416), S(34));
-            intMenu.SetBounds(S(20), S(130), S(416), S(34));
-            intAvvio.Scala = intMenu.Scala = s;
+            toggleStartup.SetBounds(S(20), S(96), S(416), S(34));
+            toggleMenu.SetBounds(S(20), S(130), S(416), S(34));
+            toggleStartup.Zoom = toggleMenu.Zoom = s;
         }
 
-        esito.Font = Car.F(12f * s);
-        esito.SetBounds(S(32), S(304), S(456), S(34));
-        barra.SetBounds(S(32), S(304), S(456), S(8));
+        outcome.Font = Px.R(12f * s);
+        outcome.SetBounds(S(32), S(304), S(456), S(34));
+        bar.SetBounds(S(32), S(304), S(456), S(8));
 
-        int lp = S(130), hp = S(38);
-        azione.Font = chiudi.Font = Car.F(14f * s);
-        azione.SetBounds(S(358), S(346), lp, hp);
-        chiudi.SetBounds(S(218), S(346), lp, hp);
+        int bw = S(130), bh = S(38);
+        action.Font = cancel.Font = Px.R(14f * s);
+        action.SetBounds(S(358), S(346), bw, bh);
+        cancel.SetBounds(S(218), S(346), bw, bh);
     }
 
-    void Esegui()
+    void Go()
     {
-        if (fatto) { Close(); return; }
-        azione.Enabled = chiudi.Enabled = false;
-        barra.Visible = true; esito.Visible = false;
+        if (finished) { Close(); return; }
+        action.Enabled = cancel.Enabled = false;
+        bar.Visible = true; outcome.Visible = false;
         Application.DoEvents();
 
-        string errore = null;
+        string error = null;
         try
         {
-            if (rimozione) Lavoro.Rimuovi(Avanzamento);
-            else Lavoro.Installa(Programma.Destinazione, intAvvio.Acceso, intMenu.Acceso, Avanzamento);
+            if (removing) Work.Remove(Progress);
+            else Work.Install(Setup.Destination, toggleStartup.On, toggleMenu.On, Progress);
         }
-        catch (Exception ex) { errore = ex.Message; }
+        catch (Exception ex) { error = ex.Message; }
 
-        barra.Visible = false; esito.Visible = true;
-        fatto = true;
-        chiudi.Enabled = true;
-        azione.Enabled = true;
-        azione.Text = "Close";
-        chiudi.Visible = false;
+        bar.Visible = false; outcome.Visible = true;
+        finished = true;
+        cancel.Enabled = true;
+        action.Enabled = true;
+        action.Text = "Close";
+        cancel.Visible = false;
 
-        if (errore != null)
+        if (error != null)
         {
-            esito.ForeColor = Color.FromArgb(248, 113, 113);
-            esito.Text = "Failed: " + errore;
+            outcome.ForeColor = Theme.Red;
+            outcome.Text = "Failed: " + error;
         }
-        else if (rimozione)
+        else if (removing)
         {
-            esito.ForeColor = Tema.Verde;
-            esito.Text = Programma.NOME + " has been removed.";
+            outcome.ForeColor = Theme.Green;
+            outcome.Text = Setup.NAME + " has been removed.";
         }
         else
         {
-            esito.ForeColor = Tema.Verde;
-            esito.Text = "Installed. Performance key opens the quick panel,\r\n"
-                       + "OMEN key opens the window.";
+            outcome.ForeColor = Theme.Green;
+            outcome.Text = "Installed. Ctrl+Alt+F1 opens the quick panel,\r\n"
+                         + "Ctrl+Alt+F2 opens the window.";
         }
     }
 
-    void Avanzamento(int quanto, string cosa)
+    void Progress(int percent, string what)
     {
-        barra.Value = Math.Max(0, Math.Min(100, quanto));
-        Text = Programma.NOME + " - " + cosa;
+        bar.Value = Math.Max(0, Math.Min(100, percent));
+        Text = Setup.NAME + " - " + what;
         Application.DoEvents();
     }
 }

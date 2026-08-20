@@ -1,0 +1,45 @@
+﻿{
+    "machine":  {
+                    "vendor":  "LENOVO",
+                    "machineType":  "83M0",
+                    "family":  "Legion 5 15AHP10",
+                    "sku":  "LENOVO_MT_83M0_BU_idea_FM_Legion 5 15AHP10",
+                    "bios":  "RGCN35WW",
+                    "cpu":  "AMD Ryzen 7 260 w/ Radeon 780M Graphics"
+                },
+    "featureValues":  {
+                          "IGPUMode":  0,
+                          "SupportedPowerModes":  65567,
+                          "OverDrive":  0,
+                          "CPUShortTermPowerLimit":  0,
+                          "CPULongTermPowerLimit":  0,
+                          "CPUPeakPowerLimit":  0,
+                          "CPUTemperatureLimit":  0,
+                          "APUsPPTPowerLimit":  0,
+                          "CPUCrossLoadingPowerLimit":  0,
+                          "GPUPowerBoost(PPAB)":  0,
+                          "GPUConfigurableTGP(cTGP)":  0,
+                          "GPUTemperatureLimit":  0,
+                          "GPUToCPUDynamicBoost":  0,
+                          "GPUStatus":  0,
+                          "FanFullSpeed":  0,
+                          "CpuCurrentFanSpeed":  1800,
+                          "GpuCurrentFanSpeed":  1800,
+                          "PchCurrentFanSpeed":  0,
+                          "PchCurrentTemperature":  39,
+                          "CpuCurrentTemperature":  47,
+                          "GpuCurrentTemperature":  45
+                      },
+    "hidKeyboards":  [
+                         "HID\\VID_048D\u0026PID_C195\u0026MI_00\u0026COL05\\8\u002617BE5DDC\u00260\u00260004",
+                         "HID\\VID_048D\u0026PID_C195\u0026MI_00\u0026COL01\\8\u002617BE5DDC\u00260\u00260000",
+                         "HID\\VID_048D\u0026PID_C195\u0026MI_00\u0026COL06\\8\u002617BE5DDC\u00260\u00260005",
+                         "HID\\VID_048D\u0026PID_C195\u0026MI_01\\8\u00262F81EA21\u00260\u00260000",
+                         "HID\\VID_048D\u0026PID_C195\u0026MI_00\u0026COL02\\8\u002617BE5DDC\u00260\u00260001",
+                         "HID\\VID_048D\u0026PID_C195\u0026MI_00\u0026COL07\\8\u002617BE5DDC\u00260\u00260006",
+                         "USB\\VID_048D\u0026PID_C195\u0026MI_00\\7\u002630DEC859\u00260\u00260000",
+                         "HID\\VID_048D\u0026PID_C195\u0026MI_00\u0026COL03\\8\u002617BE5DDC\u00260\u00260002",
+                         "USB\\VID_048D\u0026PID_C195\u0026MI_01\\7\u002630DEC859\u00260\u00260001"
+                     ],
+    "report":  "D:\\Coding\\Hobby\\ananke-legion\\docs\\probe-report.txt"
+}

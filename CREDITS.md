@@ -1,11 +1,95 @@
 # Credits and sources
 
 Project Ananke talks to hardware that has no public documentation. Everything
-it knows about the HP OMEN BIOS interface was worked out by other people
-first, in public, and written down where anyone could read it. This file
-records who, and what came from where, as precisely as I can.
+it knows about a vendor's BIOS interface was worked out by other people first,
+in public, and written down where anyone could read it. This file records who,
+and what came from where, as precisely as I can.
+
+The Legion edition has two ancestries: the Lenovo firmware knowledge below,
+and everything the OMEN edition already was. Both are listed, in that order,
+because the second is where the program itself comes from.
 
 ---
+
+# The Legion edition
+
+## Project Ananke, the OMEN edition
+
+The original, by **dotwizzy**. The interface, the drawn controls, the theme,
+the DPI handling, the tray behaviour, the installer, and the idea that a
+control panel can be 150 KB and install nothing at all. Everything outside
+`src\Hardware.cs` descends from it, most of it line for line.
+
+<https://github.com/dotwizzy/project-ananke>
+
+## Lenovo Legion Toolkit
+
+The single most important source for this port. Which classes exist under
+`root\WMI`, what their methods are named, what each parameter is called, how
+`LENOVO_CAPABILITY_DATA_01` encodes a per-profile limit, how the profile byte
+sits in the identifier, how a fan table is packed into its 64-byte blob — all
+of it was learned by reading LLT.
+
+Two debts worth naming individually:
+
+- The **profile numbering offset**. Quiet, Balanced and Performance are 1, 2
+  and 3 on the wire while the rest of the world counts from zero, and Extreme
+  and Custom are 224 and 255. Getting that wrong means asking the firmware for
+  a mode that does not exist, in silence.
+- The **safe minimum fan curve**, `1 1 1 1 1 1 1 1 3 5`. That is not a number
+  anyone can derive; it is what the Lenovo tooling refuses to go below, and it
+  is the floor this program enforces too. Without it a custom curve is a way
+  to cook a laptop by accident.
+
+LLT is GPL-3.0. No code was copied — the hardware layer here is written from
+scratch against .NET Framework 4.0, which shares nothing with LLT's .NET 9 —
+but the interface knowledge came from reading it, and that deserves saying out
+loud rather than in a footnote.
+
+<https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit>
+
+## LenovoLegionLinux
+
+The kernel-side work on the same firmware, and the place where this exact
+machine type appears in a bug report before it appears anywhere else.
+
+<https://github.com/johnfanv2/LenovoLegionLinux>
+
+## Measured on this machine, not read anywhere
+
+`tools\probe.ps1` exists because the sources above describe a family and this
+is one member of it. What the probe established here, and what no document
+would have told us:
+
+- **`GetCPUTemp` and `GetGPUTemp` lie.** Both exist on
+  `LENOVO_GAMEZONE_DATA`, both return a success code, and both answer zero on
+  BIOS RGCN35WW. The working path is `GetFeatureValue` with the temperature
+  capability identifiers. This is the same shape of problem as the OMEN's fan
+  query, one vendor over.
+- **`GetFeatureValue` does not serve the power limits.** It answers zero for
+  every limit in every profile, including the custom one, while happily
+  answering temperatures and fan speeds. The limits live in
+  `LENOVO_CAPABILITY_DATA_01`, and that is where they are read from.
+- **`LENOVO_FAN_METHOD` here has two methods, not eight.** No
+  `Fan_GetCurrentFanSpeed`, no `Fan_GetCurrentSensorTemperature`,
+  no `Fan_Get_FullSpeed` — only `Fan_Get_Table` and `Fan_Set_Table`.
+- **`LENOVO_PANEL_METHOD` has no instance at all**, despite advertising
+  twenty-two panel controls.
+- **The keyboard is a Spectrum**, HID vendor `048D` product `C195`, not the
+  four BIOS-addressable zones the OMEN edition drew.
+- **The three sensor and fan pairs**: sensor 1 drives fan 1, sensor 5 drives
+  fan 2, sensor 4 drives fan 1 again as a second constraint. The CPU curve has
+  only four reachable steps — the firmware parks the other six at 127 °C.
+
+Where that happened, the reasoning is written in the comments next to the
+code, so the next person does not have to rediscover it.
+
+---
+
+# Inherited from the OMEN edition
+
+Everything below was true of the original and is kept because the program is
+built out of it.
 
 ## The Linux kernel `hp-wmi` driver
 
@@ -107,3 +191,20 @@ code, so the next person does not have to rediscover it.
 
 If you are one of the people above and something here is wrong, or credited
 too thinly, please say so — it will be corrected.
+
+---
+
+## Two entries above that the Legion edition overturned
+
+The inherited list is kept verbatim rather than quietly edited, because it is
+a record of how the original reasoned. Two of its conclusions do not hold on
+this chassis, and pretending otherwise would make the rest less trustworthy:
+
+- **PawnIO / "three fan modes and not a curve editor".** That trade-off was
+  real on the OMEN: a curve needed embedded-controller access, and that needed
+  a kernel driver. Lenovo exposes `Fan_Set_Table` through the BIOS, so the
+  curve editor exists here and no driver was installed to get it.
+- **AMD Ryzen Master SDK.** The OMEN edition shelled out to its CLI for CPU
+  package temperature, at 2.5 seconds of cache and an external process per
+  reading. This edition does not use it at all: the firmware answers the same
+  question through `GetFeatureValue`, in microseconds, with nothing installed.
