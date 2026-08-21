@@ -221,7 +221,26 @@ keyboard expects them.
 | 5 | Always on `#158DDD` |
 | 6 | off (effect `255`) |
 
-**24 zones**, not the four the OMEN edition drew. Effect types run 1 to 13:
+**24 zones**, not the four the OMEN edition drew.
+
+### Audio effects: verified, and no Lenovo service involved
+
+Audio bounce and audio ripple are done by the KEYBOARD, not fed to it by
+software. Slot 3 ships from the factory holding audio bounce; the same effect
+written by Ananke into slot 6 was indistinguishable from it by eye, with music
+playing and nothing from Lenovo running.
+
+The bytes agree too:
+
+```
+slot 3, factory : 07 CC 43 00 03 01 01 | 01 06 01 09 02 00 03 00 04 04 05 00 06 00 00 18
+slot 6, Ananke  : 07 CC 47 03 06 01 01 | 01 06 01 09 02 00 03 00 04 04 05 00 06 00 00 18
+```
+
+Identical from the descriptor onward. The only differences are the profile
+number, which is correct, and the length byte - the keyboard reports 67 where
+Ananke writes 71, following the Lenovo tooling convention. The device accepts
+either and behaves the same, so it is left alone rather than churned. Effect types run 1 to 13:
 screw rainbow, rainbow wave, colour change, colour pulse, colour wave, smooth,
 rain, ripple, audio bounce, audio ripple, always on, type lighting, aura sync.
 Speed is 0 to 3, direction 1 to 4, colour mode is none, random or a list.
