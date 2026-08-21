@@ -72,7 +72,7 @@ class MainWindow : Form
     PictureBox gpuBadge;
     Segmented selGraphics;
     Label noteGraphics;
-    DataRow rowDriving, rowGpuTemp, rowGpuLoad, rowGpuClock;
+    DataRow rowDriving, rowRendering, rowGpuTemp, rowGpuLoad, rowGpuClock;
 
     // Reference canvas in LOGICAL pixels, not physical ones. The sketch was
     // 1000 px, but spreading it over 2560 physical pixels blew everything up
@@ -518,18 +518,29 @@ class MainWindow : Form
         selGraphics = new Segmented
         { Items = new string[] { "Hybrid", "iGPU only", "Auto" }, Selected = -1 };
         selGraphics.Chosen += delegate(object s, int i) { ChangeGraphicsMode(i); };
-        rowDriving = new DataRow { Caption = "Driving the display", Divider = false };
+        // Two different questions, and conflating them is how the interface
+        // came to look wrong while being right.
+        //
+        // "Which adapter is wired to the panel" is the Radeon, in hybrid mode,
+        // always - the RTX renders and hands its frames over to be displayed.
+        // "Which one is doing the work" is the RTX the moment a game starts.
+        // The old single row answered the first and was read as the second, so
+        // a machine mid-game reported Radeon and looked broken.
+        rowDriving = new DataRow { Caption = "Display output" };
+        rowRendering = new DataRow { Caption = "Rendering", Divider = false };
         gpuBadge = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, Visible = false };
         noteGraphics = new Label
         {
             ForeColor = Theme.Faint, AutoSize = false,
-            Text = "Switching requires a restart. Unlike the OMEN, this firmware reports the "
-                 + "current setting rather than leaving it to be guessed - the row above is the "
-                 + "second opinion, and the two disagreeing means the change is waiting for that "
-                 + "restart."
+            Text = "Switching requires a restart, and this firmware reports the current setting "
+                 + "rather than leaving it to be guessed.\r\n\r\nIn hybrid mode the Radeon is "
+                 + "always the one wired to the panel: the RTX renders and hands its frames over "
+                 + "to be shown. So the display output saying Radeon while a game runs is "
+                 + "correct - the row below is the one that says who is working."
         };
         cardMode.Controls.Add(gpuBadge);
-        cardMode.Controls.Add(selGraphics); cardMode.Controls.Add(rowDriving); cardMode.Controls.Add(noteGraphics);
+        cardMode.Controls.Add(selGraphics); cardMode.Controls.Add(rowDriving);
+        cardMode.Controls.Add(rowRendering); cardMode.Controls.Add(noteGraphics);
         p.Controls.Add(cardMode);
 
         cardDiscrete = new Card { Title = "DISCRETE GPU" };
@@ -961,10 +972,11 @@ class MainWindow : Form
         selGraphics.SetBounds(S(40), S(52), S(420), S(44));
         selGraphics.Radius = S(22); selGraphics.Zoom = sf;
         gpuBadge.SetBounds(S(776), S(48), S(52), S(52));
-        rowDriving.SetBounds(S(40), S(112), S(800), S(42));
-        rowDriving.Zoom = sf;
-        noteGraphics.Font = Px.R(12f * sf);
-        noteGraphics.SetBounds(S(40), S(162), S(800), S(56));
+        rowDriving.SetBounds(S(40), S(108), S(800), S(36));
+        rowRendering.SetBounds(S(40), S(144), S(800), S(36));
+        rowDriving.Zoom = rowRendering.Zoom = sf;
+        noteGraphics.Font = Px.R(11.5f * sf);
+        noteGraphics.SetBounds(S(40), S(186), S(800), S(40));
 
         cardDiscrete.SetBounds(X(92), Y(322), S(880), S(196));
         int rowW = S(840), rowH = S(42);
@@ -1286,8 +1298,21 @@ class MainWindow : Form
                 if (m >= 0 && selGraphics.Selected != m) { selGraphics.Selected = m; selGraphics.Invalidate(); }
                 int driving = DisplayAdapter.Current();
                 rowDriving.Update(driving == 1 ? "RTX 5060" : driving == 0 ? "Radeon 780M" : "--",
-                                  Theme.Text);
-                ShowGpuBadge(driving);
+                                  Theme.Faint);
+
+                // Awake, not merely present. The discrete card idles at zero
+                // load and no clock at all in hybrid mode, so either one
+                // moving means something is running on it.
+                bool discreteBusy = gpu != null && (gpu[1] >= 3 || gpu[2] > 200);
+                rowRendering.Update(
+                    gpu == null ? "--"
+                    : discreteBusy ? "RTX 5060 · " + (int)Math.Round(gpu[1]) + "%"
+                                   : "Radeon 780M · the RTX is asleep",
+                    discreteBusy ? Theme.Green : Theme.Text);
+
+                // The badge follows the card that is WORKING, which is what
+                // anyone glancing at a logo wants to know.
+                ShowGpuBadge(gpu == null ? driving : (discreteBusy ? 1 : 0));
                 rowGpuTemp.Update(gpu != null ? (int)Math.Round(gpu[0]) + "°C" : "--",
                                   TemperatureColour(gpu != null ? gpu[0] : 0));
                 rowGpuLoad.Update(gpu != null ? (int)Math.Round(gpu[1]) + "%" : "--", Theme.Text);
