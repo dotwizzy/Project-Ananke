@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- The full decorative palette now follows the Windows 11 accent colour, with
+  contrast-safe tonal variants and semantic warning colours kept distinct.
+- The keyboard page now presents a clear slot-to-effect workflow and renders
+  a key-by-key preview, including colours and direction, before writing.
+- The About window now matches the refreshed cards and copies a privacy-safe
+  diagnostic summary without the machine serial number.
+- The quick panel is now a complete live flyout: five clearly separated
+  performance modes plus CPU, GPU, fan and battery readings at a glance.
+- The installer now enforces its 30-second subprocess timeout without first
+  blocking indefinitely while reading PowerShell output.
+- The four main pages now share a denser card layout: live metrics replace the
+  oversized rings, cooling gives the curve priority, keyboard writes require
+  an explicit destination, and graphics separates display output from rendering.
 - The thermal watchdog keeps running while the window is hidden, using a
   lightweight temperature-only poll instead of the full dashboard refresh.
 - Installer and startup-task failures are now reported instead of being

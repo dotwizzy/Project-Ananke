@@ -35,15 +35,15 @@ class MainWindow : Form
     static extern uint GetDpiForWindow(IntPtr h);
 
     Panel sidebar, content, pagePerf, pageCool, pageKeys, pageGpu;
-    Card cardRings, cardSensors, cardPower;
-    Ring ringCpu, ringGpu;
-    StatTile tileRam, tileDisk, tileBattery;
+    Card cardSystem, cardPower;
+    MetricCard metricCpu, metricGpu, metricFans, metricBattery;
     Segmented selProfile, selFans;
-    DataRow rowCpu, rowGpu, rowFans, rowCtgp, rowPpab, rowCpuWatts;
+    DataRow rowMemory, rowStorage, rowCtgp, rowPpab, rowCpuWatts;
     Label pageTitle, labProfile, labFans;
     StatusPill pill;
     NavIcon[] nav;
     NavIcon logo, aboutIcon;
+    ToolTip tips;
     Timer clock, safetyClock;
 
     // Cooling page.
@@ -53,7 +53,7 @@ class MainWindow : Form
     PillButton buttonApply;
     Segmented selPreset;
     Label labPreset;
-    Label labCurve, noteCurve;
+    Label labCurve, noteCurve, safetyState;
     DataRow rowCurveFans, rowCurveProfile, rowCurveCeiling;
 
     // Keyboard page.
@@ -62,17 +62,18 @@ class MainWindow : Form
     DataRow rowEffect, rowEffectDetail;
     Card cardLibrary;
     ProfileList profileList;
-    PillButton buttonExport, buttonImport;
+    KeyboardPreview effectPreview;
+    PillButton buttonExport, buttonImport, buttonWrite;
     Label noteLibrary;
     Toggle toggleWinKey, toggleTouchpad;
     Label labBacklight, noteKeyboard;
 
     // Graphics page.
     Card cardMode, cardDiscrete;
-    PictureBox gpuBadge;
+    AdapterCard adapterDisplay, adapterRendering;
     Segmented selGraphics;
     Label noteGraphics;
-    DataRow rowDriving, rowRendering, rowGpuTemp, rowGpuLoad, rowGpuClock;
+    DataRow rowGpuTemp, rowGpuLoad, rowGpuClock;
 
     // Reference canvas in LOGICAL pixels, not physical ones. The sketch was
     // 1000 px, but spreading it over 2560 physical pixels blew everything up
@@ -130,6 +131,7 @@ class MainWindow : Form
     public MainWindow(bool hidden)
     {
         startHidden = hidden;
+        SystemTheme.Reread();
         Text = "Project Ananke";
         BackColor = Theme.Background;
         ForeColor = Theme.Text;
@@ -235,6 +237,8 @@ class MainWindow : Form
     {
         sidebar = new Panel { Width = 64, BackColor = Theme.Sidebar };
         string[] icons = { "performance", null, "keyboard", "gpu" };
+        string[] names = { "Performance", "Cooling", "Keyboard", "Graphics" };
+        tips = new ToolTip { InitialDelay = 350, ReshowDelay = 100, AutoPopDelay = 4000 };
         nav = new NavIcon[icons.Length];
         for (int i = 0; i < icons.Length; i++)
         {
@@ -243,6 +247,7 @@ class MainWindow : Form
             if (icons[i] == null) b.Symbol = Glyph.Fan;
             else try { b.Img = Image.FromFile(Assets.File("icons", icons[i] + ".png")); } catch { }
             b.Click += delegate { ShowPage(index); };
+            tips.SetToolTip(b, names[i]);
             nav[i] = b;
             sidebar.Controls.Add(b);
         }
@@ -255,6 +260,7 @@ class MainWindow : Form
         // At the bottom, set apart: what this machine is.
         aboutIcon = new NavIcon();
         aboutIcon.Click += delegate { ShowAbout(); };
+        tips.SetToolTip(aboutIcon, "About this machine");
         sidebar.Controls.Add(aboutIcon);
     }
 
@@ -296,16 +302,6 @@ class MainWindow : Form
     {
         Panel p = new Panel { BackColor = Theme.Background };
 
-        cardRings = new Card();
-        ringCpu = new Ring { Label = "CPU", Accent = Theme.Purple };
-        ringGpu = new Ring { Label = "GPU", Accent = Theme.Magenta };
-        tileRam     = new StatTile { Label = "Memory",  Colour = Theme.Cyan };
-        tileDisk    = new StatTile { Label = "Storage", Colour = Theme.Purple };
-        tileBattery = new StatTile { Label = "Battery", Colour = Theme.Green };
-        foreach (Control c in new Control[] { ringCpu, ringGpu, tileRam, tileDisk, tileBattery })
-            cardRings.Controls.Add(c);
-        p.Controls.Add(cardRings);
-
         labProfile = new Label
         { Text = "PERFORMANCE MODE", ForeColor = Theme.Faint, AutoSize = true, Font = Theme.Heading(8f) };
         selProfile = new Segmented { Items = PROFILE_NAMES, Selected = 1 };
@@ -320,11 +316,17 @@ class MainWindow : Form
         selFans.Chosen += delegate(object s, int i) { SetFanFullSpeed(i == 1); };
         foreach (Control c in new Control[] { labProfile, selProfile, labFans, selFans }) p.Controls.Add(c);
 
-        cardSensors = new Card { Title = "SENSORS" };
-        rowCpu  = new DataRow { Caption = "CPU" };
-        rowGpu  = new DataRow { Caption = "GPU" };
-        rowFans = new DataRow { Caption = "Fans", Divider = false };
-        foreach (Control c in new Control[] { rowCpu, rowGpu, rowFans }) cardSensors.Controls.Add(c);
+        metricCpu = new MetricCard { Label = "CPU", Colour = Theme.Purple };
+        metricGpu = new MetricCard { Label = "GPU", Colour = Theme.Magenta };
+        metricFans = new MetricCard { Label = "Fans", Colour = Theme.Purple };
+        metricBattery = new MetricCard { Label = "Battery", Colour = Theme.Green };
+        foreach (Control c in new Control[] { metricCpu, metricGpu, metricFans, metricBattery })
+            p.Controls.Add(c);
+
+        cardSystem = new Card { Title = "SYSTEM" };
+        rowMemory = new DataRow { Caption = "Memory" };
+        rowStorage = new DataRow { Caption = "Storage", Divider = false };
+        cardSystem.Controls.Add(rowMemory); cardSystem.Controls.Add(rowStorage);
 
         // Watts, per profile, straight from the firmware's own capability
         // table. The OMEN could only say whether the boost was on.
@@ -334,7 +336,7 @@ class MainWindow : Form
         rowPpab     = new DataRow { Caption = "GPU dynamic boost", Divider = false };
         foreach (Control c in new Control[] { rowCpuWatts, rowCtgp, rowPpab }) cardPower.Controls.Add(c);
 
-        p.Controls.Add(cardSensors); p.Controls.Add(cardPower);
+        p.Controls.Add(cardSystem); p.Controls.Add(cardPower);
         return p;
     }
 
@@ -360,7 +362,7 @@ class MainWindow : Form
         selSensor.Chosen += delegate { LoadCurve(); };
         p.Controls.Add(labCurve); p.Controls.Add(selSensor);
 
-        cardCurve = new Card { Title = "CURVE" };
+        cardCurve = new Card { Title = "FAN CURVE" };
         curve = new FanCurveEditor { Note = "Switch to the Custom profile to edit the curve" };
         curve.Edited += delegate { UpdateCurveButtons(); };
         cardCurve.Controls.Add(curve);
@@ -379,14 +381,14 @@ class MainWindow : Form
         };
         cardCurve.Controls.Add(labPreset); cardCurve.Controls.Add(selPreset);
 
-        buttonApply = new PillButton { Caption = "Apply", Primary = true };
+        buttonApply = new PillButton { Caption = "Apply curve", Primary = true };
         buttonApply.Click += delegate { ApplyCurve(); };
         cardCurve.Controls.Add(buttonApply);
         p.Controls.Add(cardCurve);
 
-        cardCoolStatus = new Card { Title = "COOLING" };
+        cardCoolStatus = new Card { Title = "COOLING STATUS" };
         rowCurveFans = new DataRow { Caption = "Fans now" };
-        rowCurveCeiling = new DataRow { Caption = "This profile tops out at" };
+        rowCurveCeiling = new DataRow { Caption = "Ceiling" };
         rowCurveProfile = new DataRow { Caption = "Profile", Divider = false };
         cardCoolStatus.Controls.Add(rowCurveFans);
         cardCoolStatus.Controls.Add(rowCurveCeiling);
@@ -394,12 +396,14 @@ class MainWindow : Form
         noteCurve = new Label
         {
             ForeColor = Theme.Faint, AutoSize = false,
-            Text = "Ten fan levels, one per temperature step. Steps and rpm are the firmware's "
-                 + "own, and there is one table shared by all three sensors. Levels below the "
-                 + "safe floor are refused and the curve can never fall as the chip heats up. "
-                 + "Above the last step the firmware takes over and will spin the fans harder "
-                 + "than the curve asks - it is a floor for cooling, never a cap on safety."
+            Text = "Firmware safety limits remain active and can always spin the fans faster."
         };
+        safetyState = new Label
+        {
+            ForeColor = Theme.Green, AutoSize = false,
+            Text = "●  Safety watchdog active"
+        };
+        cardCoolStatus.Controls.Add(safetyState);
         cardCoolStatus.Controls.Add(noteCurve);
         p.Controls.Add(cardCoolStatus);
         return p;
@@ -436,7 +440,7 @@ class MainWindow : Form
         // like the right one from a distance. These are the profiles the
         // keyboard itself holds, the numbered row the Lenovo display draws on
         // Fn+Space, and selecting one here is the same message the key sends.
-        cardBacklight = new Card { Title = "HARDWARE PROFILES" };
+        cardBacklight = new Card { Title = "1  ·  CHOOSE A HARDWARE SLOT" };
         if (SpectrumKeyboard.Available())
         {
             string[] names = new string[SpectrumKeyboard.PROFILE_COUNT];
@@ -446,6 +450,7 @@ class MainWindow : Form
             {
                 SpectrumKeyboard.SetProfile(i + 1);
                 DescribeProfile(i + 1);
+                UpdateWriteButton();
                 Osd("Lighting profile " + (i + 1) + " · " + rowEffect.Value);
                 Sample();
             };
@@ -459,8 +464,7 @@ class MainWindow : Form
         noteKeyboard = new Label
         {
             ForeColor = Theme.Faint, AutoSize = false,
-            Text = "The keyboard's own six profiles - the ones Fn+Space cycles through, read "
-                 + "from the device rather than remembered."
+            Text = "Fn+Space cycles these six slots stored inside the keyboard."
         };
         cardBacklight.Controls.Add(noteKeyboard);
         p.Controls.Add(cardBacklight);
@@ -468,37 +472,41 @@ class MainWindow : Form
         // The library. Six slots is a hardware limit; a library above them is
         // not, and picking one here writes it into whichever slot is selected
         // above - so all six can be anything.
-        cardLibrary = new Card { Title = "LIBRARY" };
+        cardLibrary = new Card { Title = "2  ·  CHOOSE AND PREVIEW AN EFFECT" };
         string[] groups = LightingLibrary.Groups();
-        selGroup = new Segmented { Items = groups, Selected = 0 };
+        selGroup = new Segmented { Items = groups, Selected = 0, TextScale = 0.82f };
         selGroup.Chosen += delegate { LoadLibrary(); };
         cardLibrary.Controls.Add(selGroup);
 
         profileList = new ProfileList();
-        profileList.Chosen += delegate(object s, int i) { ApplyLibraryProfile(i); };
+        profileList.Chosen += delegate { UpdateWriteButton(); UpdateEffectPreview(); };
         cardLibrary.Controls.Add(profileList);
+
+        effectPreview = new KeyboardPreview();
+        cardLibrary.Controls.Add(effectPreview);
+
+        buttonWrite = new PillButton { Caption = "Choose an effect", Primary = true, Enabled = false };
+        buttonWrite.Click += delegate { ApplySelectedLibraryProfile(); };
+        cardLibrary.Controls.Add(buttonWrite);
 
         buttonExport = new PillButton { Caption = "Export slots" };
         buttonExport.Click += delegate { ExportLighting(); };
         buttonImport = new PillButton { Caption = "Import" };
         buttonImport.Click += delegate { ImportLighting(); };
-        cardLibrary.Controls.Add(buttonExport);
-        cardLibrary.Controls.Add(buttonImport);
+        cardBacklight.Controls.Add(buttonExport);
+        cardBacklight.Controls.Add(buttonImport);
 
         noteLibrary = new Label
         {
             ForeColor = Theme.Faint, AutoSize = false,
-            Text = "Choosing one writes it into the slot selected above, and the slot is read "
-                 + "back before it is called done.\r\n\r\nExport writes all six slots to a plain "
-                 + "text file in %LOCALAPPDATA%\\ananke\\lighting - readable, editable, and "
-                 + "small enough to paste into a message. Import puts one back."
+            Text = "Preview only  ·  write to apply"
         };
         cardLibrary.Controls.Add(noteLibrary);
         p.Controls.Add(cardLibrary);
 
         // These two belong with the keyboard, not with the performance page:
         // they are what the keyboard does, not what the machine costs.
-        cardLocks = new Card { Title = "LOCKS" };
+        cardLocks = new Card { Title = "INPUT LOCKS" };
         toggleWinKey = new Toggle { Caption = "Windows key lock" };
         toggleWinKey.Changed += delegate(object s, bool v)
         { Firmware.WindowsKeyLocked(v); Osd(v ? "Windows key locked" : "Windows key unlocked"); };
@@ -520,30 +528,21 @@ class MainWindow : Form
         selGraphics = new Segmented
         { Items = new string[] { "Hybrid", "iGPU only", "Auto" }, Selected = -1 };
         selGraphics.Chosen += delegate(object s, int i) { ChangeGraphicsMode(i); };
-        // Two different questions, and conflating them is how the interface
-        // came to look wrong while being right.
-        //
-        // "Which adapter is wired to the panel" is the Radeon, in hybrid mode,
-        // always - the RTX renders and hands its frames over to be displayed.
-        // "Which one is doing the work" is the RTX the moment a game starts.
-        // The old single row answered the first and was read as the second, so
-        // a machine mid-game reported Radeon and looked broken.
-        rowDriving = new DataRow { Caption = "Display output" };
-        rowRendering = new DataRow { Caption = "Rendering", Divider = false };
-        gpuBadge = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, Visible = false };
         noteGraphics = new Label
         {
-            ForeColor = Theme.Faint, AutoSize = false,
-            Text = "Switching requires a restart, and this firmware reports the current setting "
-                 + "rather than leaving it to be guessed.\r\n\r\nIn hybrid mode the Radeon is "
-                 + "always the one wired to the panel: the RTX renders and hands its frames over "
-                 + "to be shown. So the display output saying Radeon while a game runs is "
-                 + "correct - the row below is the one that says who is working."
+            ForeColor = Theme.Amber, AutoSize = false,
+            Text = "↻  A restart may be required after changing graphics mode."
         };
-        cardMode.Controls.Add(gpuBadge);
-        cardMode.Controls.Add(selGraphics); cardMode.Controls.Add(rowDriving);
-        cardMode.Controls.Add(rowRendering); cardMode.Controls.Add(noteGraphics);
+        cardMode.Controls.Add(selGraphics); cardMode.Controls.Add(noteGraphics);
         p.Controls.Add(cardMode);
+
+        adapterDisplay = new AdapterCard
+        { Header = "DISPLAY OUTPUT", Adapter = "Radeon 780M", Status = "Reading…" };
+        adapterRendering = new AdapterCard
+        { Header = "RENDERING", Adapter = "RTX 5060 Laptop", Status = "Reading…" };
+        try { adapterDisplay.Badge = Image.FromFile(Assets.File("gpu-amd.png")); } catch { }
+        try { adapterRendering.Badge = Image.FromFile(Assets.File("gpu-nvidia.png")); } catch { }
+        p.Controls.Add(adapterDisplay); p.Controls.Add(adapterRendering);
 
         cardDiscrete = new Card { Title = "DISCRETE GPU" };
         rowGpuTemp  = new DataRow { Caption = "Temperature" };
@@ -638,40 +637,37 @@ class MainWindow : Form
         pill.Zoom = sf;
         pill.SetBounds(X(806), Y(24), S(166), S(30));
 
-        if (cardRings == null) return;
-
-        cardRings.SetBounds(X(92), Y(72), S(880), S(230));
-        int side = S(186);
-        ringCpu.SetBounds(S(46), S(21), side, side);
-        ringGpu.SetBounds(S(314), S(21), side, side);
-        int tileW = S(316), tileH = S(50);
-        tileRam.SetBounds(S(536), S(52), tileW, tileH);
-        tileDisk.SetBounds(S(536), S(111), tileW, tileH);
-        tileBattery.SetBounds(S(536), S(170), tileW, tileH);
-        foreach (StatTile t in new StatTile[] { tileRam, tileDisk, tileBattery }) t.Zoom = sf;
-        ringCpu.Zoom = ringGpu.Zoom = sf;
+        if (metricCpu == null) return;
 
         labProfile.Font = labFans.Font = Px.R(11f * sf);
-        labProfile.Location = new Point(X(92), Y(328));
-        selProfile.SetBounds(X(92), Y(350), S(560), S(44));
+        labProfile.Location = new Point(X(92), Y(72));
+        selProfile.SetBounds(X(92), Y(94), S(660), S(44));
         selProfile.Radius = S(22); selProfile.Zoom = sf;
-        labFans.Location = new Point(X(692), Y(328));
-        selFans.SetBounds(X(692), Y(350), S(280), S(44));
+        labFans.Location = new Point(X(772), Y(72));
+        selFans.SetBounds(X(772), Y(94), S(200), S(44));
         selFans.Radius = S(22); selFans.Zoom = sf;
 
-        int cardW = S(420), cardH = S(196);
-        cardSensors.SetBounds(X(92), Y(418), cardW, cardH);
-        cardPower.SetBounds(X(552), Y(418), cardW, cardH);
-        int rowW = cardW - S(40), rowH = S(42);
-        DataRow[] left = { rowCpu, rowGpu, rowFans };
-        DataRow[] right = { rowCpuWatts, rowCtgp, rowPpab };
-        for (int i = 0; i < 3; i++)
+        MetricCard[] metrics = { metricCpu, metricGpu, metricFans, metricBattery };
+        int metricW = S(205), metricH = S(174), metricGap = S(20);
+        for (int i = 0; i < metrics.Length; i++)
         {
-            left[i].SetBounds(S(20), S(48) + i * rowH, rowW, rowH);
-            right[i].SetBounds(S(20), S(48) + i * rowH, rowW, rowH);
-            left[i].Zoom = right[i].Zoom = sf;
+            metrics[i].SetBounds(X(92) + i * (metricW + metricGap), Y(158), metricW, metricH);
+            metrics[i].Zoom = sf;
         }
-        cardSensors.Zoom = cardPower.Zoom = cardRings.Zoom = sf;
+
+        int cardW = S(430), cardH = S(248), rowW = cardW - S(40), rowH = S(52);
+        cardPower.SetBounds(X(92), Y(352), cardW, cardH);
+        cardSystem.SetBounds(X(542), Y(352), cardW, cardH);
+        DataRow[] power = { rowCpuWatts, rowCtgp, rowPpab };
+        for (int i = 0; i < power.Length; i++)
+        {
+            power[i].SetBounds(S(20), S(54) + i * rowH, rowW, rowH);
+            power[i].Zoom = sf;
+        }
+        rowMemory.SetBounds(S(20), S(62), rowW, rowH);
+        rowStorage.SetBounds(S(20), S(126), rowW, rowH);
+        rowMemory.Zoom = rowStorage.Zoom = sf;
+        cardPower.Zoom = cardSystem.Zoom = sf;
 
         ArrangeCooling(S, X, Y, sf);
         ArrangeKeyboard(S, X, Y, sf);
@@ -704,27 +700,29 @@ class MainWindow : Form
         if (cardCurve == null) return;
 
         labCurve.Font = Px.R(11f * sf);
-        labCurve.Location = new Point(X(92), Y(78));
-        selSensor.SetBounds(X(92), Y(100), S(420), S(44));
+        labCurve.Location = new Point(X(92), Y(72));
+        selSensor.SetBounds(X(92), Y(94), S(880), S(44));
         selSensor.Radius = S(22); selSensor.Zoom = sf;
 
-        cardCurve.SetBounds(X(92), Y(166), S(880), S(300));
-        curve.SetBounds(S(24), S(34), S(832), S(188));
+        cardCurve.SetBounds(X(92), Y(158), S(650), S(442));
+        curve.SetBounds(S(24), S(42), S(602), S(300));
         curve.Zoom = sf;
         labPreset.Font = Px.R(11f * sf);
-        labPreset.Location = new Point(S(26), S(234));
-        selPreset.SetBounds(S(24), S(252), S(500), S(38));
+        labPreset.Location = new Point(S(26), S(354));
+        selPreset.SetBounds(S(24), S(372), S(420), S(42));
         selPreset.Radius = S(19); selPreset.Zoom = sf;
-        buttonApply.SetBounds(S(700), S(252), S(156), S(38));
+        buttonApply.SetBounds(S(460), S(372), S(166), S(42));
         buttonApply.Zoom = sf;
 
-        cardCoolStatus.SetBounds(X(92), Y(484), S(880), S(124));
-        rowCurveFans.SetBounds(S(20), S(30), S(400), S(32));
-        rowCurveCeiling.SetBounds(S(20), S(62), S(400), S(32));
-        rowCurveProfile.SetBounds(S(20), S(94), S(400), S(32));
+        cardCoolStatus.SetBounds(X(762), Y(158), S(210), S(442));
+        rowCurveFans.SetBounds(S(18), S(48), S(174), S(54));
+        rowCurveCeiling.SetBounds(S(18), S(102), S(174), S(54));
+        rowCurveProfile.SetBounds(S(18), S(156), S(174), S(54));
         rowCurveFans.Zoom = rowCurveCeiling.Zoom = rowCurveProfile.Zoom = sf;
-        noteCurve.Font = Px.R(11.5f * sf);
-        noteCurve.SetBounds(S(452), S(28), S(404), S(94));
+        safetyState.Font = Px.R(12f * sf);
+        safetyState.SetBounds(S(18), S(246), S(174), S(44));
+        noteCurve.Font = Px.R(11f * sf);
+        noteCurve.SetBounds(S(18), S(304), S(174), S(88));
         cardCurve.Zoom = cardCoolStatus.Zoom = sf;
     }
 
@@ -733,36 +731,40 @@ class MainWindow : Form
         if (cardBacklight == null) return;
 
         labBacklight.Font = Px.R(11f * sf);
-        labBacklight.Location = new Point(X(92), Y(74));
-        selBacklight.SetBounds(X(92), Y(94), S(420), S(40));
+        labBacklight.Location = new Point(X(92), Y(72));
+        selBacklight.SetBounds(X(92), Y(94), S(880), S(44));
         selBacklight.Radius = S(20); selBacklight.Zoom = sf;
 
-        cardBacklight.SetBounds(X(92), Y(146), S(880), S(116));
+        cardBacklight.SetBounds(X(92), Y(158), S(300), S(326));
         if (selSpectrum != null)
         {
-            selSpectrum.SetBounds(S(24), S(32), S(400), S(40));
+            selSpectrum.SetBounds(S(24), S(48), S(252), S(54));
             selSpectrum.Radius = S(20); selSpectrum.Zoom = sf;
-            rowEffect.SetBounds(S(444), S(28), S(412), S(32));
-            rowEffectDetail.SetBounds(S(444), S(62), S(412), S(32));
+            rowEffect.SetBounds(S(24), S(122), S(252), S(44));
+            rowEffectDetail.SetBounds(S(24), S(166), S(252), S(44));
             rowEffect.Zoom = rowEffectDetail.Zoom = sf;
         }
         noteKeyboard.Font = Px.R(11f * sf);
-        noteKeyboard.SetBounds(S(24), S(76), S(400), S(34));
-
-        cardLibrary.SetBounds(X(92), Y(276), S(880), S(258));
-        selGroup.SetBounds(S(24), S(32), S(520), S(38));
-        selGroup.Radius = S(19); selGroup.Zoom = sf;
-        profileList.SetBounds(S(24), S(80), S(520), S(160));
-        profileList.Zoom = sf;
-        noteLibrary.Font = Px.R(11.5f * sf);
-        noteLibrary.SetBounds(S(568), S(32), S(288), S(150));
-        buttonExport.SetBounds(S(568), S(196), S(140), S(38));
-        buttonImport.SetBounds(S(718), S(196), S(138), S(38));
+        noteKeyboard.SetBounds(S(24), S(220), S(252), S(38));
+        buttonExport.SetBounds(S(24), S(270), S(118), S(38));
+        buttonImport.SetBounds(S(158), S(270), S(118), S(38));
         buttonExport.Zoom = buttonImport.Zoom = sf;
 
-        cardLocks.SetBounds(X(92), Y(546), S(880), S(84));
-        toggleWinKey.SetBounds(S(24), S(30), S(400), S(40));
-        toggleTouchpad.SetBounds(S(456), S(30), S(400), S(40));
+        cardLibrary.SetBounds(X(412), Y(158), S(560), S(326));
+        selGroup.SetBounds(S(24), S(48), S(512), S(38));
+        selGroup.Radius = S(19); selGroup.Zoom = sf;
+        profileList.SetBounds(S(24), S(96), S(244), S(204));
+        profileList.Zoom = sf;
+        effectPreview.SetBounds(S(284), S(96), S(252), S(154));
+        effectPreview.Zoom = sf;
+        noteLibrary.Font = Px.R(10.5f * sf);
+        noteLibrary.SetBounds(S(284), S(302), S(252), S(20));
+        buttonWrite.SetBounds(S(284), S(258), S(252), S(36));
+        buttonWrite.Zoom = sf;
+
+        cardLocks.SetBounds(X(92), Y(504), S(880), S(96));
+        toggleWinKey.SetBounds(S(24), S(38), S(400), S(42));
+        toggleTouchpad.SetBounds(S(456), S(38), S(400), S(42));
         toggleWinKey.Zoom = toggleTouchpad.Zoom = sf;
         cardBacklight.Zoom = cardLocks.Zoom = cardLibrary.Zoom = sf;
     }
@@ -789,6 +791,45 @@ class MainWindow : Form
             swatches[i] = shown[i].Colours;
         }
         profileList.Load(names, details, swatches);
+        UpdateWriteButton();
+        UpdateEffectPreview();
+    }
+
+    void UpdateEffectPreview()
+    {
+        if (effectPreview == null || profileList == null) return;
+        int index = profileList.Selected;
+        if (index >= 0 && index < shown.Length)
+        {
+            LightingProfile profile = shown[index];
+            string arrow = profile.Speed <= 0 ? ""
+                         : profile.Direction == SpectrumKeyboard.DIR_RIGHT_TO_LEFT ? "←"
+                         : profile.Direction == SpectrumKeyboard.DIR_BOTTOM_TO_TOP ? "↑"
+                         : profile.Direction == SpectrumKeyboard.DIR_TOP_TO_BOTTOM ? "↓" : "→";
+            bool spectrum = profile.ColourMode == SpectrumKeyboard.COLOUR_RANDOM
+                         || profile.Effect == SpectrumKeyboard.EFFECT_RAINBOW_WAVE
+                         || profile.Effect == SpectrumKeyboard.EFFECT_SCREW_RAINBOW;
+            effectPreview.Update(profile.Name, profile.Summary(), arrow, spectrum,
+                                 profile.Effect == SpectrumKeyboard.EFFECT_OFF, profile.Colours);
+        }
+        else effectPreview.Update(null, null, "", false, false, null);
+    }
+
+    void UpdateWriteButton()
+    {
+        if (buttonWrite == null || profileList == null) return;
+        int slot = selSpectrum == null ? 1 : selSpectrum.Selected + 1;
+        if (slot < 1 || slot > SpectrumKeyboard.PROFILE_COUNT) slot = 1;
+        bool chosen = profileList.Selected >= 0 && profileList.Selected < shown.Length;
+        buttonWrite.Enabled = chosen;
+        buttonWrite.Caption = chosen ? "Write to slot " + slot : "Choose an effect";
+        buttonWrite.Invalidate();
+    }
+
+    void ApplySelectedLibraryProfile()
+    {
+        if (profileList == null) return;
+        ApplyLibraryProfile(profileList.Selected);
     }
 
     void ApplyLibraryProfile(int index)
@@ -970,17 +1011,17 @@ class MainWindow : Form
     {
         if (cardMode == null) return;
 
-        cardMode.SetBounds(X(92), Y(72), S(880), S(230));
-        selGraphics.SetBounds(S(40), S(52), S(420), S(44));
+        cardMode.SetBounds(X(92), Y(72), S(880), S(116));
+        selGraphics.SetBounds(S(24), S(34), S(832), S(44));
         selGraphics.Radius = S(22); selGraphics.Zoom = sf;
-        gpuBadge.SetBounds(S(776), S(48), S(52), S(52));
-        rowDriving.SetBounds(S(40), S(108), S(800), S(36));
-        rowRendering.SetBounds(S(40), S(144), S(800), S(36));
-        rowDriving.Zoom = rowRendering.Zoom = sf;
-        noteGraphics.Font = Px.R(11.5f * sf);
-        noteGraphics.SetBounds(S(40), S(186), S(800), S(40));
+        noteGraphics.Font = Px.R(11f * sf);
+        noteGraphics.SetBounds(S(26), S(82), S(820), S(24));
 
-        cardDiscrete.SetBounds(X(92), Y(322), S(880), S(196));
+        adapterDisplay.SetBounds(X(92), Y(208), S(430), S(176));
+        adapterRendering.SetBounds(X(542), Y(208), S(430), S(176));
+        adapterDisplay.Zoom = adapterRendering.Zoom = sf;
+
+        cardDiscrete.SetBounds(X(92), Y(404), S(880), S(196));
         int rowW = S(840), rowH = S(42);
         DataRow[] rows = { rowGpuTemp, rowGpuLoad, rowGpuClock };
         for (int i = 0; i < rows.Length; i++)
@@ -1191,34 +1232,34 @@ class MainWindow : Form
             double cpuLoad = dampCpuLoad.Next(d.CpuLoad);
             double cpuMhz = d.CpuMhz > 0 ? dampCpuMhz.Next(d.CpuMhz) : 0;
 
-            ringCpu.Update(cpuLoad, cpuTemp, Ghz(cpuMhz));
-
             double nv = gpu != null ? gpu[1] : 0;
             double gpuLoad = dampGpuLoad.Next(nv >= 1 ? nv : Math.Max(nv, d.GpuLoadWindows));
             double gpuMhz = gpu != null && gpu[2] > 0 ? dampGpuMhz.Next(gpu[2]) : 0;
             // A discrete GPU parked in hybrid mode reports no clock at all,
             // and "0.00 GHz" would read as a broken card rather than a
             // sleeping one. Nothing is shown instead.
-            ringGpu.Update(gpuLoad, gpuTemp, Ghz(gpuMhz));
+            string cpuDetail = cpuTemp > 0 ? (int)Math.Round(cpuTemp) + "°C" : "";
+            string cpuClock = Ghz(cpuMhz);
+            if (cpuClock.Length > 0) cpuDetail += (cpuDetail.Length > 0 ? "  ·  " : "") + cpuClock;
+            if (cpuDetail.Length == 0) cpuDetail = "--";
+
+            string gpuDetail = gpuTemp > 0 ? (int)Math.Round(gpuTemp) + "°C" : "";
+            string gpuClock = Ghz(gpuMhz);
+            if (gpuClock.Length > 0) gpuDetail += (gpuDetail.Length > 0 ? "  ·  " : "") + gpuClock;
+            if (gpuDetail.Length == 0) gpuDetail = "--";
+            metricCpu.Update((int)Math.Round(cpuLoad) + "%", cpuDetail, cpuLoad / 100.0);
+            metricGpu.Update((int)Math.Round(gpuLoad) + "%", gpuDetail, gpuLoad / 100.0);
 
             // The total is the RAM INSTALLED, not what the system can see:
             // a round 32 GB instead of 31.3, because the hardware keeps the
             // rest and watching it vanish from the total looks like a bug.
             double ramTotal = d.RamInstalled > 0 ? d.RamInstalled : d.Ram[1];
             double ramUsed = dampRam.Next(d.Ram[0] / 1073741824.0);
-            tileRam.Update(string.Format("{0:N1} / {1:N0} GB", ramUsed, ramTotal / 1073741824.0),
-                           d.Ram[1] > 0 ? d.Ram[0] / d.Ram[1] : 0);
-            tileDisk.Update(string.Format("{0:N0} / {1:N0} GB",
-                                          d.Disk[0] / 1073741824.0, d.Disk[1] / 1073741824.0),
-                            d.Disk[1] > 0 ? d.Disk[0] / d.Disk[1] : 0);
-            tileBattery.Update(string.Format("{0:N0}% · {1}", d.Battery[0],
-                                             d.Battery[1] == 1 ? "plugged in" : "on battery"),
-                               d.Battery[0] / 100.0);
-
-            rowCpu.Update(cpuTemp > 0 ? (int)Math.Round(cpuTemp) + "°C" : "--",
-                          TemperatureColour(cpuTemp));
-            rowGpu.Update(gpuTemp > 0 ? (int)Math.Round(gpuTemp) + "°C" : "--",
-                          TemperatureColour(gpuTemp));
+            rowMemory.Update(string.Format("{0:N1} / {1:N0} GB", ramUsed,
+                                           ramTotal / 1073741824.0), Theme.Text);
+            rowStorage.Update(string.Format("{0:N0} / {1:N0} GB",
+                                            d.Disk[0] / 1073741824.0,
+                                            d.Disk[1] / 1073741824.0), Theme.Text);
             // Real rpm. The OMEN reported hundreds and the value had to be
             // multiplied; this firmware answers in rpm and multiplying would
             // have shown a fan spinning at 180000.
@@ -1232,7 +1273,20 @@ class MainWindow : Form
                 int gpuFan = (int)Math.Round(dampGpuFan.Next(fans[1]) / 10.0) * 10;
                 fanText = cpuFanShown + " / " + gpuFan + " rpm";
             }
-            rowFans.Update(fanText, Theme.Text);
+            metricFans.Update(fans != null ? fanText.Replace(" rpm", "") : "--",
+                              "rpm", fans != null ? Math.Min(1, cpuFanShown / 4600.0) : 0);
+            string batteryValue = d.Battery[0] >= 0 ? string.Format("{0:N0}%", d.Battery[0]) : "--";
+            metricBattery.Update(batteryValue,
+                d.Battery[1] == 1 ? "plugged in" : "on battery",
+                d.Battery[0] >= 0 ? d.Battery[0] / 100.0 : 0);
+
+            quickCpu = (cpuTemp > 0 ? (int)Math.Round(cpuTemp) + "°C" : "--")
+                     + "  ·  " + (int)Math.Round(cpuLoad) + "%";
+            quickGpu = (gpuTemp > 0 ? (int)Math.Round(gpuTemp) + "°C" : "--")
+                     + "  ·  " + (int)Math.Round(gpuLoad) + "%";
+            quickFans = fanText;
+            quickBattery = batteryValue
+                         + (d.Battery[0] >= 0 ? (d.Battery[1] == 1 ? "  ·  AC" : "  ·  battery") : "");
 
             rowCpuWatts.Update(d.CpuBudget != null && d.CpuBudget[0] > 0 ? d.CpuBudget[0] + " W" : "--",
                                Theme.Text);
@@ -1252,7 +1306,8 @@ class MainWindow : Form
             rpmLine = fans != null ? cpuFanShown + " rpm" : "";
             pill.Update(statusLine);
             if (tray != null) tray.Text = "Ananke · " + statusLine;
-            if (quickPanel != null) quickPanel.Refresh(profile, rpmLine);
+            if (quickPanel != null)
+                quickPanel.Refresh(profile, rpmLine, quickCpu, quickGpu, quickFans, quickBattery);
 
             if (profile >= 0 && selProfile.Selected != profile)
             { selProfile.Selected = profile; selProfile.Invalidate(); }
@@ -1291,6 +1346,7 @@ class MainWindow : Form
                     selSpectrum.Selected = d.SpectrumProfile - 1;
                     selSpectrum.Invalidate();
                     DescribeProfile(d.SpectrumProfile);
+                    UpdateWriteButton();
                 }
             }
 
@@ -1299,22 +1355,23 @@ class MainWindow : Form
                 int m = d.GraphicsMode;
                 if (m >= 0 && selGraphics.Selected != m) { selGraphics.Selected = m; selGraphics.Invalidate(); }
                 int driving = DisplayAdapter.Current();
-                rowDriving.Update(driving == 1 ? "RTX 5060" : driving == 0 ? "Radeon 780M" : "--",
-                                  Theme.Faint);
 
                 // Awake, not merely present. The discrete card idles at zero
                 // load and no clock at all in hybrid mode, so either one
                 // moving means something is running on it.
                 bool discreteBusy = gpu != null && (gpu[1] >= 3 || gpu[2] > 200);
-                rowRendering.Update(
-                    gpu == null ? "--"
-                    : discreteBusy ? "RTX 5060 · " + (int)Math.Round(gpu[1]) + "%"
-                                   : "Radeon 780M · the RTX is asleep",
-                    discreteBusy ? Theme.Green : Theme.Text);
-
-                // The badge follows the card that is WORKING, which is what
-                // anyone glancing at a logo wants to know.
-                ShowGpuBadge(gpu == null ? driving : (discreteBusy ? 1 : 0));
+                adapterDisplay.Update(
+                    driving == 1 ? "RTX 5060 Laptop" : driving == 0 ? "Radeon 780M" : "Unknown",
+                    driving >= 0 ? "Driving the internal display" : "Display path unavailable",
+                    "The adapter physically connected to the panel.",
+                    driving >= 0 ? Theme.Green : Theme.Faint);
+                adapterRendering.Update(
+                    "RTX 5060 Laptop",
+                    gpu == null ? "Unavailable" : discreteBusy
+                        ? "Rendering · " + (int)Math.Round(gpu[1]) + "%" : "Asleep",
+                    discreteBusy ? "Active application workload"
+                                 : "Wakes automatically when an application needs it.",
+                    discreteBusy ? Theme.Green : Theme.Faint);
                 rowGpuTemp.Update(gpu != null ? (int)Math.Round(gpu[0]) + "°C" : "--",
                                   TemperatureColour(gpu != null ? gpu[0] : 0));
                 rowGpuLoad.Update(gpu != null ? (int)Math.Round(gpu[1]) + "%" : "--", Theme.Text);
@@ -1484,6 +1541,7 @@ class MainWindow : Form
     ToolStripMenuItem startupItem;
     QuickPanel quickPanel;
     string statusLine = "", rpmLine = "";
+    string quickCpu = "--", quickGpu = "--", quickFans = "--", quickBattery = "--";
     // A slow alarm that hands the working set back while the window is away:
     // one trim on the way out is not enough, WinForms keeps allocating for a
     // few seconds after it hides.
@@ -1573,7 +1631,8 @@ class MainWindow : Form
         // This is how Windows announces a theme or accent change: without it
         // the program stayed dark on a system switched to light until it was
         // restarted.
-        if (m.Msg == 0x001A)          // WM_SETTINGCHANGE
+        if (m.Msg == 0x001A           // WM_SETTINGCHANGE: light/dark
+            || m.Msg == 0x0320)       // WM_DWMCOLORIZATIONCOLORCHANGED: accent
         {
             SystemTheme.Reread();
             ApplyTheme();
@@ -1613,7 +1672,8 @@ class MainWindow : Form
 
         Firmware.SetProfile(index);
         if (selProfile.Selected != index) { selProfile.Selected = index; selProfile.Invalidate(); }
-        if (quickPanel != null) quickPanel.Refresh(index, rpmLine);
+        if (quickPanel != null)
+            quickPanel.Refresh(index, rpmLine, quickCpu, quickGpu, quickFans, quickBattery);
         // Leaving or entering the custom profile decides whether the curve
         // editor is live, so it is told immediately rather than a second
         // later when the timer comes round.
@@ -1644,6 +1704,8 @@ class MainWindow : Form
         StartVisiblePolling();
         quickPanel.Badge(DisplayAdapter.Current());
         quickPanel.Open(selProfile.Selected < 0 ? 1 : selProfile.Selected, rpmLine);
+        quickPanel.Refresh(selProfile.Selected < 0 ? 1 : selProfile.Selected,
+                           rpmLine, quickCpu, quickGpu, quickFans, quickBattery);
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -1886,26 +1948,6 @@ class MainWindow : Form
         }
     }
 
-    // The vendor logo is loaded once and only when the mode is known: loading
-    // it every pass would be a file read per second.
-    int badgeShown = -2;
-    void ShowGpuBadge(int mode)
-    {
-        if (badgeShown == mode) return;
-        badgeShown = mode;
-        try
-        {
-            if (gpuBadge.Image != null) { gpuBadge.Image.Dispose(); gpuBadge.Image = null; }
-            if (mode == 0 || mode == 1)
-            {
-                gpuBadge.Image = Image.FromFile(Assets.File(mode == 1 ? "gpu-nvidia.png" : "gpu-amd.png"));
-                gpuBadge.Visible = true;
-            }
-            else gpuBadge.Visible = false;
-        }
-        catch { gpuBadge.Visible = false; }
-    }
-
     void ApplyTheme()
     {
         BackColor = Theme.Background;
@@ -1914,8 +1956,15 @@ class MainWindow : Form
         foreach (Panel p in new Panel[] { pagePerf, pageCool, pageKeys, pageGpu })
             if (p != null) p.BackColor = Theme.Background;
         if (pageTitle != null) pageTitle.ForeColor = Theme.Text;
-        foreach (Label note in new Label[] { noteGraphics, noteKeyboard, noteCurve })
+        foreach (Label note in new Label[] { noteKeyboard, noteLibrary, noteCurve, labPreset })
             if (note != null) note.ForeColor = Theme.Faint;
+        if (noteGraphics != null) noteGraphics.ForeColor = Theme.Amber;
+        if (safetyState != null) safetyState.ForeColor = Theme.Green;
+        if (metricCpu != null) metricCpu.Colour = Theme.Purple;
+        if (metricGpu != null) metricGpu.Colour = Theme.AccentStrong;
+        if (metricFans != null) metricFans.Colour = Theme.AccentSoft;
+        if (metricBattery != null) metricBattery.Colour = Theme.Green;
+        if (quickPanel != null) quickPanel.ApplyTheme();
         // The title bar too, which Windows draws rather than this program.
         try
         {

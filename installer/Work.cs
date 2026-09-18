@@ -203,19 +203,32 @@ static class Work
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true
         };
-        using (Process p = Process.Start(i))
+        using (Process p = new Process())
         {
-            if (p == null) throw new InvalidOperationException(program + " did not start.");
-            string output = p.StandardOutput.ReadToEnd();
-            string error = p.StandardError.ReadToEnd();
+            StringBuilder output = new StringBuilder();
+            StringBuilder error = new StringBuilder();
+            p.StartInfo = i;
+            p.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e)
+            { if (e.Data != null) output.AppendLine(e.Data); };
+            p.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)
+            { if (e.Data != null) error.AppendLine(e.Data); };
+
+            if (!p.Start()) throw new InvalidOperationException(program + " did not start.");
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
             if (!p.WaitForExit(30000))
             {
                 try { p.Kill(); } catch { }
                 throw new TimeoutException(program + " timed out.");
             }
+            // Wait once more without a timeout so the asynchronous output
+            // handlers finish draining the already-closed pipes.
+            p.WaitForExit();
             if (p.ExitCode != 0)
             {
-                string detail = string.IsNullOrWhiteSpace(error) ? output.Trim() : error.Trim();
+                string outputText = output.ToString().Trim();
+                string errorText = error.ToString().Trim();
+                string detail = string.IsNullOrWhiteSpace(errorText) ? outputText : errorText;
                 throw new InvalidOperationException(program + " failed"
                     + (detail.Length == 0 ? "." : ": " + detail));
             }

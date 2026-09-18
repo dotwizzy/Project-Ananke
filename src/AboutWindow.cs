@@ -26,7 +26,7 @@ class AboutWindow : Form
     [DllImport("kernel32.dll")] static extern bool GetPhysicallyInstalledSystemMemory(out ulong kb);
 
     PictureBox badge;
-    Label title, motto, edition;
+    Label title, motto, edition, privacy;
     Card cardMachine, cardProgram;
     DataRow[] machineRows, programRows;
     PillButton buttonCopy, buttonClose;
@@ -74,16 +74,24 @@ class AboutWindow : Form
 
         cardMachine = new Card { Title = "THIS MACHINE" };
         machineRows = Rows(cardMachine, machine);
-        cardProgram = new Card { Title = "ANANKE" };
+        cardProgram = new Card { Title = "ANANKE SUPPORT" };
         programRows = Rows(cardProgram, program);
 
-        buttonCopy = new PillButton { Caption = "Copy for a bug report" };
+        privacy = new Label
+        {
+            Text = "Privacy: serial number and personal files are not included.",
+            AutoSize = true,
+            ForeColor = Theme.Faint
+        };
+
+        buttonCopy = new PillButton { Caption = "Copy diagnostic summary" };
         buttonCopy.Click += delegate { Copy(); };
         buttonClose = new PillButton { Caption = "Close", Primary = true };
         buttonClose.Click += delegate { Close(); };
 
         Controls.Add(badge); Controls.Add(title); Controls.Add(edition); Controls.Add(motto);
         Controls.Add(cardMachine); Controls.Add(cardProgram);
+        Controls.Add(privacy);
         Controls.Add(buttonCopy); Controls.Add(buttonClose);
 
         Shown += delegate { Arrange(); };
@@ -110,20 +118,18 @@ class AboutWindow : Form
 
     void Gather()
     {
-        string manufacturer = "", model = "", family = "", sku = "";
+        string manufacturer = "", model = "", family = "";
         Read("SELECT * FROM Win32_ComputerSystem", delegate(ManagementObject o)
         {
             manufacturer = Str(o["Manufacturer"]);
             model = Str(o["Model"]);
             family = Str(o["SystemFamily"]);
-            sku = Str(o["SystemSKUNumber"]);
         });
 
-        string bios = "", biosDate = "", serial = "";
+        string bios = "", biosDate = "";
         Read("SELECT * FROM Win32_BIOS", delegate(ManagementObject o)
         {
             bios = Str(o["SMBIOSBIOSVersion"]);
-            serial = Str(o["SerialNumber"]);
             string raw = Str(o["ReleaseDate"]);
             // WMI dates arrive as yyyymmddhhmmss and nobody wants to read
             // that.
@@ -191,10 +197,9 @@ class AboutWindow : Form
         catch { }
 
         Add(machine, "Model", (family.Length > 0 ? family : model));
-        Add(machine, "Machine type", model + (sku.Length > 0 ? "" : ""));
+        Add(machine, "Machine type", model);
         Add(machine, "Vendor", manufacturer);
         Add(machine, "BIOS", bios + (biosDate.Length > 0 ? "   ·   " + biosDate : ""));
-        Add(machine, "Serial", serial);
         Add(machine, "Processor", cpu);
         Add(machine, "Cores", cores > 0 ? cores + " cores · " + threads + " threads" : "");
         Add(machine, "Memory", (ramKb > 0 ? (ramKb / 1048576) + " GB" : "")
@@ -321,7 +326,11 @@ class AboutWindow : Form
 
         cardMachine.Zoom = cardProgram.Zoom = s;
 
-        int buttonY = S(112) + machineHeight + S(14) + programHeight + S(16);
+        int privacyY = S(112) + machineHeight + S(14) + programHeight + S(14);
+        privacy.Font = Px.R(11f * s);
+        privacy.Location = new Point(S(30), privacyY);
+
+        int buttonY = privacyY + S(30);
         buttonClose.SetBounds(S(REF_W) - S(28) - S(120), buttonY, S(120), S(38));
         buttonCopy.SetBounds(S(REF_W) - S(28) - S(120) - S(210) - S(10), buttonY, S(210), S(38));
         buttonCopy.Zoom = buttonClose.Zoom = s;

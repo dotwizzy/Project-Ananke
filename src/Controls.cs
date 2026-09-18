@@ -117,6 +117,109 @@ class StatTile : Control
     }
 }
 
+// A dashboard number with enough context to stand on its own. Unlike the old
+// rings it spends its space on the value, not on a decorative circumference.
+class MetricCard : Control
+{
+    public string Label = "", Value = "--", Detail = "";
+    public double Fraction;
+    public Color Colour = Theme.Purple;
+    public float Zoom = 1f;
+
+    public MetricCard() { DoubleBuffered = true; ResizeRedraw = true; }
+
+    public void Update(string value, string detail, double fraction)
+    {
+        Value = value; Detail = detail; Fraction = fraction; Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Theme.DrawCard(g, new Rectangle(0, 0, Width - 1, Height - 1), "", Zoom);
+
+        using (Font f = Px.R(11f * Zoom))
+        using (SolidBrush b = new SolidBrush(Theme.Faint))
+            g.DrawString(Label.ToUpperInvariant(), f, b, 18 * Zoom, 18 * Zoom);
+
+        using (Font f = Px.B(30f * Zoom))
+        using (SolidBrush b = new SolidBrush(Theme.Text))
+            g.DrawString(Value, f, b, 18 * Zoom, 47 * Zoom);
+
+        using (Font f = Px.R(12f * Zoom))
+        using (SolidBrush b = new SolidBrush(Theme.RowName))
+            g.DrawString(Detail, f, b, 18 * Zoom, 94 * Zoom);
+
+        int x = (int)(18 * Zoom), y = Height - (int)(22 * Zoom);
+        int w = Math.Max(10, Width - (int)(36 * Zoom)), h = Math.Max(3, (int)(5 * Zoom));
+        using (GraphicsPath path = Theme.Rounded(new Rectangle(x, y, w, h), h / 2))
+        using (SolidBrush b = new SolidBrush(Theme.Track)) g.FillPath(b, path);
+        int filled = (int)(w * Math.Max(0, Math.Min(1, Fraction)));
+        if (filled > h)
+            using (GraphicsPath path = Theme.Rounded(new Rectangle(x, y, filled, h), h / 2))
+            using (SolidBrush b = new SolidBrush(Colour)) g.FillPath(b, path);
+    }
+}
+
+// Makes the distinction on the Graphics page visible: one adapter drives the
+// panel, another may render the application. A row of text made those two
+// answers look like competing versions of the same fact.
+class AdapterCard : Control
+{
+    public string Header = "", Adapter = "--", Status = "--", Detail = "";
+    public Color StatusColour = Theme.Faint;
+    public Image Badge = null;
+    public float Zoom = 1f;
+
+    public AdapterCard() { DoubleBuffered = true; ResizeRedraw = true; }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && Badge != null)
+        {
+            Badge.Dispose();
+            Badge = null;
+        }
+        base.Dispose(disposing);
+    }
+
+    public void Update(string adapter, string status, string detail, Color colour)
+    {
+        Adapter = adapter; Status = status; Detail = detail; StatusColour = colour; Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Theme.DrawCard(g, new Rectangle(0, 0, Width - 1, Height - 1), Header, Zoom);
+
+        float left = 24 * Zoom;
+        if (Badge != null)
+        {
+            int d = (int)(54 * Zoom);
+            g.DrawImage(Badge, new Rectangle((int)left, (int)(52 * Zoom), d, d));
+            left += 72 * Zoom;
+        }
+
+        using (Font f = Px.B(21f * Zoom))
+        using (SolidBrush b = new SolidBrush(Theme.Text))
+            g.DrawString(Adapter, f, b, left, 48 * Zoom);
+
+        using (SolidBrush b = new SolidBrush(StatusColour))
+            g.FillEllipse(b, left, 88 * Zoom, 8 * Zoom, 8 * Zoom);
+        using (Font f = Px.R(13f * Zoom))
+        using (SolidBrush b = new SolidBrush(StatusColour))
+            g.DrawString(Status, f, b, left + 15 * Zoom, 82 * Zoom);
+
+        using (Font f = Px.R(11f * Zoom))
+        using (SolidBrush b = new SolidBrush(Theme.Faint))
+            g.DrawString(Detail, f, b, new RectangleF(left, 112 * Zoom,
+                         Width - left - 20 * Zoom, 38 * Zoom));
+    }
+}
+
 // A row of a card: name on the left, value on the right, thin divider.
 class DataRow : Control
 {
@@ -272,6 +375,109 @@ class Damped
     }
 
     public double Value { get { return shown; } }
+}
+
+// A real preview of a Spectrum profile. It is deliberately schematic rather
+// than a photograph: the important things are the colour flow, direction and
+// whether the keys are lit at all. Those can be understood before anything
+// is written to the keyboard.
+class KeyboardPreview : Control
+{
+    public float Zoom = 1f;
+    string profileName, profileDetail;
+    string directionArrow;
+    bool useSpectrum, switchedOff;
+    int[] colours;
+    static readonly Color[] Spectrum =
+    {
+        Color.FromArgb(255, 62, 94), Color.FromArgb(255, 154, 45),
+        Color.FromArgb(250, 219, 70), Color.FromArgb(64, 220, 130),
+        Color.FromArgb(45, 190, 245), Color.FromArgb(112, 94, 245),
+        Color.FromArgb(220, 70, 220)
+    };
+
+    public KeyboardPreview() { DoubleBuffered = true; ResizeRedraw = true; }
+
+    public void Update(string name, string detail, string arrow,
+                       bool spectrum, bool off, int[] effectColours)
+    {
+        profileName = name; profileDetail = detail;
+        directionArrow = arrow; useSpectrum = spectrum; switchedOff = off;
+        colours = effectColours;
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Rectangle all = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (GraphicsPath path = Theme.Rounded(all, (int)(11 * Zoom)))
+        using (SolidBrush b = new SolidBrush(Theme.Tile))
+        using (Pen pen = new Pen(Theme.Edge))
+        { g.FillPath(b, path); g.DrawPath(pen, path); }
+
+        bool selected = profileName != null;
+        string name = selected ? profileName : "Select an effect";
+        string detail = selected ? profileDetail : "Preview before writing";
+        using (Font f = Px.B(12f * Zoom))
+        using (SolidBrush b = new SolidBrush(Theme.Text))
+        {
+            StringFormat sf = new StringFormat
+            { FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter };
+            g.DrawString(name, f, b, new RectangleF(14 * Zoom, 11 * Zoom,
+                         Width - 48 * Zoom, 20 * Zoom), sf);
+        }
+        using (Font f = Px.R(9f * Zoom))
+        using (SolidBrush b = new SolidBrush(Theme.Faint))
+        {
+            StringFormat sf = new StringFormat
+            { FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter };
+            g.DrawString(detail, f, b, new RectangleF(14 * Zoom, 34 * Zoom,
+                         Width - 28 * Zoom, 18 * Zoom), sf);
+        }
+
+        if (selected && !string.IsNullOrEmpty(directionArrow))
+        {
+            using (Font f = Px.B(15f * Zoom))
+            using (SolidBrush b = new SolidBrush(Theme.Purple))
+                g.DrawString(directionArrow, f, b, Width - 34 * Zoom, 8 * Zoom);
+        }
+
+        int columns = 14, rows = 5;
+        float left = 14 * Zoom, top = 61 * Zoom, gap = 2.2f * Zoom;
+        float keyWidth = (Width - 28 * Zoom - gap * (columns - 1)) / columns;
+        float keyHeight = Math.Max(5f, (Height - top - 11 * Zoom - gap * (rows - 1)) / rows);
+        bool off = selected && switchedOff;
+
+        for (int row = 0; row < rows; row++)
+        {
+            float offset = row == 1 ? keyWidth * 0.18f : row == 2 ? keyWidth * 0.34f
+                         : row == 3 ? keyWidth * 0.52f : row == 4 ? keyWidth * 0.78f : 0;
+            int rowColumns = row == 4 ? columns - 1 : columns;
+            for (int column = 0; column < rowColumns; column++)
+            {
+                Color colour = Theme.Purple;
+                if (!selected || off) colour = Theme.Track;
+                else if (colours != null && colours.Length > 0)
+                {
+                    int raw = colours[(column + row) % colours.Length];
+                    colour = Color.FromArgb((raw >> 16) & 255, (raw >> 8) & 255, raw & 255);
+                }
+                else if (useSpectrum)
+                    colour = Spectrum[(column + row * 2) % Spectrum.Length];
+                else colour = (column + row) % 3 == 0 ? Theme.AccentSoft : Theme.Purple;
+
+                RectangleF key = new RectangleF(left + offset + column * (keyWidth + gap),
+                                                 top + row * (keyHeight + gap), keyWidth, keyHeight);
+                using (GraphicsPath path = Theme.Rounded(Rectangle.Round(key), Math.Max(2, (int)(3 * Zoom))))
+                using (SolidBrush b = new SolidBrush(colour))
+                using (Pen pen = new Pen(off || !selected ? Theme.Edge
+                                                                 : Color.FromArgb(210, colour)))
+                { g.FillPath(b, path); g.DrawPath(pen, path); }
+            }
+        }
+    }
 }
 
 // A list of lighting profiles: name, what it does, and the colours it uses

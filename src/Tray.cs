@@ -12,18 +12,156 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
+// Five modes are easier to scan as five deliberate choices than as labels
+// squeezed into a generic segmented control. The colour is only a locator:
+// the selected state is still conveyed by fill and border, not by colour
+// alone.
+class QuickProfileStrip : Control
+{
+    public string[] Items = new string[0];
+    public int Selected = -1;
+    public float Zoom = 1f;
+    public event EventHandler<int> Chosen;
+
+    static readonly string[] Details =
+    { "lowest noise", "everyday", "full power", "maximum", "your curve" };
+
+    public QuickProfileStrip()
+    {
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+        Cursor = Cursors.Hand;
+    }
+
+    static Color Colour(int index)
+    {
+        switch (index)
+        {
+            case 0: return Theme.AccentSoft;
+            case 2: return Theme.AccentStrong;
+            case 3: return Theme.AccentSoft;
+            case 4: return Theme.AccentStrong;
+            default: return Theme.Purple;
+        }
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        if (Items.Length == 0) return;
+        int gap = (int)Math.Round(7 * Zoom);
+        int width = (Width - gap * (Items.Length - 1)) / Items.Length;
+        int stride = width + gap;
+        int index = e.X / Math.Max(1, stride);
+        if (index < 0 || index >= Items.Length || e.X - index * stride >= width) return;
+        Selected = index;
+        Invalidate();
+        if (Chosen != null) Chosen(this, index);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        if (Items.Length == 0) return;
+
+        int gap = (int)Math.Round(7 * Zoom);
+        int width = (Width - gap * (Items.Length - 1)) / Items.Length;
+        for (int index = 0; index < Items.Length; index++)
+        {
+            Rectangle r = new Rectangle(index * (width + gap), 0, width, Height - 1);
+            bool selected = index == Selected;
+            using (System.Drawing.Drawing2D.GraphicsPath path = Theme.Rounded(r, (int)(11 * Zoom)))
+            using (SolidBrush fill = new SolidBrush(selected ? Theme.Selected : Theme.Card))
+            using (Pen border = new Pen(selected ? Colour(index) : Theme.Edge,
+                                         selected ? Math.Max(1.5f, 1.5f * Zoom) : 1f))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(border, path);
+            }
+
+            int dot = Math.Max(7, (int)(8 * Zoom));
+            using (SolidBrush b = new SolidBrush(Colour(index)))
+                g.FillEllipse(b, r.X + (int)(13 * Zoom), r.Y + (int)(14 * Zoom), dot, dot);
+
+            using (Font f = Px.B(11.5f * Zoom))
+            using (SolidBrush b = new SolidBrush(Theme.Text))
+            {
+                StringFormat sf = new StringFormat
+                { FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter };
+                g.DrawString(Items[index], f, b,
+                    new RectangleF(r.X + 13 * Zoom, r.Y + 33 * Zoom,
+                                   r.Width - 18 * Zoom, 19 * Zoom), sf);
+            }
+            if (index < Details.Length)
+                using (Font f = Px.R(9.5f * Zoom))
+                using (SolidBrush b = new SolidBrush(Theme.Faint))
+                    g.DrawString(Details[index], f, b,
+                        new PointF(r.X + 13 * Zoom, r.Y + 55 * Zoom));
+        }
+    }
+}
+
+class QuickMetrics : Control
+{
+    public float Zoom = 1f;
+    readonly string[] labels = { "CPU", "GPU", "FANS", "BATTERY" };
+    readonly string[] values = { "--", "--", "--", "--" };
+
+    public QuickMetrics() { DoubleBuffered = true; ResizeRedraw = true; }
+
+    public void Update(string cpu, string gpu, string fans, string battery)
+    {
+        values[0] = cpu; values[1] = gpu; values[2] = fans; values[3] = battery;
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Rectangle all = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (System.Drawing.Drawing2D.GraphicsPath path = Theme.Rounded(all, (int)(11 * Zoom)))
+        using (SolidBrush b = new SolidBrush(Theme.Tile))
+        using (Pen pen = new Pen(Theme.Edge))
+        { g.FillPath(b, path); g.DrawPath(pen, path); }
+
+        int width = Width / labels.Length;
+        for (int i = 0; i < labels.Length; i++)
+        {
+            int x = i * width;
+            if (i > 0)
+                using (Pen pen = new Pen(Theme.Divider))
+                    g.DrawLine(pen, x, (int)(13 * Zoom), x, Height - (int)(13 * Zoom));
+            using (Font f = Px.R(9.5f * Zoom))
+            using (SolidBrush b = new SolidBrush(Theme.Faint))
+                g.DrawString(labels[i], f, b, x + 15 * Zoom, 12 * Zoom);
+            using (Font f = Px.B(14f * Zoom))
+            using (SolidBrush b = new SolidBrush(Theme.Text))
+            {
+                StringFormat sf = new StringFormat
+                { FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter };
+                g.DrawString(values[i], f, b,
+                    new RectangleF(x + 15 * Zoom, 34 * Zoom, width - 24 * Zoom, 24 * Zoom), sf);
+            }
+        }
+    }
+}
+
 class QuickPanel : Form
 {
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
 
-    Label title;
-    Segmented selector;
-    StatusPill status;
+    QuickProfileStrip selector;
+    QuickMetrics metrics;
     PictureBox badge;
+    string active = "Balanced", fans = "--";
+    float zoom = 1f;
     public event EventHandler<int> Chosen;
 
-    const float REF_W = 540f, REF_H = 132f;
+    const float REF_W = 640f, REF_H = 266f;
+    static readonly string[] ProfileNames =
+    { "Quiet", "Balanced", "Performance", "Extreme", "Custom" };
 
     // It closes itself: a panel that appears on a key press has no business
     // sitting on top of everything for ever. Every further press of the
@@ -39,23 +177,23 @@ class QuickPanel : Form
         BackColor = Theme.Background;
         KeyPreview = true;
         AutoScaleMode = AutoScaleMode.None;
+        DoubleBuffered = true;
 
-        title = new Label { Text = "PERFORMANCE MODE", ForeColor = Theme.Faint, AutoSize = true };
-        selector = new Segmented
-        { Items = new string[] { "Quiet", "Balanced", "Performance", "Extreme", "Custom" }, Selected = 1 };
+        selector = new QuickProfileStrip { Items = ProfileNames, Selected = 1 };
         selector.Chosen += delegate(object s, int i) { if (Chosen != null) Chosen(this, i); };
-        status = new StatusPill();
+        metrics = new QuickMetrics();
         // The badge of the adapter driving the display: in the quick panel it
         // is the one place where hybrid and discrete are told apart at a
         // glance.
         badge = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, Visible = false };
-        Controls.Add(title); Controls.Add(selector); Controls.Add(status); Controls.Add(badge);
+        Controls.Add(selector); Controls.Add(metrics); Controls.Add(badge);
 
         // Dark frame and rounded corners like the system windows: without
         // them a borderless panel looks like a leftover fragment of a window.
         HandleCreated += delegate
         {
-            int dark = 1; DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+            int dark = SystemTheme.Light ? 0 : 1;
+            DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
             int corners = 2; DwmSetWindowAttribute(Handle, 33, ref corners, sizeof(int));
         };
         // Clicking elsewhere dismisses it: it is a panel, not a window to
@@ -64,26 +202,27 @@ class QuickPanel : Form
         closing.Tick += delegate { closing.Stop(); Hide(); };
         Deactivate += delegate { closing.Stop(); Hide(); };
         MouseMove += delegate { Rearm(); };
+        selector.MouseMove += delegate { Rearm(); };
+        metrics.MouseMove += delegate { Rearm(); };
         KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Hide(); };
     }
 
     void Layout2()
     {
-        float s = 1f;
-        try { if (IsHandleCreated) s = Math.Max(1f, GetDpiForWindow(Handle) / 96f); } catch { }
-        Func<float, int> S = delegate(float v) { return (int)Math.Round(v * s); };
+        try { if (IsHandleCreated) zoom = Math.Max(1f, GetDpiForWindow(Handle) / 96f); }
+        catch { zoom = 1f; }
+        Func<float, int> S = delegate(float v) { return (int)Math.Round(v * zoom); };
 
         Size = new Size(S(REF_W), S(REF_H));
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
         Location = new Point(area.Right - Width - S(16), area.Bottom - Height - S(16));
 
-        title.Font = Px.R(11f * s);
-        title.Location = new Point(S(52), S(16));
-        badge.SetBounds(S(20), S(12), S(24), S(24));
-        status.Zoom = s;
-        status.SetBounds(S(350), S(12), S(170), S(26));
-        selector.SetBounds(S(20), S(48), S(500), S(44));
-        selector.Radius = S(22); selector.Zoom = s;
+        badge.SetBounds(S(590), S(19), S(27), S(27));
+        selector.SetBounds(S(20), S(64), S(600), S(80));
+        selector.Zoom = zoom;
+        metrics.SetBounds(S(20), S(158), S(600), S(70));
+        metrics.Zoom = zoom;
+        Invalidate();
     }
 
     public void Open(int profile, string line)
@@ -94,7 +233,8 @@ class QuickPanel : Form
         IntPtr handle = Handle;
         Layout2();
         selector.Selected = profile; selector.Invalidate();
-        status.Update(line);
+        active = profile >= 0 && profile < ProfileNames.Length ? ProfileNames[profile] : "Unknown";
+        fans = string.IsNullOrEmpty(line) ? "--" : line;
         Show();
         Layout2();
         BringToFront2();
@@ -151,11 +291,73 @@ class QuickPanel : Form
         closing.Start();
     }
 
-    public void Refresh(int profile, string line)
+    public void ApplyTheme()
+    {
+        BackColor = Theme.Background;
+        selector.BackColor = Theme.Background;
+        metrics.BackColor = Theme.Background;
+        try
+        {
+            if (IsHandleCreated)
+            {
+                int dark = SystemTheme.Light ? 0 : 1;
+                DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+            }
+        }
+        catch { }
+        Invalidate(true);
+    }
+
+    public void Refresh(int profile, string line, string cpu, string gpu, string fanPair, string battery)
     {
         if (!Visible) return;
         if (selector.Selected != profile) { selector.Selected = profile; selector.Invalidate(); }
-        status.Update(line);
+        active = profile >= 0 && profile < ProfileNames.Length ? ProfileNames[profile] : "Unknown";
+        fans = string.IsNullOrEmpty(line) ? "--" : line;
+        metrics.Update(cpu, gpu, fanPair, battery);
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (System.Drawing.Drawing2D.GraphicsPath path = Theme.Rounded(r, (int)(16 * zoom)))
+        using (SolidBrush fill = new SolidBrush(Theme.Background))
+        using (Pen border = new Pen(Theme.Edge))
+        { g.FillPath(fill, path); g.DrawPath(border, path); }
+
+        using (Font f = Px.B(17f * zoom))
+        using (SolidBrush b = new SolidBrush(Theme.Text))
+            g.DrawString("ANANKE", f, b, 20 * zoom, 14 * zoom);
+        using (Font f = Px.R(9.5f * zoom))
+        using (SolidBrush b = new SolidBrush(Theme.Faint))
+            g.DrawString("QUICK CONTROL", f, b, 21 * zoom, 39 * zoom);
+
+        string state = active.ToUpperInvariant() + "  ·  " + fans;
+        using (Font f = Px.B(10.5f * zoom))
+        using (SolidBrush b = new SolidBrush(Theme.RowName))
+        {
+            StringFormat sf = new StringFormat { Alignment = StringAlignment.Far };
+            g.DrawString(state, f, b,
+                new RectangleF(300 * zoom, 24 * zoom, 278 * zoom, 22 * zoom), sf);
+        }
+
+        using (Font f = Px.R(9.5f * zoom))
+        using (SolidBrush b = new SolidBrush(Theme.Faint))
+            g.DrawString("CTRL + ALT + F1 cycles   ·   ESC closes", f, b,
+                         20 * zoom, 239 * zoom);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && badge != null && badge.Image != null)
+        {
+            badge.Image.Dispose();
+            badge.Image = null;
+        }
+        base.Dispose(disposing);
     }
 }
 
@@ -207,7 +409,8 @@ class Toast : Form
 
         HandleCreated += delegate
         {
-            int dark = 1; DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+            int dark = SystemTheme.Light ? 0 : 1;
+            DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
             int corners = 2; DwmSetWindowAttribute(Handle, 33, ref corners, sizeof(int));
         };
 

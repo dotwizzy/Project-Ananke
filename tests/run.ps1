@@ -9,7 +9,9 @@ if (-not (Test-Path $csc)) { throw "Compiler missing: $csc" }
 
 & $csc @('/nologo', '/target:exe', '/warn:4', "/out:$output",
          '/reference:System.dll', '/reference:System.Core.dll',
-         '/reference:System.Management.dll',
+         '/reference:System.Management.dll', '/reference:System.Drawing.dll',
+         '/reference:System.Windows.Forms.dll',
+         (Join-Path $root 'src\Theme.cs'),
          (Join-Path $root 'src\Hardware.cs'),
          (Join-Path $root 'src\SpectrumKeyboard.cs'),
          (Join-Path $root 'src\LightingLibrary.cs'),
