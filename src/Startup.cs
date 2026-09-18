@@ -2,21 +2,22 @@
 //
 // The program runs from a scheduled task, which is the only way to hold the
 // high privileges the Lenovo WMI classes need without a UAC prompt on every
-// launch. So turning autostart on and off means enabling and disabling that
-// task. It goes through schtasks because there is no ScheduledTasks
-// PowerShell module to call here, and because the program is already
-// elevated: the command succeeds without asking the user anything.
+// launch. The task always remains enabled so the Start menu shortcut can run
+// it; turning autostart on and off adds or removes only its logon trigger.
 
 using System;
 using System.Diagnostics;
+using System.Text;
 using System.Windows.Forms;
 
 static class Startup
 {
     const string TASK = "ProjectAnanke";
+    public static string LastError = "";
 
     static string Run(string arguments)
     {
+        LastError = "";
         try
         {
             Process p = new Process();
@@ -27,10 +28,22 @@ static class Startup
             };
             p.Start();
             string output = p.StandardOutput.ReadToEnd();
-            p.WaitForExit(5000);
+            string error = p.StandardError.ReadToEnd();
+            if (!p.WaitForExit(5000))
+            {
+                try { p.Kill(); } catch { }
+                LastError = "The Windows task command timed out.";
+                return null;
+            }
+            if (p.ExitCode != 0)
+            {
+                LastError = string.IsNullOrWhiteSpace(error) ? output.Trim() : error.Trim();
+                if (LastError.Length == 0) LastError = "The Windows task command failed.";
+                return null;
+            }
             return output;
         }
-        catch { return ""; }
+        catch (Exception e) { LastError = e.Message; return null; }
     }
 
     // Read from the XML, not from the on-screen listing: that one is
@@ -61,44 +74,62 @@ static class Startup
     //
     // This is the same registration the installer performs, so the two can
     // never drift apart.
-    public static void Enabled(bool on)
+    public static bool Enabled(bool on)
     {
-        if (!on) { Run("/change /tn \"" + TASK + "\" /disable"); return; }
-
         string exe = Application.ExecutablePath;
         string where = System.IO.Path.GetDirectoryName(exe);
         string user = Environment.UserDomainName + "\\" + Environment.UserName;
+        string trigger = on
+            ? "$i = New-ScheduledTaskTrigger -AtLogOn -User '" + Ps(user) + "'; "
+            : "$i = $null; ";
 
         string command =
-            "$a = New-ScheduledTaskAction -Execute '" + exe + "' -Argument '/tray' -WorkingDirectory '" + where + "'; "
-          + "$i = New-ScheduledTaskTrigger -AtLogOn -User '" + user + "'; "
-          + "$c = New-ScheduledTaskPrincipal -UserId '" + user + "' -LogonType Interactive -RunLevel Highest; "
+            "$ErrorActionPreference = 'Stop'; "
+          + "$a = New-ScheduledTaskAction -Execute '" + Ps(exe) + "' -Argument '/tray' -WorkingDirectory '" + Ps(where) + "'; "
+          + trigger
+          + "$c = New-ScheduledTaskPrincipal -UserId '" + Ps(user) + "' -LogonType Interactive -RunLevel Highest; "
           + "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
           + "-ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable; "
-          + "Unregister-ScheduledTask -TaskName '" + TASK + "' -Confirm:$false -EA SilentlyContinue; "
-          + "Register-ScheduledTask -TaskName '" + TASK + "' -Action $a -Trigger $i -Principal $c "
-          + "-Settings $s -Description 'Project Ananke - native control for Lenovo Legion laptops' | Out-Null";
+          + "if ($i) { Register-ScheduledTask -TaskName '" + TASK + "' -Action $a -Trigger $i -Principal $c "
+          + "-Settings $s -Description 'Project Ananke - native control for Lenovo Legion laptops' -Force | Out-Null } "
+          + "else { Register-ScheduledTask -TaskName '" + TASK + "' -Action $a -Principal $c "
+          + "-Settings $s -Description 'Project Ananke - native control for Lenovo Legion laptops' -Force | Out-Null }";
 
-        RunPowerShell(command);
-        Run("/change /tn \"" + TASK + "\" /enable");
+        return RunPowerShell(command);
     }
 
-    static void RunPowerShell(string command)
+    static string Ps(string value) { return value.Replace("'", "''"); }
+
+    static bool RunPowerShell(string command)
     {
         try
         {
+            string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
             Process p = new Process();
             p.StartInfo = new ProcessStartInfo("powershell.exe",
-                "-NoProfile -ExecutionPolicy Bypass -Command \"" + command + "\"")
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + encoded)
             {
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true
             };
             p.Start();
-            p.StandardOutput.ReadToEnd();
-            p.WaitForExit(30000);
+            string output = p.StandardOutput.ReadToEnd();
+            string error = p.StandardError.ReadToEnd();
+            if (!p.WaitForExit(30000))
+            {
+                try { p.Kill(); } catch { }
+                LastError = "PowerShell timed out while updating the startup task.";
+                return false;
+            }
+            if (p.ExitCode != 0)
+            {
+                LastError = string.IsNullOrWhiteSpace(error) ? output.Trim() : error.Trim();
+                if (LastError.Length == 0) LastError = "PowerShell could not update the startup task.";
+                return false;
+            }
+            return true;
         }
-        catch { }
+        catch (Exception e) { LastError = e.Message; return false; }
     }
 
     public static bool Exists()

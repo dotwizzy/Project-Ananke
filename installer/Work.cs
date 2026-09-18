@@ -13,6 +13,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using Microsoft.Win32;
 
 static class Work
@@ -57,7 +58,10 @@ static class Work
         CloseRunning();
 
         step(35, "removing startup");
-        Run("schtasks.exe", "/delete /f /tn \"" + Setup.TASK + "\"");
+        RunPowerShell("$ErrorActionPreference = 'Stop'; "
+            + "$t = Get-ScheduledTask -TaskName '" + Setup.TASK + "' -EA SilentlyContinue; "
+            + "if ($t) { Unregister-ScheduledTask -TaskName '" + Setup.TASK
+            + "' -Confirm:$false }");
 
         step(55, "removing shortcut");
         try { File.Delete(ShortcutPath()); } catch { }
@@ -112,21 +116,21 @@ static class Work
     {
         string user = Environment.UserDomainName + "\\" + Environment.UserName;
         string trigger = atLogon
-            ? "$i = New-ScheduledTaskTrigger -AtLogOn -User '" + user + "'; "
+            ? "$i = New-ScheduledTaskTrigger -AtLogOn -User '" + Ps(user) + "'; "
             : "$i = $null; ";
         string description = Setup.NAME + " - native control for Lenovo Legion laptops";
         string command =
-            "$a = New-ScheduledTaskAction -Execute '" + exe + "' -Argument '/tray' -WorkingDirectory '" + where + "'; "
+            "$ErrorActionPreference = 'Stop'; "
+          + "$a = New-ScheduledTaskAction -Execute '" + Ps(exe) + "' -Argument '/tray' -WorkingDirectory '" + Ps(where) + "'; "
           + trigger
-          + "$c = New-ScheduledTaskPrincipal -UserId '" + user + "' -LogonType Interactive -RunLevel Highest; "
+          + "$c = New-ScheduledTaskPrincipal -UserId '" + Ps(user) + "' -LogonType Interactive -RunLevel Highest; "
           + "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
           + "-ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable; "
-          + "Unregister-ScheduledTask -TaskName '" + Setup.TASK + "' -Confirm:$false -EA SilentlyContinue; "
           + "if ($i) { Register-ScheduledTask -TaskName '" + Setup.TASK + "' -Action $a -Trigger $i -Principal $c -Settings $s "
-          + "-Description '" + description + "' | Out-Null } "
+          + "-Description '" + description + "' -Force | Out-Null } "
           + "else { Register-ScheduledTask -TaskName '" + Setup.TASK + "' -Action $a -Principal $c -Settings $s "
-          + "-Description '" + description + "' | Out-Null }";
-        Run("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"" + command + "\"");
+          + "-Description '" + description + "' -Force | Out-Null }";
+        RunPowerShell(command);
     }
 
     static string ShortcutPath()
@@ -145,14 +149,15 @@ static class Work
         string lnk = ShortcutPath();
         string exe = Path.Combine(where, "Ananke.exe");
         string command =
-            "$s = (New-Object -ComObject WScript.Shell).CreateShortcut('" + lnk + "'); "
-          + "$s.TargetPath = '" + Environment.GetFolderPath(Environment.SpecialFolder.System) + "\\schtasks.exe'; "
+            "$ErrorActionPreference = 'Stop'; "
+          + "$s = (New-Object -ComObject WScript.Shell).CreateShortcut('" + Ps(lnk) + "'); "
+          + "$s.TargetPath = '" + Ps(Environment.GetFolderPath(Environment.SpecialFolder.System) + "\\schtasks.exe") + "'; "
           + "$s.Arguments = '/run /tn \"" + Setup.TASK + "\"'; "
-          + "$s.WorkingDirectory = '" + where + "'; "
-          + "$s.IconLocation = '" + exe + ",0'; "
-          + "$s.Description = '" + Setup.MOTTO + "'; "
+          + "$s.WorkingDirectory = '" + Ps(where) + "'; "
+          + "$s.IconLocation = '" + Ps(exe) + ",0'; "
+          + "$s.Description = '" + Ps(Setup.MOTTO) + "'; "
           + "$s.WindowStyle = 7; $s.Save()";
-        Run("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"" + command + "\"");
+        RunPowerShell(command);
     }
 
     static void UninstallEntry(string where, string setup)
@@ -183,10 +188,37 @@ static class Work
         }
     }
 
+    static string Ps(string value) { return value.Replace("'", "''"); }
+
+    static void RunPowerShell(string command)
+    {
+        string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
+        Run("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + encoded);
+    }
+
     static void Run(string program, string arguments)
     {
         ProcessStartInfo i = new ProcessStartInfo(program, arguments)
-        { UseShellExecute = false, CreateNoWindow = true };
-        using (Process p = Process.Start(i)) { if (p != null) p.WaitForExit(30000); }
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        using (Process p = Process.Start(i))
+        {
+            if (p == null) throw new InvalidOperationException(program + " did not start.");
+            string output = p.StandardOutput.ReadToEnd();
+            string error = p.StandardError.ReadToEnd();
+            if (!p.WaitForExit(30000))
+            {
+                try { p.Kill(); } catch { }
+                throw new TimeoutException(program + " timed out.");
+            }
+            if (p.ExitCode != 0)
+            {
+                string detail = string.IsNullOrWhiteSpace(error) ? output.Trim() : error.Trim();
+                throw new InvalidOperationException(program + " failed"
+                    + (detail.Length == 0 ? "." : ": " + detail));
+            }
+        }
     }
 }

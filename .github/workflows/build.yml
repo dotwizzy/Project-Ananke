@@ -22,6 +22,10 @@ jobs:
         shell: powershell
         run: .\build.ps1
 
+      - name: Test hardware-independent logic
+        shell: powershell
+        run: .\tests\run.ps1
+
       - name: Check the outputs exist
         shell: powershell
         run: |

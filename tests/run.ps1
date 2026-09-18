@@ -1,0 +1,21 @@
+# Fast tests for code that does not need a Legion or elevated privileges.
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$output = Join-Path $env:TEMP 'ananke-tests.exe'
+
+if (-not (Test-Path $csc)) { throw "Compiler missing: $csc" }
+
+& $csc @('/nologo', '/target:exe', '/warn:4', "/out:$output",
+         '/reference:System.dll', '/reference:System.Core.dll',
+         '/reference:System.Management.dll',
+         (Join-Path $root 'src\Hardware.cs'),
+         (Join-Path $root 'src\SpectrumKeyboard.cs'),
+         (Join-Path $root 'src\LightingLibrary.cs'),
+         (Join-Path $root 'src\ThermalGuard.cs'),
+         (Join-Path $root 'tests\Tests.cs'))
+if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
+
+& $output
+if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }

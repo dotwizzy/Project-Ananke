@@ -816,7 +816,7 @@ static class FanCurveShape
         for (int i = 1; i < levels.Length; i++)
             if (levels[i] < levels[i - 1]) return false;
         for (int i = 0; i < levels.Length; i++)
-            if (levels[i] < Floor[i]) return false;
+            if (levels[i] < Floor[i] || levels[i] > 10) return false;
         return levels[levels.Length - 1] > levels[0];
     }
 

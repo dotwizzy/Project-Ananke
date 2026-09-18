@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- The thermal watchdog keeps running while the window is hidden, using a
+  lightweight temperature-only poll instead of the full dashboard refresh.
+- Installer and startup-task failures are now reported instead of being
+  presented as successful operations.
+- Turning off autostart removes only the logon trigger, so the Start menu
+  shortcut can still launch the elevated task.
+- Hardware-independent tests cover fan-curve safety, profile conversion,
+  lighting file round trips and watchdog timing.
+- Lighting profile names and colour values may contain `#` without being
+  truncated as comments.
+- The installer carries the same file version as the application.
+
 ## 2.0.0 — 20 August 2026 — Legion edition
 
 The same program, carried from HP OMEN to Lenovo Legion. `src\Hardware.cs` was

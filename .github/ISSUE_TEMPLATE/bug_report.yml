@@ -5,14 +5,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        Before anything else: this is tested on one machine, an HP OMEN
-        15-gb0xxx. Different OMEN models expose different BIOS opcodes, so
-        please always tell me which laptop you have.
+        Before anything else: this is tested on one Lenovo Legion 5 15AHP10
+        (machine type 83M0). Different Legion models expose different BIOS
+        interfaces, so please always tell me which laptop you have.
   - type: input
     id: model
     attributes:
       label: Laptop model
-      placeholder: HP OMEN 15-gb0xxx
+      placeholder: Lenovo Legion 5 15AHP10 (83M0)
     validations:
       required: true
   - type: input
@@ -20,7 +20,7 @@ body:
     attributes:
       label: Ananke version
       description: Tray menu, or right-click Ananke.exe, Properties, Details
-      placeholder: 1.0.0
+      placeholder: 2.0.0
     validations:
       required: true
   - type: textarea
@@ -34,6 +34,6 @@ body:
     attributes:
       label: Logs
       description: |
-        Contents of %LOCALAPPDATA%\ananke\errore.log if it exists, and of
-        eventi.log if the problem is about the OMEN or performance keys.
+        Contents of %LOCALAPPDATA%\ananke\error.log if it exists, and of
+        events.log if the problem is about Fn+Q or another laptop key.
       render: text

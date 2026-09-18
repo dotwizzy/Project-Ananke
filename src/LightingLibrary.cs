@@ -316,11 +316,7 @@ static class LightingLibrary
         foreach (string raw in File.ReadAllLines(path))
         {
             string line = raw.Trim();
-            // A comment can sit at the end of a value line, which is how the
-            // effect number carries its own name in the file.
-            int hash = line.IndexOf('#');
-            if (hash >= 0) line = line.Substring(0, hash).Trim();
-            if (line.Length == 0) continue;
+            if (line.Length == 0 || line.StartsWith("#")) continue;
 
             if (line.Equals("[profile]", StringComparison.OrdinalIgnoreCase))
             {
@@ -333,6 +329,17 @@ static class LightingLibrary
             if (equals < 0 || current == null) continue;
             string key = line.Substring(0, equals).Trim().ToLowerInvariant();
             string value = line.Substring(equals + 1).Trim();
+
+            // Numeric values may carry an explanatory comment (Save writes
+            // the effect name this way). Names and colour lists may contain
+            // a literal '#', so stripping comments from every value corrupts
+            // otherwise valid profiles such as "Purple #1" and #A855F7.
+            if (key == "effect" || key == "speed" || key == "direction"
+                || key == "colourmode" || key == "colormode")
+            {
+                int hash = value.IndexOf('#');
+                if (hash >= 0) value = value.Substring(0, hash).Trim();
+            }
 
             switch (key)
             {

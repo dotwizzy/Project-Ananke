@@ -39,7 +39,7 @@ New-Item -ItemType Directory -Force (Join-Path $dist 'resources\icons') | Out-Nu
 
 # The order of the sources does not matter to csc, but keeping it stable makes
 # the error messages readable.
-$sources = 'Version', 'Resources', 'Startup', 'Hardware', 'SystemTheme', 'Theme',
+$sources = 'Version', 'Resources', 'Startup', 'Hardware', 'ThermalGuard', 'SystemTheme', 'Theme',
            'Controls', 'FanCurveEditor', 'SpectrumKeyboard', 'LightingLibrary', 'AboutWindow',
            'Tray', 'MainWindow', 'Program' |
            ForEach-Object { Join-Path $root "src\$_.cs" }
@@ -97,7 +97,7 @@ $setupArguments = @('/nologo', '/target:winexe', '/optimize+', "/out:$setup",
                     '/reference:System.dll', '/reference:System.Drawing.dll',
                     '/reference:System.Windows.Forms.dll', '/reference:System.Core.dll') +
                   $resources +
-                  @((Join-Path $root 'src\Theme.cs'), (Join-Path $root 'src\SystemTheme.cs'),
+                  @((Join-Path $root 'src\Version.cs'), (Join-Path $root 'src\Theme.cs'), (Join-Path $root 'src\SystemTheme.cs'),
                     (Join-Path $root 'src\Controls.cs'), (Join-Path $root 'installer\Work.cs'),
                     (Join-Path $root 'installer\Setup.cs'))
 & $csc $setupArguments
