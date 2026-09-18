@@ -93,7 +93,7 @@ static class Program
         }
     }
 
-    static void Record(Exception ex)
+    public static void Record(Exception ex)
     {
         try
         {

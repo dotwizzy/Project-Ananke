@@ -44,7 +44,7 @@ class MainWindow : Form
     StatusPill pill;
     NavIcon[] nav;
     NavIcon logo, aboutIcon;
-    Timer clock;
+    Timer clock, safetyClock;
 
     // Cooling page.
     Card cardCurve, cardCoolStatus;
@@ -225,8 +225,10 @@ class MainWindow : Form
 
         clock = new Timer { Interval = 1000 };
         clock.Tick += delegate { Sample(); };
-        clock.Start();
-        Sample();
+        safetyClock = new Timer { Interval = 1000 };
+        safetyClock.Tick += delegate { SafetySample(); };
+        if (hidden) StartSafetyPolling();
+        else StartVisiblePolling();
     }
 
     void BuildSidebar()
@@ -1163,7 +1165,7 @@ class MainWindow : Form
                 }
                 if (graphics) d.GraphicsMode = Firmware.GraphicsMode();
             }
-            catch { }
+            catch (Exception e) { Program.Record(e); }
             try { BeginInvoke((MethodInvoker)delegate { Publish(d); }); }
             catch { sampling = false; }
         });
@@ -1320,7 +1322,7 @@ class MainWindow : Form
                                    Theme.Text);
             }
         }
-        catch { }
+        catch (Exception e) { Program.Record(e); }
         finally { sampling = false; }
     }
 
@@ -1357,30 +1359,27 @@ class MainWindow : Form
     // running a custom curve, the stock ramp goes back and the tray says so.
     // Cooling should never be worse because Ananke was running.
     const double WATCHDOG_C = 96;
-    int hotSamples;
-    bool watchdogFired;
+    readonly ThermalGuard thermalGuard =
+        new ThermalGuard(WATCHDOG_C, 8, Firmware.WIRE_CUSTOM, 5);
 
     void Watchdog(double cpuTemperature, int wireProfile)
     {
-        // Only a curve this program is responsible for. In the stock
-        // profiles there is nothing here to undo.
-        if (wireProfile != Firmware.WIRE_CUSTOM || cpuTemperature <= 0)
-        { hotSamples = 0; return; }
-
-        // Well clear of the threshold, and it can arm again. Without this
-        // hysteresis it would fire once and then never again in a session
-        // where the machine went hot, cooled, and went hot a second time.
-        if (cpuTemperature < WATCHDOG_C - 8) { hotSamples = 0; watchdogFired = false; return; }
-        if (cpuTemperature < WATCHDOG_C) return;
-
-        hotSamples++;
-        if (hotSamples < 5 || watchdogFired) return;
-
-        watchdogFired = true;
-        hotSamples = 0;
+        if (!thermalGuard.Observe(cpuTemperature, wireProfile)) return;
 
         ushort[] safe = (ushort[])FanCurveShape.Default.Clone();
-        Firmware.SetFanCurve(safe);
+        if (!Firmware.SetFanCurve(safe))
+        {
+            thermalGuard.Retry();
+            try
+            {
+                if (tray != null)
+                    tray.ShowBalloonTip(6000, "Project Ananke",
+                        "The CPU is hot, but the firmware refused the stock fan curve. Retrying.",
+                        ToolTipIcon.Error);
+            }
+            catch { }
+            return;
+        }
         editedCurve = safe;
         if (curve != null && SensorIndex() >= 0)
             curve.Load(pairs[SensorIndex()].Steps, ladder, editedCurve, Firmware.CurveCeiling());
@@ -1394,6 +1393,52 @@ class MainWindow : Form
                     ToolTipIcon.Warning);
         }
         catch { }
+    }
+
+    bool safetySampling;
+
+    // When the interface is hidden only the two readings needed by the
+    // watchdog remain active. The full dashboard polling stays asleep.
+    void SafetySample()
+    {
+        if (safetySampling) return;
+        safetySampling = true;
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate
+        {
+            double temperature = 0;
+            int profile = -1;
+            try
+            {
+                double[] temperatures = Firmware.Temperatures();
+                if (temperatures != null && temperatures.Length > 0) temperature = temperatures[0];
+                profile = Firmware.WireProfile();
+            }
+            catch (Exception e) { Program.Record(e); }
+
+            try
+            {
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    try { Watchdog(temperature, profile); }
+                    finally { safetySampling = false; }
+                });
+            }
+            catch { safetySampling = false; }
+        });
+    }
+
+    void StartVisiblePolling()
+    {
+        if (safetyClock != null) safetyClock.Stop();
+        if (clock != null) clock.Start();
+        Sample();
+    }
+
+    void StartSafetyPolling()
+    {
+        if (clock != null) clock.Stop();
+        if (safetyClock != null) safetyClock.Start();
+        SafetySample();
     }
 
     // Full speed belongs to the custom profile.
@@ -1489,7 +1534,9 @@ class MainWindow : Form
         startupItem = new ToolStripMenuItem("Start with Windows");
         startupItem.Click += delegate
         {
-            Startup.Enabled(!startupItem.Checked);
+            if (!Startup.Enabled(!startupItem.Checked))
+                MessageBox.Show("Could not update startup.\n\n" + Startup.LastError,
+                                "Project Ananke", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             startupItem.Checked = Startup.Enabled();
         };
         menu.Items.Add(startupItem);
@@ -1587,15 +1634,14 @@ class MainWindow : Form
         {
             quickPanel = new QuickPanel();
             quickPanel.Chosen += delegate(object s, int i) { SetProfile(i); };
-            // With the panel closed and the window away there is nothing left
-            // to draw: the sampling stops.
+            // With the panel closed and the window away the dashboard sampling
+            // stops; the lightweight thermal watchdog stays active.
             quickPanel.VisibleChanged += delegate
             {
-                if (!quickPanel.Visible && !Visible && clock != null) { clock.Stop(); Thrift(); }
+                if (!quickPanel.Visible && !Visible) { StartSafetyPolling(); Thrift(); }
             };
         }
-        if (clock != null) clock.Start();
-        Sample();
+        StartVisiblePolling();
         quickPanel.Badge(DisplayAdapter.Current());
         quickPanel.Open(selProfile.Selected < 0 ? 1 : selProfile.Selected, rpmLine);
     }
@@ -1660,14 +1706,13 @@ class MainWindow : Form
         Show();
         BringToFront2();
         Arrange();
-        if (clock != null) clock.Start();
-        Sample();
+        StartVisiblePolling();
     }
 
     void HideToTray()
     {
         Hide();
-        if (clock != null && (quickPanel == null || !quickPanel.Visible)) clock.Stop();
+        if (quickPanel == null || !quickPanel.Visible) StartSafetyPolling();
         Thrift();
     }
 

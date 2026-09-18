@@ -185,7 +185,7 @@ class Toggle : Control
     // them, because the embedded controller owned it and there was no way to
     // write it. On this machine there is, so nothing uses this any more - it
     // stays because the next unfamiliar chassis will need it again.
-    public bool ReadOnly;
+    public bool ReadOnly = false;
     public float Zoom = 1f;
     public event EventHandler<bool> Changed;
 
@@ -426,7 +426,7 @@ class ProfileList : Control
 class PillButton : Control
 {
     public string Caption = "";
-    public bool Primary;
+    public bool Primary = false;
     public float Zoom = 1f;
     bool hovering;
 
@@ -517,9 +517,9 @@ enum Glyph { None, Fan }
 
 class NavIcon : Control
 {
-    public Image Img;
+    public Image Img = null;
     public Glyph Symbol = Glyph.None;
-    public bool Active;
+    public bool Active = false;
     public float Zoom = 1f;
 
     public NavIcon() { DoubleBuffered = true; ResizeRedraw = true; Cursor = Cursors.Hand; }
@@ -616,4 +616,3 @@ class NavIcon : Control
                           cy + (float)Math.Sin(angle) * radius);
     }
 }
-

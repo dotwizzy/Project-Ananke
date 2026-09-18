@@ -12,7 +12,7 @@ Replaces Lenovo Vantage, Legion Zone and Legion Spectrum.
 One executable. No service, no driver, no runtime to install.
 
 <img src="https://img.shields.io/badge/Windows-11-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 11">
-<img src="https://img.shields.io/badge/219_KB-A855F7?style=for-the-badge" alt="219 KB">
+<img src="https://img.shields.io/badge/single_executable-A855F7?style=for-the-badge" alt="single executable">
 <img src="https://img.shields.io/badge/no_dependencies-4ADE80?style=for-the-badge" alt="no dependencies">
 <img src="https://img.shields.io/badge/no_driver-EC4899?style=for-the-badge" alt="no driver">
 
@@ -269,6 +269,12 @@ And a self test that prints every reading in one place:
 
 ```powershell
 .\build.ps1
+```
+
+Hardware-independent checks can run on any Windows machine:
+
+```powershell
+.\tests\run.ps1
 ```
 
 No SDK required. It compiles with the C# compiler shipped inside Windows
