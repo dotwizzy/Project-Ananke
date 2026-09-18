@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.IO;
 
 static class Tests
@@ -11,6 +12,7 @@ static class Tests
         Profiles();
         LightingFiles();
         ThermalWatchdog();
+        ThemePalette();
 
         Console.WriteLine();
         Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
@@ -78,6 +80,18 @@ static class Tests
         guard.Retry();
         Check("failed reset is retried next sample", guard.Observe(97, Firmware.WIRE_CUSTOM));
         Check("stock profile clears watchdog state", !guard.Observe(97, Firmware.WIRE_BALANCED));
+    }
+
+    static void ThemePalette()
+    {
+        Color accent = Color.FromArgb(255, 102, 0);
+        Theme.Apply(false, accent);
+        Check("Windows accent becomes the primary colour", Theme.Purple.ToArgb() == accent.ToArgb());
+        Check("accent palette provides distinct tonal variants",
+              Theme.AccentSoft.ToArgb() != Theme.Purple.ToArgb()
+              && Theme.AccentStrong.ToArgb() != Theme.Purple.ToArgb());
+        Check("selection surface is derived from the accent",
+              Theme.Selected.ToArgb() != Color.FromArgb(64, 46, 106).ToArgb());
     }
 
     static bool Same(int[] a, int[] b)

@@ -18,6 +18,8 @@ static class Theme
     public static Color Text       = Color.FromArgb(236, 236, 242);
     public static Color Faint      = Color.FromArgb(140, 140, 158);
     public static Color Purple     = Color.FromArgb(168, 85, 247);
+    public static Color AccentSoft = Color.FromArgb(196, 135, 250);
+    public static Color AccentStrong = Color.FromArgb(139, 52, 220);
 
     // Tints derived from the theme rather than numbers scattered through the
     // controls: these are the same surfaces - tracks, rows, selections, the
@@ -51,7 +53,17 @@ static class Theme
             Text       = Color.FromArgb(236, 236, 242);
             Faint      = Color.FromArgb(140, 140, 158);
         }
+        // Very dark accents disappear on the dark theme and very light ones
+        // disappear on white. Keep the user's hue, correcting only enough
+        // luminance to remain readable.
+        double luminance = accent.R * 0.299 + accent.G * 0.587 + accent.B * 0.114;
+        if (!light && luminance < 82) accent = Blend(accent, Color.White, 0.30);
+        if (light && luminance > 190) accent = Blend(accent, Color.Black, 0.22);
         Purple = accent;
+        AccentSoft = Blend(accent, Color.White, light ? 0.24 : 0.30);
+        AccentStrong = Blend(accent, Color.Black, light ? 0.18 : 0.14);
+        Cyan = AccentSoft;
+        Magenta = AccentStrong;
         // The derived tints: light means quiet surfaces on white, dark keeps
         // what was there before. Selection and sidebar take a wash of the
         // accent, so they follow it too.
@@ -87,8 +99,10 @@ static class Theme
                               (int)(a.B + (b.B - a.B) * amount));
     }
 
-    public static readonly Color Magenta = Color.FromArgb(236, 72, 153);
-    public static readonly Color Cyan    = Color.FromArgb(56, 189, 248);
+    // Legacy names retained for controls already using them; they are now
+    // tonal variants of the Windows accent instead of unrelated colours.
+    public static Color Magenta = AccentStrong;
+    public static Color Cyan    = AccentSoft;
     public static readonly Color Amber   = Color.FromArgb(251, 146, 60);
     public static readonly Color Green   = Color.FromArgb(74, 222, 128);
     public static readonly Color Red     = Color.FromArgb(248, 113, 113);
@@ -137,6 +151,7 @@ class Segmented : Control
     public string[] Items = new string[0];
     public int Radius = 19;
     public float Zoom = 1f;
+    public float TextScale = 1f;
     public int Selected = -1;
     public event EventHandler<int> Chosen;
 
@@ -182,7 +197,7 @@ class Segmented : Control
                 using (SolidBrush b2 = new SolidBrush(Theme.Selected))
                     g.FillPath(b2, path);
             }
-            using (Font f = Px.R(14f * Zoom))
+            using (Font f = Px.R(14f * Zoom * TextScale))
             using (SolidBrush b = new SolidBrush(i == Selected ? Theme.Text : Theme.Faint))
             {
                 StringFormat sf = new StringFormat

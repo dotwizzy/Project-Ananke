@@ -43,11 +43,10 @@ static class SystemTheme
                 }
         }
         catch { }
-        // The accent is read but the palette is handed the project's own
-        // purple, which is deliberate: Ananke is recognisable by that colour
-        // and a machine set to lime green should not repaint it. Accent is
-        // kept read because it is what a future "follow my accent" option
-        // would switch to, and reading it costs nothing.
-        Theme.Apply(Light, Color.FromArgb(168, 85, 247));
+        // Windows owns both halves of the appearance: light/dark chooses the
+        // surfaces and the user's accent chooses every decorative colour.
+        // Safety colours remain semantic (green, amber, red), but nothing
+        // decorative is permanently branded purple any more.
+        Theme.Apply(Light, Accent);
     }
 }
