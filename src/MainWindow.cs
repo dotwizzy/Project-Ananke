@@ -1264,17 +1264,34 @@ class MainWindow : Form
             // multiplied; this firmware answers in rpm and multiplying would
             // have shown a fan spinning at 180000.
             string fanText = "--";
-            int cpuFanShown = 0;
+            int cpuFanShown = 0, gpuFan = 0;
             if (fans != null)
             {
                 // Rounded to ten as well as smoothed: a fan that reads 1847
                 // then 1852 is one fan at one speed.
                 cpuFanShown = (int)Math.Round(dampCpuFan.Next(fans[0]) / 10.0) * 10;
-                int gpuFan = (int)Math.Round(dampGpuFan.Next(fans[1]) / 10.0) * 10;
-                fanText = cpuFanShown + " / " + gpuFan + " rpm";
+                gpuFan = (int)Math.Round(dampGpuFan.Next(fans[1]) / 10.0) * 10;
+                if (cpuFanShown == 0 && gpuFan == 0)
+                    fanText = "0 RPM (< 36°C)";
+                else
+                    fanText = cpuFanShown + " / " + gpuFan + " rpm";
             }
-            metricFans.Update(fans != null ? fanText.Replace(" rpm", "") : "--",
-                              "rpm", fans != null ? Math.Min(1, cpuFanShown / 4600.0) : 0);
+
+            if (fans == null)
+            {
+                metricFans.Update("--", "no reading", 0);
+            }
+            else if (cpuFanShown == 0 && gpuFan == 0)
+            {
+                metricFans.Update("0 RPM", "Fans Off  ·  < 36°C", 0);
+            }
+            else
+            {
+                metricFans.Update(cpuFanShown + " / " + gpuFan,
+                                  "CPU / GPU  ·  rpm",
+                                  Math.Min(1, Math.Max(cpuFanShown, gpuFan) / 4600.0));
+            }
+
             string batteryValue = d.Battery[0] >= 0 ? string.Format("{0:N0}%", d.Battery[0]) : "--";
             metricBattery.Update(batteryValue,
                 d.Battery[1] == 1 ? "plugged in" : "on battery",
@@ -1284,7 +1301,7 @@ class MainWindow : Form
                      + "  ·  " + (int)Math.Round(cpuLoad) + "%";
             quickGpu = (gpuTemp > 0 ? (int)Math.Round(gpuTemp) + "°C" : "--")
                      + "  ·  " + (int)Math.Round(gpuLoad) + "%";
-            quickFans = fanText;
+            quickFans = (fans == null) ? "--" : (cpuFanShown == 0 && gpuFan == 0) ? "0 RPM" : fanText;
             quickBattery = batteryValue
                          + (d.Battery[0] >= 0 ? (d.Battery[1] == 1 ? "  ·  AC" : "  ·  battery") : "");
 
@@ -1300,10 +1317,10 @@ class MainWindow : Form
 
             int profile = ProfileFromWire(d.WireProfile);
             string profileName = profile >= 0 ? PROFILE_NAMES[profile] : "Unknown";
-            statusLine = profileName + (fans != null ? " · " + cpuFanShown + " rpm" : "");
+            rpmLine = (fans == null) ? "" : (cpuFanShown == 0 && gpuFan == 0) ? "0 RPM" : Math.Max(cpuFanShown, gpuFan) + " rpm";
+            statusLine = profileName + (rpmLine.Length > 0 ? " · " + rpmLine : "");
             // In the quick panel the three buttons already say the profile:
             // the pill there carries the rpm alone, or the text wraps.
-            rpmLine = fans != null ? cpuFanShown + " rpm" : "";
             pill.Update(statusLine);
             if (tray != null) tray.Text = "Ananke · " + statusLine;
             if (quickPanel != null)

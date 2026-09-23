@@ -143,9 +143,24 @@ class MetricCard : Control
         using (SolidBrush b = new SolidBrush(Theme.Faint))
             g.DrawString(Label.ToUpperInvariant(), f, b, 18 * Zoom, 18 * Zoom);
 
-        using (Font f = Px.B(30f * Zoom))
+        float fontSize = 30f;
+        float maxWidth = Width - (36 * Zoom);
+        using (Font testF = Px.B(fontSize * Zoom))
+        {
+            SizeF size = g.MeasureString(Value, testF);
+            if (size.Width > maxWidth && maxWidth > 20)
+            {
+                float ratio = maxWidth / size.Width;
+                fontSize = Math.Max(16f, (float)Math.Floor(fontSize * ratio * 0.95f));
+            }
+        }
+
+        using (Font f = Px.B(fontSize * Zoom))
         using (SolidBrush b = new SolidBrush(Theme.Text))
-            g.DrawString(Value, f, b, 18 * Zoom, 47 * Zoom);
+        {
+            float yPos = fontSize < 25f ? (52f * Zoom) : (47f * Zoom);
+            g.DrawString(Value, f, b, 18 * Zoom, yPos);
+        }
 
         using (Font f = Px.R(12f * Zoom))
         using (SolidBrush b = new SolidBrush(Theme.RowName))

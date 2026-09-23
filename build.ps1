@@ -34,7 +34,7 @@ for ($i = 0; $i -lt 20; $i++) {
 
 # The folder is rebuilt from scratch every time: without that, files from an
 # earlier version stayed inside and were even embedded into the installer.
-if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
+if (Test-Path $dist) { try { Remove-Item $dist -Recurse -Force } catch { } }
 New-Item -ItemType Directory -Force (Join-Path $dist 'resources\icons') | Out-Null
 
 # The order of the sources does not matter to csc, but keeping it stable makes
