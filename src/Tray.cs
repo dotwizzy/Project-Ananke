@@ -135,13 +135,22 @@ class QuickMetrics : Control
             using (Font f = Px.R(9.5f * Zoom))
             using (SolidBrush b = new SolidBrush(Theme.Faint))
                 g.DrawString(labels[i], f, b, x + 15 * Zoom, 12 * Zoom);
-            using (Font f = Px.B(14f * Zoom))
+            float valFont = 14f;
+            float maxTextW = width - (22 * Zoom);
+            using (Font testF = Px.B(valFont * Zoom))
+            {
+                SizeF size = g.MeasureString(values[i], testF);
+                if (size.Width > maxTextW && maxTextW > 20)
+                    valFont = Math.Max(10.5f, (float)Math.Floor(valFont * (maxTextW / size.Width) * 0.96f));
+            }
+            using (Font f = Px.B(valFont * Zoom))
             using (SolidBrush b = new SolidBrush(Theme.Text))
             {
                 StringFormat sf = new StringFormat
                 { FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter };
+                float yPos = valFont < 13f ? (36f * Zoom) : (34f * Zoom);
                 g.DrawString(values[i], f, b,
-                    new RectangleF(x + 15 * Zoom, 34 * Zoom, width - 24 * Zoom, 24 * Zoom), sf);
+                    new RectangleF(x + 15 * Zoom, yPos, width - 20 * Zoom, 24 * Zoom), sf);
             }
         }
     }
