@@ -740,6 +740,8 @@ enum Glyph { None, Fan, Home, Display }
 class NavIcon : Control
 {
     public Image Img = null;
+    // Monochrome glyphs take the theme's ink; the logo keeps its colours.
+    public bool Tint = true;
     public Glyph Symbol = Glyph.None;
     public bool Active = false;
     public float Zoom = 1f;
@@ -773,11 +775,19 @@ class NavIcon : Control
         {
             int d = (int)(17 * Zoom);
             Rectangle where = new Rectangle((Width - d) / 2, (Height - d) / 2, d, d);
-            // Inactive icons are damped, or three solid white glyphs weigh
-            // more than the content of the page.
+            // The png is recoloured to the same ink as the drawn glyphs: left
+            // white, it vanished into the light theme's sidebar. Inactive
+            // icons are damped, or solid glyphs weigh more than the page.
             using (ImageAttributes attributes = new ImageAttributes())
             {
                 ColorMatrix m = new ColorMatrix();
+                if (Tint)
+                {
+                    m.Matrix00 = m.Matrix11 = m.Matrix22 = 0f;
+                    m.Matrix40 = Theme.Text.R / 255f;
+                    m.Matrix41 = Theme.Text.G / 255f;
+                    m.Matrix42 = Theme.Text.B / 255f;
+                }
                 m.Matrix33 = Active ? 1f : 0.45f;
                 attributes.SetColorMatrix(m);
                 g.DrawImage(Img, where, 0, 0, Img.Width, Img.Height, GraphicsUnit.Pixel, attributes);
@@ -891,6 +901,9 @@ class FluentSlider : Control
 
     bool dragging = false;
     bool hovering = false;
+
+    // The periodic refresh leaves a slider alone while it is being dragged.
+    public bool Dragging { get { return dragging; } }
 
     public FluentSlider()
     {
@@ -1056,8 +1069,25 @@ class VisualKeyboardMap : Control
 {
     public float Zoom = 1f;
     public Color[] KeyColors = null;
-    public int ActiveEffect = 0; // 0=Wave, 1=Static, 2=Pulse, etc.
+    public int ActiveEffect = 0; // 0 spectrum, 1 colours, 5 off
     public Color SelectedColor = Color.FromArgb(186, 225, 255); // Pastel Blue #BAE1FF
+
+    // The effect chosen in the library, shown before it is written - the
+    // preview the keyboard page has promised since 2.1. Spectrum effects draw
+    // the rainbow, Off draws dark keys, anything else spreads its own colours
+    // across the keyboard from left to right.
+    public void Show(bool spectrum, bool off, int[] colours)
+    {
+        ActiveEffect = off ? 5 : spectrum ? 0 : 1;
+        KeyColors = null;
+        if (ActiveEffect == 1 && colours != null && colours.Length > 0)
+        {
+            KeyColors = new Color[colours.Length];
+            for (int i = 0; i < colours.Length; i++)
+                KeyColors[i] = Color.FromArgb(255, Color.FromArgb(colours[i]));
+        }
+        Invalidate();
+    }
 
     static readonly Color[] PastelRainbow =
     {
@@ -1131,6 +1161,7 @@ class VisualKeyboardMap : Control
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(Theme.Card);
 
         // Rounded keyboard chassis frame
         Rectangle chassis = new Rectangle(0, 0, Width - 1, Height - 1);
@@ -1168,9 +1199,14 @@ class VisualKeyboardMap : Control
                     int cIdx = (int)((curX / (float)Width) * PastelRainbow.Length + r) % PastelRainbow.Length;
                     keyColor = PastelRainbow[Math.Abs(cIdx)];
                 }
-                else if (ActiveEffect == 1) // Static
+                else if (ActiveEffect == 1) // the effect's colours, left to right
                 {
-                    keyColor = SelectedColor;
+                    if (KeyColors != null && KeyColors.Length > 0)
+                    {
+                        int band = (int)(curX / Math.Max(1f, Width) * KeyColors.Length);
+                        keyColor = KeyColors[Math.Max(0, Math.Min(KeyColors.Length - 1, band))];
+                    }
+                    else keyColor = SelectedColor;
                 }
                 else if (ActiveEffect == 5) // Off
                 {
@@ -1186,22 +1222,61 @@ class VisualKeyboardMap : Control
                     g.DrawPath(kpPen, kp);
                 }
 
-                // Draw Key Legend (Dark text for pastel keys)
-                using (Font kf = Px.B(Math.Max(7f, rowH * 0.36f)))
-                using (SolidBrush textBrush = new SolidBrush(ActiveEffect == 5 ? Theme.Faint : Color.FromArgb(25, 25, 35)))
+                // The legend is dark on a light key and light on a dark one,
+                // whatever colour the effect paints.
+                double lum = keyColor.R * 0.299 + keyColor.G * 0.587 + keyColor.B * 0.114;
+                Color ink = lum > 140 ? Color.FromArgb(25, 25, 35) : Color.FromArgb(235, 235, 242);
+                if (ActiveEffect == 5) ink = Theme.Faint;
+
+                if (!DrawArrow(g, kd.Label, kr, ink))
                 {
-                    StringFormat sf = new StringFormat
+                    // Shrunk to the key rather than cut: at small sizes "Home"
+                    // came out as "Hom".
+                    float size = Math.Max(5f, rowH * 0.36f);
+                    Font kf = Px.B(size);
+                    float room = kw - 4f * Zoom;
+                    float need = g.MeasureString(kd.Label, kf).Width;
+                    if (need > room && need > 0)
                     {
-                        Alignment = StringAlignment.Center,
-                        LineAlignment = StringAlignment.Center,
-                        FormatFlags = StringFormatFlags.NoWrap
-                    };
-                    g.DrawString(kd.Label, kf, textBrush, kr, sf);
+                        kf.Dispose();
+                        kf = Px.B(Math.Max(4f, size * room / need));
+                    }
+                    using (kf)
+                    using (SolidBrush textBrush = new SolidBrush(ink))
+                    {
+                        StringFormat sf = new StringFormat
+                        {
+                            Alignment = StringAlignment.Center,
+                            LineAlignment = StringAlignment.Center,
+                            FormatFlags = StringFormatFlags.NoWrap
+                        };
+                        g.DrawString(kd.Label, kf, textBrush, kr, sf);
+                    }
                 }
 
                 curX += kw + gap;
             }
         }
+    }
+
+    // The arrow keys as drawn triangles. As characters they depend on the
+    // font: Segoe UI drew the left-pointing one as an arrow to the right.
+    static bool DrawArrow(Graphics g, string label, RectangleF r, Color ink)
+    {
+        int dir = label == "▲" ? 0 : label == "▼" ? 1 : label == "◄" ? 2 : label == "►" ? 3 : -1;
+        if (dir < 0) return false;
+        float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+        float h = Math.Min(r.Width, r.Height) * 0.2f;
+        PointF[] p;
+        switch (dir)
+        {
+            case 0: p = new PointF[] { new PointF(cx, cy - h), new PointF(cx + h, cy + h * 0.7f), new PointF(cx - h, cy + h * 0.7f) }; break;
+            case 1: p = new PointF[] { new PointF(cx, cy + h), new PointF(cx + h, cy - h * 0.7f), new PointF(cx - h, cy - h * 0.7f) }; break;
+            case 2: p = new PointF[] { new PointF(cx - h, cy), new PointF(cx + h * 0.7f, cy - h), new PointF(cx + h * 0.7f, cy + h) }; break;
+            default: p = new PointF[] { new PointF(cx + h, cy), new PointF(cx - h * 0.7f, cy - h), new PointF(cx - h * 0.7f, cy + h) }; break;
+        }
+        using (SolidBrush b = new SolidBrush(ink)) g.FillPolygon(b, p);
+        return true;
     }
 }
 

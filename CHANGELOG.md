@@ -1,5 +1,54 @@
 # Changelog
 
+## 3.0.1 — 27 September 2026
+
+Corrects 3.0.0, several of whose entries below described things the code did
+not do.
+
+- **Battery care removed.** Conservation mode and rapid charge wrote to two
+  firmware identifiers (`0x03010001`, `0x03010002`) that no probe of this
+  machine has ever seen. The battery card now reports charge and power source
+  only, and says why it goes no further.
+- **Custom limits are safe to apply.** The performance page reads its ranges
+  and choices from the firmware's capability table and loads the values the
+  custom profile holds, instead of fixed numbers that overwrote them. Values
+  outside the table are refused before they are written; applying from
+  another profile asks to switch to Custom first. The undervolt, PBO and GPU
+  clock sliders, which were never written anywhere, are gone.
+- **The cleaning cycle follows the full-speed rule.** It asks to move to
+  Custom, where full speed actually spins the fans, and when it ends it
+  restores the previous profile and full-speed state. Leaving the program
+  mid-cycle stops it.
+- **The HUD opens.** Its hotkey was registered only once its window existed,
+  which was only ever going to happen through the hotkey. It is now
+  `Ctrl + Alt + F3`, since a global `Shift + F2` took the combination away
+  from every other program; it no longer steals the focus from a full-screen
+  game, reads the hardware off the drawing thread and scales with the DPI.
+  It never showed FPS.
+- **No invented readings.** The dashboard showed 68 °C, 62 °C, 1800 rpm and
+  80 % when a sensor did not answer; it now shows `--`. The watts it shows are
+  labelled as the profile's limit, not a measured draw.
+- **Dashboard graphics mode.** Its switch sent "iGPU only" while labelled
+  hybrid/dedicated; the card now shows the mode and opens the graphics page.
+- **Widget pins removed.** They were never saved.
+- **Refresh rate** switches between the lowest and highest rate Windows lists
+  for the panel rather than a hard-coded 60 and 165 Hz.
+- **Overdrive** uses only the probed identifier and reports whether the value
+  read back.
+- **Keyboard page.** The map previews the chosen effect again, the arrow keys
+  are drawn the right way round, legends shrink instead of being cut, the
+  brightness slider uses the firmware's ten levels, and the effect-speed
+  slider, which moved nothing, is gone.
+- **Fan curve presets** carry their real names; "Aggressive" loaded the
+  Cooler curve and the real one was unreachable.
+- **Layout.** The dashboard cards and the fan curve follow the Windows theme,
+  the sidebar icons stay visible in the light theme, the minimum window size
+  keeps text readable, and the rpm label stays inside the curve.
+- **Tests.** The dust-cycle and pin tests, which checked a hard-coded list
+  and a live timer, are replaced by tests of the cycle with a fake clock and
+  switch, of the capability range checks and of the refresh-rate choice:
+  54 in all.
+
 ## 3.0.0 — 27 September 2026 — Ultimate Control Center (Bento Edition)
 
 - **Bento Fusion Home Dashboard:** Modular, responsive Bento grid combining telemetry, power modes, cooling, display, battery care, and keyboard quick controls into a unified Windows 11 Fluent aesthetic.

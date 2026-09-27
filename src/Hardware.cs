@@ -73,7 +73,6 @@ static class Firmware
     public const uint ID_IGPU_MODE       = 0x00010000;
     public const uint ID_SUPPORTED_MODES = 0x00070000;
     public const uint ID_OVERDRIVE       = 0x001A0000;
-    public const uint ID_POWER_CHARGE    = 0x03010001;
 
     // Per-profile budgets. Base value, to be combined with the profile byte.
     public const uint BASE_CPU_SHORT_TERM   = 0x01010000;
@@ -233,57 +232,29 @@ static class Firmware
         SetFeatureValue(ID_FAN_FULL_SPEED, on ? 1 : 0);
     }
 
-    public static int CpuFanRpm { get { int[] f = FanSpeeds(); return f != null ? f[0] : 0; } }
-    public static int GpuFanRpm { get { int[] f = FanSpeeds(); return f != null ? f[1] : 0; } }
-
-    public static bool SetCapability(uint id, uint value)
+    // One budget of the custom profile, and only one the firmware lists.
+    //
+    // The value is checked against the capability table before it goes out:
+    // a range with its step, or one of the discrete choices. An identifier
+    // the table does not know is refused outright - writing to an address
+    // nobody has measured is how firmware ends up in a state no menu undoes.
+    //
+    // A true here means the call went through, not that the machine now runs
+    // at that figure: GetFeatureValue answers zero for these identifiers, so
+    // there is no honest read-back.
+    public static bool SetCustomBudget(uint baseId, int value)
     {
-        return SetFeatureValue(id, (int)value);
+        uint id = IdFor(baseId, WIRE_CUSTOM);
+        if (!Capabilities.Known(id)) return false;
+        if (!Capabilities.Accepts(Capabilities.Get(id), value)) return false;
+        return SetFeatureValue(id, value);
     }
 
-    // --------------------------------------------------------- dust cleaning
-
-    static System.Threading.Timer dustCleanTimer;
-    static DateTime dustCleanEndTime = DateTime.MinValue;
-
-    public static bool IsDustCleaning
-    {
-        get { return DateTime.UtcNow < dustCleanEndTime; }
-    }
-
-    public static int DustCleanRemaining
-    {
-        get
-        {
-            if (!IsDustCleaning) return 0;
-            int s = (int)Math.Ceiling((dustCleanEndTime - DateTime.UtcNow).TotalSeconds);
-            return Math.Max(0, s);
-        }
-    }
-
-    public static void StartDustCleaning(int seconds = 30)
-    {
-        FanFullSpeed(true);
-        dustCleanEndTime = DateTime.UtcNow.AddSeconds(seconds);
-        if (dustCleanTimer != null) { try { dustCleanTimer.Dispose(); } catch { } }
-        dustCleanTimer = new System.Threading.Timer(delegate
-        {
-            FanFullSpeed(false);
-            dustCleanEndTime = DateTime.MinValue;
-        }, null, seconds * 1000, System.Threading.Timeout.Infinite);
-    }
-
-    public static void StopDustCleaning()
-    {
-        if (dustCleanTimer != null)
-        {
-            try { dustCleanTimer.Dispose(); } catch { }
-            dustCleanTimer = null;
-        }
-        dustCleanEndTime = DateTime.MinValue;
-        FanFullSpeed(false);
-    }
-
+    // The fan cleaning cycle. Its timing lives in DustCycle, where it can be
+    // tested without a fan; here it is only wired to the real switch.
+    public static readonly DustCycle Dust = new DustCycle(
+        delegate(bool on) { FanFullSpeed(on); },
+        delegate { return DateTime.UtcNow; });
 
     // --------------------------------------------------------- performance
 
@@ -676,77 +647,37 @@ static class Firmware
         Call(GAMEZONE, "SetTPStatus", args);
     }
 
-    // ------------------------------------------------------------ battery & charge
-
-    public const uint ID_CONSERVATION_MODE = 0x03010001;
-    public const uint ID_RAPID_CHARGE      = 0x03010002;
-
-    // 1 Normal, 2 Rapid Charge, 3 Conservation Mode, -1 unknown
-    public static int PowerChargeMode()
-    {
-        int mode = Int(Call(GAMEZONE, "GetPowerChargeMode", null), "Data", -1);
-        if (mode > 0) return mode;
-        if (FeatureValue(ID_CONSERVATION_MODE) == 1) return 3;
-        if (FeatureValue(ID_RAPID_CHARGE) == 1) return 2;
-        return 1;
-    }
-
-    public static bool ConservationMode()
-    {
-        return PowerChargeMode() == 3;
-    }
-
-    public static void SetConservationMode(bool on)
-    {
-        if (on)
-        {
-            SetFeatureValue(ID_RAPID_CHARGE, 0);
-            SetFeatureValue(ID_CONSERVATION_MODE, 1);
-        }
-        else
-        {
-            SetFeatureValue(ID_CONSERVATION_MODE, 0);
-        }
-    }
-
-    public static bool RapidCharge()
-    {
-        return PowerChargeMode() == 2;
-    }
-
-    public static void SetRapidCharge(bool on)
-    {
-        if (on)
-        {
-            SetFeatureValue(ID_CONSERVATION_MODE, 0);
-            SetFeatureValue(ID_RAPID_CHARGE, 1);
-        }
-        else
-        {
-            SetFeatureValue(ID_RAPID_CHARGE, 0);
-        }
-    }
+    // ------------------------------------------------------------ battery care
+    //
+    // Conservation mode and rapid charge are deliberately absent. The probe
+    // found no identifier for either on this machine: GetPowerChargeMode
+    // answers, but what its number means has not been measured, and the
+    // feature identifiers once written here for them were invented. On
+    // Lenovo machines these usually live in the Energy driver, not in this
+    // WMI channel - until that path is measured the program only reports the
+    // battery, it does not steer its charging.
 
     // ------------------------------------------------------------ display overdrive
+    //
+    // 0x001A0000 is in the probe report and reads back through
+    // GetFeatureValue. The GameZone OD methods are not: they were never seen
+    // answering on this machine, so they are not called.
 
     public static bool SupportsOverdrive()
     {
-        return Int(Call(GAMEZONE, "IsSupportOD", null), "Data", 0) > 0 || Capabilities.Known(ID_OVERDRIVE);
+        return FeatureValue(ID_OVERDRIVE) >= 0;
     }
 
     public static bool Overdrive()
     {
-        int status = Int(Call(GAMEZONE, "GetODStatus", null), "Data", -1);
-        if (status >= 0) return status > 0;
         return FeatureValue(ID_OVERDRIVE) > 0;
     }
 
-    public static void SetOverdrive(bool on)
+    // True only when the value reads back as written.
+    public static bool SetOverdrive(bool on)
     {
-        Dictionary<string, object> args = new Dictionary<string, object>();
-        args["Data"] = on ? 1 : 0;
-        Call(GAMEZONE, "SetODStatus", args);
         SetFeatureValue(ID_OVERDRIVE, on ? 1 : 0);
+        return Overdrive() == on;
     }
 
     // ------------------------------------------------------------- presence
@@ -863,6 +794,33 @@ static class Capabilities
     public static int DefaultValue(uint id)
     {
         return Get(id).Value;
+    }
+
+    // Whether the firmware would take this value for this setting: one of
+    // the listed choices, or inside the range and on its step. A setting
+    // that is not adjustable takes nothing.
+    public static bool Accepts(Limit l, int value)
+    {
+        if (!l.Adjustable) return false;
+        if (l.Choices != null) return Array.IndexOf(l.Choices, value) >= 0;
+        if (value < l.Min || value > l.Max) return false;
+        return l.Step <= 1 || (value - l.Min) % l.Step == 0;
+    }
+
+    // The nearest value the firmware would take: for a range, clamped and
+    // put on its step; for a list, the closest choice.
+    public static int Nearest(Limit l, int value)
+    {
+        if (l.Choices != null && l.Choices.Length > 0)
+        {
+            int best = l.Choices[0];
+            foreach (int c in l.Choices)
+                if (Math.Abs(c - value) < Math.Abs(best - value)) best = c;
+            return best;
+        }
+        int v = Math.Max(l.Min, Math.Min(l.Max, value));
+        if (l.Step > 1) v = l.Min + (int)Math.Round((double)(v - l.Min) / l.Step) * l.Step;
+        return Math.Min(l.Max, v);
     }
 
     public static bool Known(uint id)
@@ -1263,7 +1221,9 @@ static class DisplayAdapter
     }
 }
 
-// Win32 dynamic refresh rate enumeration and switching (60Hz / 165Hz)
+// The refresh rate of the primary display, read and switched through Win32.
+// The rates offered are the ones Windows lists for the current resolution,
+// never a number written here: 165 Hz is this panel, not every panel.
 static class DisplaySettings
 {
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
@@ -1276,8 +1236,8 @@ static class DisplaySettings
         public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
         public string dmFormName;
-        public short dmLogPixels, dmBitsPerPel;
-        public int dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+        public short dmLogPixels;
+        public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
         public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
     }
 
@@ -1330,8 +1290,21 @@ static class DisplaySettings
         return rates.ToArray();
     }
 
+    // The rate the switch should go to: the highest listed for "high", the
+    // lowest for "low", or 0 when there is nothing to switch between.
+    public static int Choice(int[] rates, bool high)
+    {
+        if (rates == null || rates.Length < 2) return 0;
+        int lo = int.MaxValue, hi = 0;
+        foreach (int r in rates) { if (r > 0 && r < lo) lo = r; if (r > hi) hi = r; }
+        if (hi <= 0 || lo == hi) return 0;
+        return high ? hi : lo;
+    }
+
+    // Only a rate Windows listed is attempted.
     public static bool SetRefreshRate(int hz)
     {
+        if (Array.IndexOf(SupportedRefreshRates(), hz) < 0) return false;
         DEVMODE dm = new DEVMODE();
         dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
         if (EnumDisplaySettings(null, ENUM_CURRENT_SETTINGS, ref dm) == 0) return false;
@@ -1343,33 +1316,71 @@ static class DisplaySettings
     }
 }
 
-// AMD CPU Overclocking & Precision Boost Overdrive telemetry
-static class AmdOc
+// Fans at full speed for a fixed time, then everything put back as it was.
+//
+// The switch and the clock come from outside, so the timing can be tested
+// without a fan and without waiting. What "put back" means is the caller's:
+// it knows whether full speed was already on and which profile was running,
+// and it hands that over as the restore action. The action runs exactly once,
+// whether the time runs out or the cycle is stopped by hand.
+class DustCycle
 {
-    public struct Status
+    readonly Action<bool> setFullSpeed;
+    readonly Func<DateTime> clock;
+    readonly object gate = new object();
+    System.Threading.Timer timer;
+    DateTime end = DateTime.MinValue;
+    Action restore;
+
+    public DustCycle(Action<bool> setFullSpeed, Func<DateTime> clock)
     {
-        public bool Available;
-        public int BoostClockLimitMhz;
-        public int CurveOptimizerOffset;
+        this.setFullSpeed = setFullSpeed;
+        this.clock = clock;
     }
 
-    public static Status Read()
+    public bool Running
     {
-        Status s = new Status();
-        try
+        get { lock (gate) return restore != null && clock() < end; }
+    }
+
+    public int Remaining
+    {
+        get
         {
-            ManagementObjectSearcher search = new ManagementObjectSearcher(
-                @"root\WMI", "SELECT * FROM LENOVO_CPU_OVERCLOCKING_DATA");
-            foreach (ManagementObject row in search.Get())
+            lock (gate)
             {
-                s.Available = true;
-                uint tuneId = Convert.ToUInt32(row["Tuneid"]);
-                if (tuneId == 1095582722) s.BoostClockLimitMhz = 200;
-                else if (tuneId == 1095582723) s.CurveOptimizerOffset = 0;
+                if (restore == null) return 0;
+                return Math.Max(0, (int)Math.Ceiling((end - clock()).TotalSeconds));
             }
         }
-        catch { }
-        return s;
+    }
+
+    // False when a cycle is already running: the first one keeps its
+    // restore action, or the second would record full speed as "before".
+    public bool Start(int seconds, Action restoreAfter)
+    {
+        lock (gate)
+        {
+            if (restore != null) return false;
+            restore = restoreAfter ?? delegate { };
+            end = clock().AddSeconds(seconds);
+            setFullSpeed(true);
+            timer = new System.Threading.Timer(delegate { Stop(); }, null,
+                                               seconds * 1000, System.Threading.Timeout.Infinite);
+            return true;
+        }
+    }
+
+    public void Stop()
+    {
+        Action pending;
+        lock (gate)
+        {
+            pending = restore;
+            restore = null;
+            end = DateTime.MinValue;
+            if (timer != null) { try { timer.Dispose(); } catch { } timer = null; }
+        }
+        if (pending != null) pending();
     }
 }
-
