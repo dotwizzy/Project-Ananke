@@ -206,7 +206,9 @@ class FanCurveEditor : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         Rectangle p = Plot();
 
-        Color line = Enabled ? Color.FromArgb(140, 235, 230) : Color.FromArgb(80, 160, 160);
+        // The accent, like every other control: a fixed teal ignored the
+        // Windows colour the rest of the window follows.
+        Color line = Enabled ? Theme.Purple : Theme.Faint;
 
         // Horizontal rules with the rpm they stand for. Four of them: one per
         // level would be a cage, none would leave the curve floating.
@@ -279,7 +281,7 @@ class FanCurveEditor : Control
         {
             float d = (i == hover || i == dragging) ? 12f * Zoom : 8.5f * Zoom;
             using (SolidBrush b = new SolidBrush(line))
-            using (Pen pen = new Pen(Color.White, 1.5f * Zoom))
+            using (Pen pen = new Pen(Theme.Card, 1.5f * Zoom))
             {
                 g.FillEllipse(b, points[i].X - d / 2, points[i].Y - d / 2, d, d);
                 g.DrawEllipse(pen, points[i].X - d / 2, points[i].Y - d / 2, d, d);
@@ -290,11 +292,16 @@ class FanCurveEditor : Control
         // levels is only meaningful once you can see what a level costs.
         if (hover >= 0 && hover < points.Length && Ladder.Length > 0)
         {
+            // Kept inside the control: at the top of the ladder the label
+            // used to sit above the first pixel row and was cut in half, and
+            // at the last point it ran off the right edge.
+            float w = 80 * Zoom, h = 18 * Zoom;
+            float x = Math.Max(0, Math.Min(Width - w, points[hover].X - w / 2));
+            float y = points[hover].Y - 24 * Zoom;
+            if (y < 0) y = points[hover].Y + 8 * Zoom;
             using (Font f = Px.B(12f * Zoom))
             using (SolidBrush b = new SolidBrush(Theme.Text))
-                g.DrawString(Rpm(Levels[hover]) + " rpm", f, b,
-                             new RectangleF(points[hover].X - 40 * Zoom,
-                                            points[hover].Y - 24 * Zoom, 80 * Zoom, 18 * Zoom),
+                g.DrawString(Rpm(Levels[hover]) + " rpm", f, b, new RectangleF(x, y, w, h),
                              new StringFormat { Alignment = StringAlignment.Center });
         }
     }
