@@ -1,5 +1,54 @@
 # Changelog
 
+## 3.1.0 — 27 September 2026
+
+### A new interface
+
+- **Design I**, after the Pixel settings: a navigation column with a coloured
+  circle per page, one rounded pane per page, Quick Settings tiles, grouped
+  lists, connected button groups, filter chips, thick expressive sliders and
+  the pill brightness bar. Windows 11's own Segoe UI Variable throughout.
+- **Dynamic colour from Windows.** The whole palette is a tonal scheme built
+  from the Windows accent (CIELAB tones, with an "on" colour for every
+  surface text sits on), in light and in dark, and it changes live with the
+  accent or the mode. The title bar takes the window's colours on Windows 11.
+  High contrast uses the system's own colours. Tests check WCAG contrast for
+  six accents, yellow and grey included, in both modes.
+- **The tray panel** is Quick Settings too: state at the top, six tiles
+  (profile, full speed, dust cleaning, refresh rate, overdrive, Windows key),
+  the keyboard brightness bar and the way into the full window. It names
+  Fn+Q, the machine's own profile key, beside Ctrl+Alt+F1.
+- **English throughout**, numbers included.
+
+### New, each checked on the 83M0 with a read-only probe first
+
+- **Real power draw**: the CPU package through the Windows energy meters
+  (RAPL, in picowatt-hours: 55 W under a sixteen-thread load in Balanced), the
+  discrete GPU through NVML, the machine on battery through its discharge
+  rate. NVML's occasional 1000-2700 W readings are discarded.
+- **Battery health**: design and full-charge capacity, wear, cycle count,
+  charge and discharge rate.
+- **Screen brightness** on the Display page.
+- **Windows power mode** (efficiency, balanced, performance), optionally
+  following the Lenovo profile.
+- **Keep awake**, for presentations and long downloads.
+- **Automation**: a profile and a refresh rate for battery and for mains,
+  applied when the charger goes in or out, and a profile per game while it
+  runs (`automation.txt`, one `app=name:profile` line each). Rules act on
+  changes only, so a profile chosen by hand is respected until something
+  happens.
+- **Disk health** from the Windows storage classes.
+- **Starts with Windows**: the Run entries with the same switch Task Manager
+  uses, reversible.
+- **Apps keeping the RTX awake** in hybrid mode, with a polite close.
+
+### Fixed
+
+- NVML's power reading failed for the life of the process (error 999) when
+  its first call came from the reading thread; it is now opened on the
+  window's thread.
+- One disk listed twice by the storage stack now shows once.
+
 ## 3.0.1 — 27 September 2026
 
 Corrects 3.0.0, several of whose entries below described things the code did

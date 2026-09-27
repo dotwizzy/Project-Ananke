@@ -57,12 +57,14 @@ a choice, at install time and afterwards from the tray.
 <tr><td width="50%" valign="top">
 
 ### ⚡ Performance
-CPU and GPU load, temperature and clock. Memory, storage, battery, both fans.
-
 **Five profiles** — Quiet, Balanced, Performance, **Extreme**, Custom.
 
-**Power budget in watts**, per profile, read from the firmware's own capability
-table: CPU sustained, GPU cTGP, GPU dynamic boost.
+The **custom profile's limits**, with the ranges and choices the firmware
+itself lists: CPU sustained and short boost, CPU and GPU temperature, GPU cTGP
+and dynamic boost.
+
+**Real power draw**, not just limits: the CPU package through the Windows
+energy meters, the GPU through NVML, the whole machine on battery.
 
 </td><td width="50%" valign="top">
 
@@ -88,14 +90,38 @@ Brightness, Windows key lock, touchpad lock.
 
 </td><td width="50%" valign="top">
 
-### 🖥️ Graphics
+### 🖥️ Display & battery
 Hybrid, iGPU only, or automatic — read back from the firmware, not guessed.
+Refresh rate, panel overdrive, brightness.
 
-The adapter currently driving the display as a second opinion, and the discrete
-GPU's temperature, load and clock.
+Battery **health**: capacity against design, cycle count, charge and discharge
+rate. The discrete GPU's temperature, load, clock and power.
+
+</td></tr>
+<tr><td width="50%" valign="top">
+
+### 🧰 System & apps
+The **Windows power mode**, optionally following the Lenovo profile.
+**Keep awake**. Disk health.
+
+**Automation**: a profile and a refresh rate for battery and for mains, and a
+profile per game while it runs. What **starts with Windows**, and which apps
+are **keeping the RTX awake** in hybrid mode.
+
+</td><td width="50%" valign="top">
+
+### 🎛️ Tray panel & HUD
+The everyday switches above the clock, like a phone's Quick Settings: profile,
+full speed, dust cleaning, refresh rate, overdrive, Windows key, keyboard
+brightness.
+
+An **in-game overlay** with temperatures, clocks, fans and limits.
 
 </td></tr>
 </table>
+
+The interface follows **Windows' accent colour and light or dark mode** with a
+tonal palette built from the accent, and switches with it live.
 
 ---
 
@@ -151,9 +177,10 @@ cooling, never a cap on safety.
 |---|---|
 | `Ctrl`+`Alt`+`F1` | Quick panel; press again to cycle the profile |
 | `Ctrl`+`Alt`+`F2` | Open the window; press again to hide it |
+| `Ctrl`+`Alt`+`F3` | In-game overlay on and off |
 | `Fn`+`Q` | Raises the quick panel on the profile the firmware moved to |
 | `Fn`+`Space` | Cycles the keyboard's six lighting profiles |
-| `1` `2` `3` `4` | Switch page |
+| `1` to `7` | Switch page |
 
 `Fn`+`Q` and `Fn`+`Space` are not keys as far as Windows is concerned — the
 embedded controller handles them and they send no scancode. Every laptop event
@@ -233,6 +260,12 @@ All of it, with the measurements, is in
   limits with real ranges, and the probe already reads them. Writing them waits
   until the safety behaviour around it is as deliberate as the fan curve's.
 - **Panel controls.** `LENOVO_PANEL_METHOD` has no instance on this machine.
+- **Battery conservation and rapid charge.** Lenovo's energy driver
+  (`\\.\EnergyDrv`) is present on this machine, but the requests it takes have
+  not been verified here. Until they are, the battery is reported, not steered.
+- **Letting the RTX sleep.** The readings poll NVML every second, which can keep
+  the discrete GPU awake in hybrid mode. It should be asked only when Windows
+  says the GPU is already powered.
 
 ---
 

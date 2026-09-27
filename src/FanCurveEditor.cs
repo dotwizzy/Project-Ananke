@@ -204,6 +204,7 @@ class FanCurveEditor : Control
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(PixelUi.GroundOf(Parent));
         Rectangle p = Plot();
 
         // The accent, like every other control: a fixed teal ignored the

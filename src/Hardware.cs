@@ -1103,6 +1103,65 @@ static class Nvml
     [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetUtilizationRates")] static extern int Util(IntPtr d, out Utilization u);
     [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetClockInfo")] static extern int Clock(IntPtr d, int type, out uint c);
     [StructLayout(LayoutKind.Sequential)] struct Utilization { public uint gpu, memory; }
+    [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetPowerUsage")] static extern int Power(IntPtr d, out uint milliwatts);
+    [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetGraphicsRunningProcesses_v3")] static extern int GraphicsProcs(IntPtr d, ref uint count, [Out] ProcessInfo[] infos);
+    [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetComputeRunningProcesses_v3")] static extern int ComputeProcs(IntPtr d, ref uint count, [Out] ProcessInfo[] infos);
+    [StructLayout(LayoutKind.Sequential)] struct ProcessInfo { public uint pid; public ulong usedGpuMemory; public uint gpuInstanceId, computeInstanceId; }
+
+    // Opens NVML and takes a first power reading on the calling thread.
+    // Measured on the 83M0: when the first power reading came from a
+    // thread-pool thread, temperature and load worked but every power
+    // reading failed with NVML_ERROR_UNKNOWN (999) for the life of the
+    // process - opening NVML on the window's thread was not enough, the
+    // first power reading has to happen there too. After that all of them
+    // work from any thread. The window calls this at start.
+    public static void Start() { Prepare(); PowerWatts(); }
+
+    // Board power in watts, measured by the card, or -1.
+    //
+    // Measured on the 83M0: among readings of 13-15 W the driver now and then
+    // answers 1125, 1733 or 2736 W. A laptop RTX cannot draw that; the
+    // reading is thrown away and the last good one kept, the same way the
+    // clock is treated.
+    static double lastPower = -1;
+
+    public static double PowerWatts()
+    {
+        Prepare();
+        if (!ready) return -1;
+        try
+        {
+            uint mw;
+            if (Power(device, out mw) != 0) return lastPower;
+            double w = mw / 1000.0;
+            if (w >= 0 && w <= 250) lastPower = w;
+            return lastPower;
+        }
+        catch { return -1; }
+    }
+
+    // The processes holding the discrete GPU - what keeps it from sleeping in
+    // hybrid mode. Null when NVML is not there.
+    public static int[] Processes()
+    {
+        Prepare();
+        if (!ready) return null;
+        System.Collections.Generic.List<int> pids = new System.Collections.Generic.List<int>();
+        try
+        {
+            for (int kind = 0; kind < 2; kind++)
+            {
+                ProcessInfo[] list = new ProcessInfo[64];
+                uint count = (uint)list.Length;
+                int rc = kind == 0 ? GraphicsProcs(device, ref count, list) : ComputeProcs(device, ref count, list);
+                if (rc != 0) continue;
+                for (int i = 0; i < count && i < list.Length; i++)
+                    if (!pids.Contains((int)list[i].pid)) pids.Add((int)list[i].pid);
+            }
+        }
+        catch { return null; }
+        return pids.ToArray();
+    }
 
     static bool ready, attempted; static IntPtr device;
     static void Prepare()

@@ -16,7 +16,9 @@ if (-not (Test-Path $csc)) { throw "Compiler missing: $csc" }
          (Join-Path $root 'src\SpectrumKeyboard.cs'),
          (Join-Path $root 'src\LightingLibrary.cs'),
          (Join-Path $root 'src\ThermalGuard.cs'),
-         (Join-Path $root 'src\BentoWidget.cs'),
+         (Join-Path $root 'src\PowerMeter.cs'),
+         (Join-Path $root 'src\SystemTools.cs'),
+         (Join-Path $root 'src\Automation.cs'),
          (Join-Path $root 'tests\Tests.cs'))
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 
