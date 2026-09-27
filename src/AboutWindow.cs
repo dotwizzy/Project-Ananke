@@ -26,10 +26,10 @@ class AboutWindow : Form
     [DllImport("kernel32.dll")] static extern bool GetPhysicallyInstalledSystemMemory(out ulong kb);
 
     PictureBox badge;
-    Label title, motto, edition, privacy;
-    Card cardMachine, cardProgram;
-    DataRow[] machineRows, programRows;
-    PillButton buttonCopy, buttonClose;
+    PText title, motto, edition, privacy;
+    Surface cardMachine, cardProgram;
+    ListRow[] machineRows, programRows;
+    PButton buttonCopy, buttonClose;
 
     const float REF_W = 620f, REF_H = 560f;
 
@@ -62,31 +62,28 @@ class AboutWindow : Form
         badge = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom };
         try { badge.Image = Image.FromFile(Assets.File("logo.png")); } catch { }
 
-        title = new Label { Text = "Project Ananke", AutoSize = true, ForeColor = Theme.Text };
-        edition = new Label
-        {
-            Text = Version.Number + " — " + Version.Edition,
-            AutoSize = true, ForeColor = Theme.Purple
-        };
-        motto = new Label { Text = Version.Description, AutoSize = true, ForeColor = Theme.Faint };
+        title = new PText { TextSize = 28, Display = true };
+        title.Ink = delegate { return Theme.Text; };
+        title.Text = "Project Ananke";
+        edition = new PText { TextSize = 14, Semibold = true };
+        edition.Ink = delegate { return Theme.Purple; };
+        edition.Text = Version.Number + " — " + Version.Edition;
+        motto = new PText { TextSize = 13 };
+        motto.Text = Version.Description;
 
         Gather();
 
-        cardMachine = new Card { Title = "THIS MACHINE" };
+        cardMachine = Card("This machine");
         machineRows = Rows(cardMachine, machine);
-        cardProgram = new Card { Title = "ANANKE SUPPORT" };
+        cardProgram = Card("Ananke");
         programRows = Rows(cardProgram, program);
 
-        privacy = new Label
-        {
-            Text = "Privacy: serial number and personal files are not included.",
-            AutoSize = true,
-            ForeColor = Theme.Faint
-        };
+        privacy = new PText { TextSize = 12 };
+        privacy.Text = "Privacy: serial number and personal files are not included.";
 
-        buttonCopy = new PillButton { Caption = "Copy diagnostic summary" };
+        buttonCopy = new PButton { Caption = "Copy diagnostic summary", Kind = ButtonKind.Tonal };
         buttonCopy.Click += delegate { Copy(); };
-        buttonClose = new PillButton { Caption = "Close", Primary = true };
+        buttonClose = new PButton { Caption = "Close" };
         buttonClose.Click += delegate { Close(); };
 
         Controls.Add(badge); Controls.Add(title); Controls.Add(edition); Controls.Add(motto);
@@ -98,16 +95,24 @@ class AboutWindow : Form
         Arrange();
     }
 
-    static DataRow[] Rows(Card card, List<string[]> items)
+    static Surface Card(string title)
     {
-        DataRow[] rows = new DataRow[items.Count];
+        Surface s = new Surface { Title = title, TitleSize = 17, Radius = 24 };
+        s.Fill = delegate { return Theme.Card; };
+        return s;
+    }
+
+    static ListRow[] Rows(Surface card, List<string[]> items)
+    {
+        ListRow[] rows = new ListRow[items.Count];
         for (int i = 0; i < items.Count; i++)
         {
-            rows[i] = new DataRow
+            rows[i] = new ListRow
             {
-                Caption = items[i][0],
-                Value = items[i][1],
-                Divider = i < items.Count - 1
+                Title = items[i][0],
+                Trailing = RowTrailing.Value,
+                TrailingText = items[i][1],
+                Position = RowPosition.Middle
             };
             card.Controls.Add(rows[i]);
         }
@@ -302,50 +307,61 @@ class AboutWindow : Form
     {
         float s = 1f;
         try { if (IsHandleCreated) s = Math.Max(1f, GetDpiForWindow(Handle) / 96f); } catch { }
+        // At 200 % the window was taller than the screen and its buttons
+        // fell off the bottom. The scale gives way until it fits.
+        float natural = 116 + (58 + machineRows.Length * 40 + 12) + 12 + (58 + programRows.Length * 40 + 12) + 16 + 32 + 44 + 24 + 40;
+        try
+        {
+            float room = Screen.FromControl(this).WorkingArea.Height * 0.94f;
+            if (natural * s > room) s = Math.Max(0.6f, room / natural);
+        }
+        catch { }
         Func<float, int> S = delegate(float v) { return (int)Math.Round(v * s); };
 
         ClientSize = new Size(S(REF_W), S(REF_H));
 
+        BackColor = Theme.Background;
         badge.SetBounds(S(28), S(24), S(64), S(64));
-        title.Font = Px.B(24f * s);
-        title.Location = new Point(S(108), S(26));
-        edition.Font = Px.R(13f * s);
-        edition.Location = new Point(S(110), S(58));
-        motto.Font = Px.R(12f * s);
-        motto.Location = new Point(S(110), S(78));
+        Put(title, S(108), S(20), S(REF_W - 140), S(40), s);
+        Put(edition, S(110), S(60), S(REF_W - 140), S(20), s);
+        Put(motto, S(110), S(80), S(REF_W - 140), S(20), s);
 
-        int rowHeight = S(30), cardWidth = S(REF_W - 56);
+        int rowHeight = S(40), cardWidth = S(REF_W - 56);
 
-        int machineHeight = S(38) + machineRows.Length * rowHeight + S(10);
-        cardMachine.SetBounds(S(28), S(112), cardWidth, machineHeight);
+        int machineHeight = S(58) + machineRows.Length * rowHeight + S(12);
+        cardMachine.SetBounds(S(28), S(116), cardWidth, machineHeight);
         Place(machineRows, S, rowHeight, cardWidth, s);
 
-        int programHeight = S(38) + programRows.Length * rowHeight + S(10);
-        cardProgram.SetBounds(S(28), S(112) + machineHeight + S(14), cardWidth, programHeight);
+        int programHeight = S(58) + programRows.Length * rowHeight + S(12);
+        cardProgram.SetBounds(S(28), S(116) + machineHeight + S(12), cardWidth, programHeight);
         Place(programRows, S, rowHeight, cardWidth, s);
 
         cardMachine.Zoom = cardProgram.Zoom = s;
 
-        int privacyY = S(112) + machineHeight + S(14) + programHeight + S(14);
-        privacy.Font = Px.R(11f * s);
-        privacy.Location = new Point(S(30), privacyY);
+        int privacyY = S(116) + machineHeight + S(12) + programHeight + S(16);
+        Put(privacy, S(30), privacyY, S(REF_W - 60), S(18), s);
 
-        int buttonY = privacyY + S(30);
-        buttonClose.SetBounds(S(REF_W) - S(28) - S(120), buttonY, S(120), S(38));
-        buttonCopy.SetBounds(S(REF_W) - S(28) - S(120) - S(210) - S(10), buttonY, S(210), S(38));
-        buttonCopy.Zoom = buttonClose.Zoom = s;
+        int buttonY = privacyY + S(32);
+        Put(buttonClose, S(REF_W) - S(28) - S(120), buttonY, S(120), S(44), s);
+        Put(buttonCopy, S(REF_W) - S(28) - S(120) - S(250) - S(10), buttonY, S(250), S(44), s);
 
         // The window is exactly as tall as its contents, whatever they turned
         // out to be: a machine that reports fewer adapters gets a shorter box
         // rather than a gap at the bottom.
-        ClientSize = new Size(S(REF_W), buttonY + S(38) + S(24));
+        ClientSize = new Size(S(REF_W), buttonY + S(44) + S(24));
     }
 
-    static void Place(DataRow[] rows, Func<float, int> S, int rowHeight, int cardWidth, float s)
+    static void Put(PixelControl c, int x, int y, int w, int h, float s)
+    {
+        c.SetBounds(x, y, w, h);
+        c.Zoom = s;
+    }
+
+    static void Place(ListRow[] rows, Func<float, int> S, int rowHeight, int cardWidth, float s)
     {
         for (int i = 0; i < rows.Length; i++)
         {
-            rows[i].SetBounds(S(20), S(34) + i * rowHeight, cardWidth - S(40), rowHeight);
+            rows[i].SetBounds(S(4), S(54) + i * rowHeight, cardWidth - S(8), rowHeight);
             rows[i].Zoom = s;
         }
     }

@@ -130,10 +130,27 @@ static class DiskHealth
 {
     public class Disk
     {
-        public string Name = "", Id = "";
+        public string Name = "", Id = "", Serial = "";
+        public int Number = -1;
         public long SizeBytes;
         public string Health = "Unknown";   // Healthy, Warning, Unhealthy
         public int TemperatureC = -1, WearPercent = -1, PowerOnHours = -1;
+        public List<string> Volumes = new List<string>();   // "C: Windows"
+        public long FreeBytes = -1;
+
+        // The model as people write it: the firmware string with its
+        // underscores gone ("SKHynix_HFS001TEM4X182N" -> "SK hynix
+        // HFS001TEM4X182N"). No marketing name is guessed: the drive does not
+        // report one.
+        public string Model
+        {
+            get
+            {
+                string m = (Name ?? "").Replace('_', ' ').Trim();
+                if (m.StartsWith("SKHynix", StringComparison.OrdinalIgnoreCase)) m = "SK hynix" + m.Substring(7);
+                return m;
+            }
+        }
     }
 
     public static List<Disk> Read()
@@ -147,18 +164,48 @@ static class DiskHealth
                 Disk d = new Disk();
                 d.Id = Convert.ToString(o["DeviceId"]);
                 d.Name = Convert.ToString(o["FriendlyName"]);
+                d.Serial = Convert.ToString(o["SerialNumber"]).Trim().TrimEnd('.');
+                int number;
+                if (int.TryParse(d.Id, out number)) d.Number = number;
                 try { d.SizeBytes = Convert.ToInt64(o["Size"]); } catch { }
                 int h = -1;
                 try { h = Convert.ToInt32(o["HealthStatus"]); } catch { }
                 d.Health = h == 0 ? "Healthy" : h == 1 ? "Warning" : h == 2 ? "Unhealthy" : "Unknown";
-                // The storage stack can list one disk twice, with two device
-                // ids (measured on the 83M0). Name and size together say it is
-                // the same drive.
-                if (!disks.Exists(delegate(Disk x) { return x.Id == d.Id || (x.Name == d.Name && x.SizeBytes == d.SizeBytes); }))
-                    disks.Add(d);
+                // One entry per device id. Two drives of the same model and
+                // size are two drives: the 83M0 carries a pair of identical
+                // SK hynix SSDs, and 3.1.0 wrongly folded them into one.
+                if (!disks.Exists(delegate(Disk x) { return x.Id == d.Id; })) disks.Add(d);
             }
         }
         catch { }
+        // Which drive letters live on which disk, with their names and free
+        // space: what tells two identical drives apart for a person.
+        try
+        {
+            foreach (ManagementObject o in new ManagementObjectSearcher(scope, "SELECT DiskNumber, DriveLetter FROM MSFT_Partition").Get())
+            {
+                int number = Convert.ToInt32(o["DiskNumber"]);
+                char letter = Convert.ToChar(Convert.ToUInt16(o["DriveLetter"]));
+                if (letter == '\0' || !char.IsLetter(letter)) continue;
+                Disk d = disks.Find(delegate(Disk x) { return x.Number == number; });
+                if (d == null) continue;
+                string label = "";
+                try
+                {
+                    System.IO.DriveInfo drive = new System.IO.DriveInfo(letter + ":\\");
+                    if (drive.IsReady)
+                    {
+                        label = drive.VolumeLabel;
+                        d.FreeBytes = Math.Max(0, d.FreeBytes) + drive.AvailableFreeSpace;
+                    }
+                }
+                catch { }
+                d.Volumes.Add(letter + ":" + (label.Length > 0 ? " " + label : ""));
+            }
+        }
+        catch { }
+        disks.Sort(delegate(Disk a, Disk b) { return a.Number.CompareTo(b.Number); });
+
         try
         {
             foreach (ManagementObject o in new ManagementObjectSearcher(scope, "SELECT * FROM MSFT_StorageReliabilityCounter").Get())

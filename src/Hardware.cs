@@ -649,34 +649,40 @@ static class Firmware
 
     // ------------------------------------------------------------ battery care
     //
-    // Conservation mode and rapid charge are deliberately absent. The probe
-    // found no identifier for either on this machine: GetPowerChargeMode
-    // answers, but what its number means has not been measured, and the
-    // feature identifiers once written here for them were invented. On
-    // Lenovo machines these usually live in the Energy driver, not in this
-    // WMI channel - until that path is measured the program only reports the
-    // battery, it does not steer its charging.
+    // Conservation mode and rapid charge are not in this WMI channel: the
+    // identifiers once written here for them were invented. They live in
+    // Lenovo's energy driver - see BatteryCharge.
 
     // ------------------------------------------------------------ display overdrive
     //
-    // 0x001A0000 is in the probe report and reads back through
-    // GetFeatureValue. The GameZone OD methods are not: they were never seen
-    // answering on this machine, so they are not called.
+    // The panel overdrive has its own GameZone methods: IsSupportOD,
+    // GetODStatus and SetODStatus(Data), all three listed in the class's
+    // schema on the 83M0. 3.0.1 wrote feature 0x001A0000 instead, which
+    // reads back but which the firmware does not take as a switch - on the
+    // Legion, run elevated, every change came back refused. The GameZone
+    // pair is the switch; the feature value is only read when GameZone does
+    // not answer at all.
 
     public static bool SupportsOverdrive()
     {
+        int gz = Int(Call(GAMEZONE, "IsSupportOD", null), "Data", -1);
+        if (gz >= 0) return gz > 0;
         return FeatureValue(ID_OVERDRIVE) >= 0;
     }
 
     public static bool Overdrive()
     {
+        int gz = Int(Call(GAMEZONE, "GetODStatus", null), "Data", -1);
+        if (gz >= 0) return gz > 0;
         return FeatureValue(ID_OVERDRIVE) > 0;
     }
 
     // True only when the value reads back as written.
     public static bool SetOverdrive(bool on)
     {
-        SetFeatureValue(ID_OVERDRIVE, on ? 1 : 0);
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args["Data"] = on ? 1 : 0;
+        Call(GAMEZONE, "SetODStatus", args);
         return Overdrive() == on;
     }
 
@@ -1441,5 +1447,170 @@ class DustCycle
             if (timer != null) { try { timer.Dispose(); } catch { } timer = null; }
         }
         if (pending != null) pending();
+    }
+}
+
+// Whether the discrete GPU is powered, asked of Windows rather than of the
+// GPU.
+//
+// Measured on the 83M0: one NVML reading takes the RTX out of D3 for about a
+// second. Reading it every second, as 3.1.0 did, kept it awake for good -
+// P0, 13 W on the board with nothing using it. Windows keeps each device's
+// most recent power state in the device registry (SPDRP_DEVICE_POWER_DATA),
+// and reading that touches nothing on the card. NVML is asked only when this
+// says D0.
+static class DiscreteGpu
+{
+    [DllImport("setupapi.dll", SetLastError = true)]
+    static extern IntPtr SetupDiGetClassDevs(ref Guid classGuid, IntPtr enumerator, IntPtr parent, int flags);
+    [DllImport("setupapi.dll", SetLastError = true)]
+    static extern bool SetupDiEnumDeviceInfo(IntPtr set, int index, ref DeviceInfo info);
+    [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool SetupDiGetDeviceRegistryProperty(IntPtr set, ref DeviceInfo info, int property,
+                                                        out int type, byte[] buffer, int size, out int needed);
+    [DllImport("setupapi.dll")]
+    static extern bool SetupDiDestroyDeviceInfoList(IntPtr set);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct DeviceInfo { public int cbSize; public Guid ClassGuid; public int DevInst; public IntPtr Reserved; }
+
+    const int DIGCF_PRESENT = 2, SPDRP_HARDWAREID = 1, SPDRP_DEVICE_POWER_DATA = 0x1E;
+    static Guid DISPLAY = new Guid("4d36e968-e325-11ce-bfc1-08002be10318");
+
+    // 0 for D0 (powered) up to 3 for D3 (off), -1 when there is no NVIDIA
+    // adapter or Windows does not say.
+    public static int PowerState()
+    {
+        IntPtr set = IntPtr.Zero;
+        try
+        {
+            set = SetupDiGetClassDevs(ref DISPLAY, IntPtr.Zero, IntPtr.Zero, DIGCF_PRESENT);
+            if (set == IntPtr.Zero || set.ToInt64() == -1) return -1;
+            DeviceInfo info = new DeviceInfo();
+            info.cbSize = Marshal.SizeOf(typeof(DeviceInfo));
+            for (int i = 0; SetupDiEnumDeviceInfo(set, i, ref info); i++)
+            {
+                byte[] id = new byte[1024];
+                int type, needed;
+                if (!SetupDiGetDeviceRegistryProperty(set, ref info, SPDRP_HARDWAREID, out type, id, id.Length, out needed)) continue;
+                string hardware = System.Text.Encoding.Unicode.GetString(id, 0, Math.Max(0, needed));
+                if (hardware.IndexOf("VEN_10DE", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                byte[] data = new byte[64];
+                if (!SetupDiGetDeviceRegistryProperty(set, ref info, SPDRP_DEVICE_POWER_DATA, out type, data, data.Length, out needed)
+                    || needed < 8) return -1;
+                // CM_POWER_DATA: size, then the most recent DEVICE_POWER_STATE
+                // (1 = D0 ... 4 = D3).
+                int state = BitConverter.ToInt32(data, 4);
+                return state >= 1 && state <= 4 ? state - 1 : -1;
+            }
+            return -1;
+        }
+        catch { return -1; }
+        finally { if (set != IntPtr.Zero && set.ToInt64() != -1) SetupDiDestroyDeviceInfoList(set); }
+    }
+
+    // Powered, or not known to be off: an unknown state is treated as awake
+    // so the readings do not silently stop on a machine that does not say.
+    public static bool Awake()
+    {
+        int s = PowerState();
+        return s != 1 && s != 2 && s != 3;
+    }
+}
+
+// Battery charging mode - normal, rapid charge or conservation - through
+// Lenovo's energy driver, \\.\EnergyDrv, the path Lenovo Vantage uses.
+//
+// The requests are the ones Lenovo Legion Toolkit sends (GPL-3.0, see
+// CREDITS): IOCTL 0x831020F8, 0xFF to read, 3 / 5 to turn conservation on
+// and off, 7 / 8 for rapid charge. Checked on the 83M0: the read answers
+// without elevation, 0x10860A00, which decodes to Normal - the same mode
+// Vantage has on record in the registry. Every write is read back.
+static class BatteryCharge
+{
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool DeviceIoControl(IntPtr handle, uint code, ref uint input, int inputSize, out uint output, int outputSize, out int returned, IntPtr overlapped);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
+
+    const uint IOCTL_CHARGE_MODE = 0x831020F8;
+    const uint READ = 0xFF;
+    public const int UNKNOWN = -1, NORMAL = 0, RAPID = 1, CONSERVATION = 2;
+
+    // The driver's answer, in the byte order it comes in: what it says.
+    public static int Decode(uint raw)
+    {
+        uint s = (raw >> 24) | ((raw >> 8) & 0xFF00) | ((raw << 8) & 0xFF0000) | (raw << 24);
+        if (((s >> 17) & 1) != 0) return ((s >> 26) & 1) != 0 ? RAPID : NORMAL;
+        if (((s >> 29) & 1) != 0) return CONSERVATION;
+        return UNKNOWN;
+    }
+
+    // The requests that take the battery from one mode to another. Rapid
+    // charge and conservation exclude each other, so leaving one is part of
+    // entering the other.
+    public static uint[] Codes(int from, int to)
+    {
+        switch (to)
+        {
+            case CONSERVATION: return from == RAPID ? new uint[] { 0x8, 0x3 } : new uint[] { 0x3 };
+            case NORMAL: return from == CONSERVATION ? new uint[] { 0x5 } : new uint[] { 0x8 };
+            case RAPID: return from == CONSERVATION ? new uint[] { 0x5, 0x7 } : new uint[] { 0x7 };
+            default: return new uint[0];
+        }
+    }
+
+    static bool Send(uint input, out uint output)
+    {
+        output = 0;
+        IntPtr h = CreateFile(@"\\.\EnergyDrv", 0x1 | 0x2, 3, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
+        if (h == IntPtr.Zero || h.ToInt64() == -1) return false;
+        try { int returned; return DeviceIoControl(h, IOCTL_CHARGE_MODE, ref input, 4, out output, 4, out returned, IntPtr.Zero); }
+        finally { CloseHandle(h); }
+    }
+
+    public static int Get()
+    {
+        try { uint raw; return Send(READ, out raw) ? Decode(raw) : UNKNOWN; }
+        catch { return UNKNOWN; }
+    }
+
+    // True when the mode reads back as asked.
+    public static bool Set(int mode)
+    {
+        try
+        {
+            int now = Get();
+            if (now == UNKNOWN) return false;
+            if (now == mode) return true;
+            foreach (uint code in Codes(now, mode))
+            {
+                uint ignored;
+                if (!Send(code, out ignored)) return false;
+            }
+            for (int i = 0; i < 10; i++)
+            {
+                if (Get() == mode) { Remember(mode); return true; }
+                System.Threading.Thread.Sleep(50);
+            }
+            return false;
+        }
+        catch { return false; }
+    }
+
+    // Vantage keeps the mode in the registry and puts it back at start-up;
+    // left alone, it would undo a change made here at the next boot.
+    static void Remember(int mode)
+    {
+        try
+        {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                       @"Software\Lenovo\VantageService\AddinData\IdeaNotebookAddin", true))
+                if (k != null && k.GetValue("BatteryChargeMode") != null)
+                    k.SetValue("BatteryChargeMode", mode == CONSERVATION ? "Storage" : mode == RAPID ? "Quick" : "Normal");
+        }
+        catch { }
     }
 }

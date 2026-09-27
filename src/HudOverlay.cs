@@ -180,7 +180,9 @@ class HudOverlay : Form
                 int[] gpuB = Firmware.GpuPowerBudget();
                 if (gpuB != null) s.GpuLimit = gpuB[0];
 
-                double[] nv = Nvml.Read();
+                // A sleeping RTX is left asleep: an overlay that woke it every
+                // second would cost more battery than the game.
+                double[] nv = DiscreteGpu.Awake() ? Nvml.Read() : null;
                 if (nv != null)
                 {
                     if (nv[0] > 0) s.GpuTemp = nv[0];
