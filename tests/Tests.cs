@@ -19,6 +19,7 @@ static class Tests
         Meters();
         SystemToolsLogic();
         AutomationLogic();
+        ChargeAndDevices();
 
         Console.WriteLine();
         Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
@@ -275,6 +276,41 @@ static class Tests
               && back.RefreshOnBattery == 0 && back.Apps.Count == 1 && back.Apps[0].Value == 2);
         AutomationRules junk = AutomationRules.Parse("enabled=1\nprofile.mains=9\napp=broken\nnonsense\napp=game.exe:7\n");
         Check("bad lines are ignored", junk.Enabled && junk.ProfileOnMains == -1 && junk.Apps.Count == 0);
+    }
+
+    static void ChargeAndDevices()
+    {
+        // 0x10860A00 is what the 83M0's energy driver answered, in Normal.
+        Check("driver answer of this machine reads as normal", BatteryCharge.Decode(0x10860A00) == BatteryCharge.NORMAL);
+        Check("conservation bit reads as conservation", BatteryCharge.Decode(0x00000020) == BatteryCharge.CONSERVATION);
+        Check("charging with rapid bit reads as rapid", BatteryCharge.Decode(0x00000204) == BatteryCharge.RAPID);
+        Check("no known bit reads as unknown", BatteryCharge.Decode(0) == BatteryCharge.UNKNOWN);
+        Check("conservation from normal is one request", Same(BatteryCharge.Codes(BatteryCharge.NORMAL, BatteryCharge.CONSERVATION), new int[] { 3 }));
+        Check("conservation from rapid leaves rapid first", Same(BatteryCharge.Codes(BatteryCharge.RAPID, BatteryCharge.CONSERVATION), new int[] { 8, 3 }));
+        Check("rapid from conservation leaves conservation first", Same(BatteryCharge.Codes(BatteryCharge.CONSERVATION, BatteryCharge.RAPID), new int[] { 5, 7 }));
+        Check("normal from conservation turns it off", Same(BatteryCharge.Codes(BatteryCharge.CONSERVATION, BatteryCharge.NORMAL), new int[] { 5 }));
+        int charge = BatteryCharge.Get();
+        Check("energy driver reads as a known mode or nothing", charge >= -1 && charge <= 2);
+
+        DiskHealth.Disk disk = new DiskHealth.Disk();
+        disk.Name = "SKHynix_HFS001TEM4X182N";
+        Check("disk model is written the way people write it", disk.Model == "SK hynix HFS001TEM4X182N");
+        System.Collections.Generic.List<DiskHealth.Disk> disks = DiskHealth.Read();
+        bool distinct = true;
+        for (int i = 0; i < disks.Count; i++)
+            for (int j = i + 1; j < disks.Count; j++)
+                if (disks[i].Id == disks[j].Id) distinct = false;
+        Check("every disk is listed once, identical models included", distinct);
+
+        int state = DiscreteGpu.PowerState();
+        Check("discrete GPU power state is D0 to D3 or unknown", state >= -1 && state <= 3);
+    }
+
+    static bool Same(uint[] a, int[] b)
+    {
+        if (a == null || b == null || a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++) if (a[i] != (uint)b[i]) return false;
+        return true;
     }
 
     static bool Same(int[] a, int[] b)

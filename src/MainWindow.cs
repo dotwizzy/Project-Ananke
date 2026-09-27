@@ -93,6 +93,7 @@ class MainWindow : Form
     Surface cardMode, cardScreen, cardBattery, noteGraphicsBox;
     ButtonGroup selGraphics, selRefresh;
     PText noteGraphics, labRefresh, labRefreshNote, batteryPercent, batteryState, batteryHealth, noteBattery, labGpuSection;
+    ListRow rowConservation, rowRapid;
     ListRow toggleOverdrive;
     ESlider sliderBrightness;
     BatteryGauge batteryGauge;
@@ -625,10 +626,13 @@ class MainWindow : Form
         batteryState = new PText { TextSize = 15 };
         batteryHealth = new PText { TextSize = 14, Wrap = true };
         batteryHealth.Ink = delegate { return Theme.Text; };
+        // One at a time, as in Vantage: turning one on turns the other off.
+        rowConservation = new ListRow { Title = "Conservation", Subtitle = "Stops charging early to spare the battery", Trailing = RowTrailing.Switch };
+        rowConservation.Toggled += delegate(object s, bool on) { SetChargeMode(on ? BatteryCharge.CONSERVATION : BatteryCharge.NORMAL); };
+        rowRapid = new ListRow { Title = "Rapid charge", Subtitle = "Charges faster, warmer", Trailing = RowTrailing.Switch };
+        rowRapid.Toggled += delegate(object s, bool on) { SetChargeMode(on ? BatteryCharge.RAPID : BatteryCharge.NORMAL); };
         noteBattery = new PText { TextSize = 13, Wrap = true };
-        noteBattery.Text = "Conservation and rapid charge aren't supported yet: the switch for them "
-                         + "hasn't been verified on this machine.";
-        Add(cardBattery, batteryGauge, batteryPercent, batteryState, batteryHealth, noteBattery);
+        Add(cardBattery, batteryGauge, batteryPercent, batteryState, batteryHealth, rowConservation, rowRapid, noteBattery);
 
         labGpuSection = new PText { TextSize = 14, Semibold = true };
         labGpuSection.Ink = delegate { return Theme.Purple; };
@@ -896,8 +900,10 @@ class MainWindow : Form
         Put(batteryGauge, pad, S(62), S(56), S(96), z);
         Put(batteryPercent, S(96), S(58), cw - S(120), S(60), z);
         Put(batteryState, S(98), S(120), cw - S(122), S(22), z);
-        Put(batteryHealth, pad, S(176), cw - 2 * pad, S(44), z);
-        Put(noteBattery, pad, S(226), cw - 2 * pad, S(60), z);
+        Put(batteryHealth, pad, S(166), cw - 2 * pad, S(22), z);
+        Put(rowConservation, S(4), S(194), cw - S(8), S(62), z);
+        Put(rowRapid, S(4), S(256), cw - S(8), S(62), z);
+        Put(noteBattery, pad, S(322), cw - 2 * pad, S(20), z);
 
         Put(labGpuSection, rx + S(20), y3 + S(6), rw - S(40), S(22), z);
         ListRow[] rows = { rowGpuTemp, rowGpuLoad, rowGpuClock, rowGpuPower };
@@ -944,6 +950,22 @@ class MainWindow : Form
     }
 
     // ------------------------------------------------------- small actions
+
+    void SetChargeMode(int mode)
+    {
+        string[] names = { "Normal charging", "Rapid charge", "Conservation" };
+        if (BatteryCharge.Set(mode))
+        {
+            lastChargeMode = mode;
+            Osd(names[mode] + (mode == BatteryCharge.NORMAL ? "" : " on"));
+        }
+        else
+        {
+            lastChargeMode = BatteryCharge.Get();
+            Osd("The battery did not take " + names[mode].ToLower());
+        }
+        Sample();
+    }
 
     void SetWinKeyLock(bool locked)
     {
@@ -1108,18 +1130,25 @@ class MainWindow : Form
         foreach (ListRow r in diskRows) { cardDisks.Controls.Remove(r); r.Dispose(); }
         diskRows.Clear();
         List<DiskHealth.Disk> disks = DiskHealth.Read();
-        for (int i = 0; i < disks.Count && i < 4; i++)
+        int shownDisks = Math.Min(disks.Count, 4);
+        for (int i = 0; i < shownDisks; i++)
         {
             DiskHealth.Disk d = disks[i];
             string detail = d.Health;
             if (d.TemperatureC > 0) detail += " · " + d.TemperatureC + " °C";
             if (d.WearPercent >= 0) detail += " · wear " + d.WearPercent + "%";
-            if (d.PowerOnHours >= 0) detail += " · " + d.PowerOnHours + " h";
+            // The model names the drive; the letters, volume names and free
+            // space tell two identical ones apart.
+            string where = d.Volumes.Count > 0 ? string.Join(", ", d.Volumes.ToArray()) : "no drive letter";
+            string space = d.FreeBytes >= 0
+                ? string.Format("{0:N0} GB free of {1:N0}", d.FreeBytes / 1e9, d.SizeBytes / 1e9)
+                : string.Format("{0:N0} GB", d.SizeBytes / 1e9);
             ListRow row = new ListRow
             {
-                Title = d.Name, Subtitle = string.Format("{0:N0} GB", d.SizeBytes / 1e9), Glyph = "disk", Raised = true,
+                Title = d.Model,
+                Subtitle = where + " · " + space + (d.Number >= 0 ? " · disk " + d.Number : ""), Glyph = "disk", Raised = true,
                 Trailing = RowTrailing.Value, TrailingText = detail,
-                Position = disks.Count == 1 ? RowPosition.Single : i == 0 ? RowPosition.First : i == disks.Count - 1 || i == 3 ? RowPosition.Last : RowPosition.Middle
+                Position = shownDisks == 1 ? RowPosition.Single : i == 0 ? RowPosition.First : i == shownDisks - 1 ? RowPosition.Last : RowPosition.Middle
             };
             diskRows.Add(row);
             cardDisks.Controls.Add(row);
@@ -1155,11 +1184,13 @@ class MainWindow : Form
 
         foreach (ListRow r in dgpuRows) { cardDgpu.Controls.Remove(r); r.Dispose(); }
         dgpuRows.Clear();
-        int[] pids = Nvml.Processes();
+        // Asking NVML for its processes would wake a sleeping RTX just to
+        // report that nothing is using it.
+        int[] pids = DiscreteGpu.Awake() ? Nvml.Processes() : new int[0];
         if (pids == null)
             AddDgpuRow("The NVIDIA driver does not answer", "", -1);
         else if (pids.Length == 0)
-            AddDgpuRow("Nothing", "The RTX can sleep", -1);
+            AddDgpuRow("Nothing", DiscreteGpu.Awake() ? "The RTX can go to sleep" : "The RTX is asleep", -1);
         else
             foreach (int pid in pids)
             {
@@ -1609,6 +1640,8 @@ class MainWindow : Form
         public int RefreshRate, DustCleanRemaining;
         public bool WantSystem;
         public double CpuWatts = -1, GpuWatts = -1;
+        public bool GpuAwake = true;
+        public int ChargeMode = BatteryCharge.UNKNOWN;
         public PowerMeter.BatteryInfo BatteryDetail;
         public int Brightness = -1, WinMode = -1;
     }
@@ -1617,6 +1650,7 @@ class MainWindow : Form
     int batteryTick;
     bool batteryRead;
     PowerMeter.BatteryInfo lastBattery;
+    int lastChargeMode = BatteryCharge.UNKNOWN;
 
     void Sample()
     {
@@ -1645,7 +1679,9 @@ class MainWindow : Form
                 d.WireProfile = Firmware.WireProfile();
                 d.CpuBudget = Firmware.CpuPowerBudget();
                 d.GpuBudget = Firmware.GpuPowerBudget();
-                d.Gpu = Nvml.Read();
+                // NVML only for a GPU that is already on: asking wakes it.
+                d.GpuAwake = DiscreteGpu.Awake();
+                d.Gpu = d.GpuAwake ? Nvml.Read() : null;
                 d.Ram = Sys.Ram();
                 d.Disk = Sys.Disk();
                 d.Battery = Sys.Battery();
@@ -1659,10 +1695,16 @@ class MainWindow : Form
                 d.DustCleaning = Firmware.Dust.Running;
                 d.DustCleanRemaining = Firmware.Dust.Remaining;
                 d.CpuWatts = PowerMeter.CpuWatts();
-                d.GpuWatts = Nvml.PowerWatts();
+                d.GpuWatts = d.GpuAwake ? Nvml.PowerWatts() : -1;
                 // The battery answers four WMI queries; every fifth second is
                 // plenty for figures that move this slowly.
-                if (batteryTick++ % 5 == 0 || !batteryRead) { lastBattery = PowerMeter.Battery(); batteryRead = true; }
+                if (batteryTick++ % 5 == 0 || !batteryRead)
+                {
+                    lastBattery = PowerMeter.Battery();
+                    lastChargeMode = BatteryCharge.Get();
+                    batteryRead = true;
+                }
+                d.ChargeMode = lastChargeMode;
                 d.BatteryDetail = lastBattery;
                 if (system) d.WinMode = PowerMode.Get();
 
@@ -1765,10 +1807,10 @@ class MainWindow : Form
                 quickPanel.Refresh(profile, rpmLine, quickCpu, quickGpu, quickFans, quickBattery);
 
             string cpuT = cpuTemp > 0 ? (int)Math.Round(cpuTemp) + "°" : "--";
-            string gpuT = gpuTemp > 0 ? (int)Math.Round(gpuTemp) + "°" : "--";
+            string gpuT = gpuTemp > 0 ? (int)Math.Round(gpuTemp) + "°" : !d.GpuAwake ? "off" : "--";
             string rpm = fans == null ? "--" : Math.Max(cpuFanShown, gpuFan).ToString();
             string cpuW = d.CpuWatts >= 0 ? Math.Round(d.CpuWatts) + " W" : "--";
-            string gpuW = d.GpuWatts >= 0 ? Math.Round(d.GpuWatts) + " W" : "--";
+            string gpuW = !d.GpuAwake ? "asleep" : d.GpuWatts >= 0 ? Math.Round(d.GpuWatts) + " W" : "--";
             int highRate = DisplaySettings.Choice(refreshRates, true);
             bool high = highRate > 0 && d.RefreshRate >= highRate;
             PowerMeter.BatteryInfo bi = d.BatteryDetail;
@@ -1879,10 +1921,13 @@ class MainWindow : Form
                 if (sliderBrightness.Enabled != d.Brightness >= 0) { sliderBrightness.Enabled = d.Brightness >= 0; sliderBrightness.Invalidate(); }
                 if (d.Brightness >= 0 && !sliderBrightness.Dragging) sliderBrightness.SetValue(d.Brightness);
 
-                rowGpuTemp.Set("", false, gpu != null && gpu[0] > 0 ? (int)Math.Round(gpu[0]) + " °C" : "--");
-                rowGpuLoad.Set("", false, gpu != null ? (int)Math.Round(gpu[1]) + "%" : "--");
+                // Asleep is a state, not a missing reading: in hybrid mode the
+                // RTX spends most of its time there, and that is the point.
+                string asleep = "Asleep, drawing nothing";
+                rowGpuTemp.Set(d.GpuAwake ? "" : asleep, false, !d.GpuAwake ? "--" : gpu != null && gpu[0] > 0 ? (int)Math.Round(gpu[0]) + " °C" : "--");
+                rowGpuLoad.Set("", false, !d.GpuAwake ? "0%" : gpu != null ? (int)Math.Round(gpu[1]) + "%" : "--");
                 rowGpuClock.Set("", false, gpu != null && gpu[2] > 0 ? Ghz(gpu[2]) : "--");
-                rowGpuPower.Set("", false, gpuW);
+                rowGpuPower.Set("", false, d.GpuAwake ? gpuW : "0 W");
 
                 batteryGauge.Set(d.Battery[0] >= 0 ? (int)Math.Round(d.Battery[0]) : -1, bi.Charging);
                 batteryPercent.Say(batteryValue);
@@ -1890,8 +1935,14 @@ class MainWindow : Form
                 if (!double.IsNaN(bi.Watts) && bi.Watts > 0.1) flow = string.Format(" · drawing {0:N1} W", bi.Watts);
                 else if (!double.IsNaN(bi.Watts) && bi.Watts < -0.1) flow = string.Format(" · charging at {0:N1} W", -bi.Watts);
                 batteryState.Say(d.Battery[0] < 0 ? "--" : (onMains ? "Plugged in" : "On battery") + flow);
+                bool chargeKnown = d.ChargeMode != BatteryCharge.UNKNOWN;
+                foreach (ListRow r in new ListRow[] { rowConservation, rowRapid })
+                    if (r.Enabled != chargeKnown) { r.Enabled = chargeKnown; r.Invalidate(); }
+                rowConservation.Set(rowConservation.Subtitle, d.ChargeMode == BatteryCharge.CONSERVATION, "");
+                rowRapid.Set(rowRapid.Subtitle, d.ChargeMode == BatteryCharge.RAPID, "");
+                noteBattery.Say(chargeKnown ? "" : "Lenovo's energy driver does not answer on this machine.");
                 batteryHealth.Say(bi.DesignMWh > 0 && bi.FullMWh > 0
-                    ? string.Format("Holds {0:N1} of {1:N1} Wh it was built for ({2:N0}%) · {3} cycles",
+                    ? string.Format("Holds {0:N1} of {1:N1} Wh it was designed for ({2:N0}%) · {3} cycles",
                                     bi.FullMWh / 1000.0, bi.DesignMWh / 1000.0, bi.HealthPercent, bi.Cycles)
                     : "Battery health not reported");
             }

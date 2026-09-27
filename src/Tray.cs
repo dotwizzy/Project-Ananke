@@ -292,9 +292,9 @@ class Toast : Form
         try { zoom = Math.Max(1f, GetDpiForWindow(Handle) / 96f); } catch { zoom = 1f; }
 
         int width, height;
-        using (Font f = Px.R(15f * zoom))
+        using (Font f = PFont.Text(15f * zoom))
         using (Graphics g = CreateGraphics())
-            width = (int)g.MeasureString(text, f).Width + (int)(56 * zoom);
+            width = (int)g.MeasureString(text, f).Width + (int)(64 * zoom);
         height = (int)(52 * zoom);
         width = Math.Max((int)(220 * zoom), width);
 
@@ -303,30 +303,31 @@ class Toast : Form
         SetBounds(area.X + (area.Width - width) / 2,
                   area.Bottom - height - (int)(96 * zoom), width, height);
 
-        BackColor = Theme.Card;
+        BackColor = Theme.PrimaryContainer;
         if (!Visible) Show();
         Invalidate();
         life.Stop();
         life.Start();
     }
 
+    // The Material snackbar: a tonal block with the accent's dot, in the
+    // window family's own typeface.
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        // Filled edge to edge: the window is a rectangle that Windows rounds a
+        // little, and a pill drawn inside it would leave four corners of
+        // another colour.
+        g.Clear(Theme.PrimaryContainer);
 
-        using (System.Drawing.Drawing2D.GraphicsPath path = Theme.Rounded(r, r.Height / 2))
-        using (SolidBrush b = new SolidBrush(Theme.Card))
-        using (Pen pen = new Pen(Theme.Edge))
-        { g.FillPath(b, path); g.DrawPath(pen, path); }
-
-        int d = (int)(9 * zoom), x = (int)(20 * zoom);
+        int d = (int)(10 * zoom), x = (int)(22 * zoom);
         using (SolidBrush b = new SolidBrush(Theme.Purple))
             g.FillEllipse(b, x, (Height - d) / 2, d, d);
 
-        using (Font f = Px.R(15f * zoom))
-        using (SolidBrush b = new SolidBrush(Theme.Text))
+        using (Font f = PFont.Text(15f * zoom))
+        using (SolidBrush b = new SolidBrush(Theme.OnPrimaryContainer))
             g.DrawString(message, f, b,
                          new RectangleF(x + d + (int)(12 * zoom), 0,
                                         Width - x - d - (int)(28 * zoom), Height),
