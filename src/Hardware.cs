@@ -72,6 +72,8 @@ static class Firmware
     public const uint ID_FAN_FULL_SPEED  = 0x04020000;
     public const uint ID_IGPU_MODE       = 0x00010000;
     public const uint ID_SUPPORTED_MODES = 0x00070000;
+    public const uint ID_OVERDRIVE       = 0x001A0000;
+    public const uint ID_POWER_CHARGE    = 0x03010001;
 
     // Per-profile budgets. Base value, to be combined with the profile byte.
     public const uint BASE_CPU_SHORT_TERM   = 0x01010000;
@@ -230,6 +232,58 @@ static class Firmware
     {
         SetFeatureValue(ID_FAN_FULL_SPEED, on ? 1 : 0);
     }
+
+    public static int CpuFanRpm { get { int[] f = FanSpeeds(); return f != null ? f[0] : 0; } }
+    public static int GpuFanRpm { get { int[] f = FanSpeeds(); return f != null ? f[1] : 0; } }
+
+    public static bool SetCapability(uint id, uint value)
+    {
+        return SetFeatureValue(id, (int)value);
+    }
+
+    // --------------------------------------------------------- dust cleaning
+
+    static System.Threading.Timer dustCleanTimer;
+    static DateTime dustCleanEndTime = DateTime.MinValue;
+
+    public static bool IsDustCleaning
+    {
+        get { return DateTime.UtcNow < dustCleanEndTime; }
+    }
+
+    public static int DustCleanRemaining
+    {
+        get
+        {
+            if (!IsDustCleaning) return 0;
+            int s = (int)Math.Ceiling((dustCleanEndTime - DateTime.UtcNow).TotalSeconds);
+            return Math.Max(0, s);
+        }
+    }
+
+    public static void StartDustCleaning(int seconds = 30)
+    {
+        FanFullSpeed(true);
+        dustCleanEndTime = DateTime.UtcNow.AddSeconds(seconds);
+        if (dustCleanTimer != null) { try { dustCleanTimer.Dispose(); } catch { } }
+        dustCleanTimer = new System.Threading.Timer(delegate
+        {
+            FanFullSpeed(false);
+            dustCleanEndTime = DateTime.MinValue;
+        }, null, seconds * 1000, System.Threading.Timeout.Infinite);
+    }
+
+    public static void StopDustCleaning()
+    {
+        if (dustCleanTimer != null)
+        {
+            try { dustCleanTimer.Dispose(); } catch { }
+            dustCleanTimer = null;
+        }
+        dustCleanEndTime = DateTime.MinValue;
+        FanFullSpeed(false);
+    }
+
 
     // --------------------------------------------------------- performance
 
@@ -620,6 +674,79 @@ static class Firmware
         Dictionary<string, object> args = new Dictionary<string, object>();
         args["Data"] = locked ? 1 : 0;
         Call(GAMEZONE, "SetTPStatus", args);
+    }
+
+    // ------------------------------------------------------------ battery & charge
+
+    public const uint ID_CONSERVATION_MODE = 0x03010001;
+    public const uint ID_RAPID_CHARGE      = 0x03010002;
+
+    // 1 Normal, 2 Rapid Charge, 3 Conservation Mode, -1 unknown
+    public static int PowerChargeMode()
+    {
+        int mode = Int(Call(GAMEZONE, "GetPowerChargeMode", null), "Data", -1);
+        if (mode > 0) return mode;
+        if (FeatureValue(ID_CONSERVATION_MODE) == 1) return 3;
+        if (FeatureValue(ID_RAPID_CHARGE) == 1) return 2;
+        return 1;
+    }
+
+    public static bool ConservationMode()
+    {
+        return PowerChargeMode() == 3;
+    }
+
+    public static void SetConservationMode(bool on)
+    {
+        if (on)
+        {
+            SetFeatureValue(ID_RAPID_CHARGE, 0);
+            SetFeatureValue(ID_CONSERVATION_MODE, 1);
+        }
+        else
+        {
+            SetFeatureValue(ID_CONSERVATION_MODE, 0);
+        }
+    }
+
+    public static bool RapidCharge()
+    {
+        return PowerChargeMode() == 2;
+    }
+
+    public static void SetRapidCharge(bool on)
+    {
+        if (on)
+        {
+            SetFeatureValue(ID_CONSERVATION_MODE, 0);
+            SetFeatureValue(ID_RAPID_CHARGE, 1);
+        }
+        else
+        {
+            SetFeatureValue(ID_RAPID_CHARGE, 0);
+        }
+    }
+
+    // ------------------------------------------------------------ display overdrive
+
+    public static bool SupportsOverdrive()
+    {
+        return Int(Call(GAMEZONE, "IsSupportOD", null), "Data", 0) > 0 || Capabilities.Known(ID_OVERDRIVE);
+    }
+
+    public static bool Overdrive()
+    {
+        int status = Int(Call(GAMEZONE, "GetODStatus", null), "Data", -1);
+        if (status >= 0) return status > 0;
+        return FeatureValue(ID_OVERDRIVE) > 0;
+    }
+
+    public static void SetOverdrive(bool on)
+    {
+        Dictionary<string, object> args = new Dictionary<string, object>();
+        args["Data"] = on ? 1 : 0;
+        Call(GAMEZONE, "SetODStatus", args);
+        SetFeatureValue(ID_OVERDRIVE, on ? 1 : 0);
     }
 
     // ------------------------------------------------------------- presence
@@ -1135,3 +1262,114 @@ static class DisplayAdapter
         return state;
     }
 }
+
+// Win32 dynamic refresh rate enumeration and switching (60Hz / 165Hz)
+static class DisplaySettings
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public struct DEVMODE
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmDeviceName;
+        public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+        public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+        public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmFormName;
+        public short dmLogPixels, dmBitsPerPel;
+        public int dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+        public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+    }
+
+    const int ENUM_CURRENT_SETTINGS = -1;
+    const int CDS_UPDATEREGISTRY = 0x01;
+    const int DISP_CHANGE_SUCCESSFUL = 0;
+    const int DM_DISPLAYFREQUENCY = 0x400000;
+
+    [DllImport("user32.dll", CharSet = CharSet.Ansi)]
+    static extern int EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE devMode);
+
+    [DllImport("user32.dll", CharSet = CharSet.Ansi)]
+    static extern int ChangeDisplaySettingsEx(string lpszDeviceName, ref DEVMODE lpDevMode, IntPtr hwnd, int dwflags, IntPtr lParam);
+
+    public static int CurrentRefreshRate()
+    {
+        DEVMODE dm = new DEVMODE();
+        dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        if (EnumDisplaySettings(null, ENUM_CURRENT_SETTINGS, ref dm) != 0)
+        {
+            return dm.dmDisplayFrequency;
+        }
+        return 0;
+    }
+
+    public static int[] SupportedRefreshRates()
+    {
+        List<int> rates = new List<int>();
+        DEVMODE dm = new DEVMODE();
+        dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        if (EnumDisplaySettings(null, ENUM_CURRENT_SETTINGS, ref dm) == 0) return new int[] { 60 };
+
+        int width = dm.dmPelsWidth;
+        int height = dm.dmPelsHeight;
+        int i = 0;
+
+        DEVMODE testMode = new DEVMODE();
+        testMode.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        while (EnumDisplaySettings(null, i, ref testMode) != 0)
+        {
+            if (testMode.dmPelsWidth == width && testMode.dmPelsHeight == height)
+            {
+                int hz = testMode.dmDisplayFrequency;
+                if (hz > 0 && !rates.Contains(hz)) rates.Add(hz);
+            }
+            i++;
+        }
+        rates.Sort();
+        if (rates.Count == 0) rates.Add(60);
+        return rates.ToArray();
+    }
+
+    public static bool SetRefreshRate(int hz)
+    {
+        DEVMODE dm = new DEVMODE();
+        dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        if (EnumDisplaySettings(null, ENUM_CURRENT_SETTINGS, ref dm) == 0) return false;
+
+        dm.dmDisplayFrequency = hz;
+        dm.dmFields = DM_DISPLAYFREQUENCY;
+        int result = ChangeDisplaySettingsEx(null, ref dm, IntPtr.Zero, CDS_UPDATEREGISTRY, IntPtr.Zero);
+        return result == DISP_CHANGE_SUCCESSFUL;
+    }
+}
+
+// AMD CPU Overclocking & Precision Boost Overdrive telemetry
+static class AmdOc
+{
+    public struct Status
+    {
+        public bool Available;
+        public int BoostClockLimitMhz;
+        public int CurveOptimizerOffset;
+    }
+
+    public static Status Read()
+    {
+        Status s = new Status();
+        try
+        {
+            ManagementObjectSearcher search = new ManagementObjectSearcher(
+                @"root\WMI", "SELECT * FROM LENOVO_CPU_OVERCLOCKING_DATA");
+            foreach (ManagementObject row in search.Get())
+            {
+                s.Available = true;
+                uint tuneId = Convert.ToUInt32(row["Tuneid"]);
+                if (tuneId == 1095582722) s.BoostClockLimitMhz = 200;
+                else if (tuneId == 1095582723) s.CurveOptimizerOffset = 0;
+            }
+        }
+        catch { }
+        return s;
+    }
+}
+

@@ -206,7 +206,7 @@ class FanCurveEditor : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         Rectangle p = Plot();
 
-        Color line = Enabled ? Theme.Purple : Theme.Faint;
+        Color line = Enabled ? Color.FromArgb(140, 235, 230) : Color.FromArgb(80, 160, 160);
 
         // Horizontal rules with the rpm they stand for. Four of them: one per
         // level would be a cage, none would leave the curve floating.
@@ -265,10 +265,10 @@ class FanCurveEditor : Control
             List<PointF> area = new List<PointF>(points);
             area.Add(new PointF(points[points.Length - 1].X, p.Bottom));
             area.Add(new PointF(points[0].X, p.Bottom));
-            using (SolidBrush b = new SolidBrush(Color.FromArgb(Enabled ? 46 : 20, line)))
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(Enabled ? 35 : 15, line)))
                 g.FillPolygon(b, area.ToArray());
 
-            using (Pen pen = new Pen(line, Math.Max(1.8f, 2.2f * Zoom)))
+            using (Pen pen = new Pen(line, Math.Max(2f, 2.5f * Zoom)))
             {
                 pen.LineJoin = LineJoin.Round;
                 g.DrawLines(pen, points);
@@ -277,9 +277,9 @@ class FanCurveEditor : Control
 
         for (int i = 0; i < points.Length; i++)
         {
-            float d = (i == hover || i == dragging) ? 11f * Zoom : 8f * Zoom;
-            using (SolidBrush b = new SolidBrush(Theme.Card))
-            using (Pen pen = new Pen(line, Math.Max(1.6f, 2f * Zoom)))
+            float d = (i == hover || i == dragging) ? 12f * Zoom : 8.5f * Zoom;
+            using (SolidBrush b = new SolidBrush(line))
+            using (Pen pen = new Pen(Color.White, 1.5f * Zoom))
             {
                 g.FillEllipse(b, points[i].X - d / 2, points[i].Y - d / 2, d, d);
                 g.DrawEllipse(pen, points[i].X - d / 2, points[i].Y - d / 2, d, d);

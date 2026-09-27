@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.0.0 — 27 September 2026 — Ultimate Control Center (Bento Edition)
+
+- **Bento Fusion Home Dashboard:** Modular, responsive Bento grid combining telemetry, power modes, cooling, display, battery care, and keyboard quick controls into a unified Windows 11 Fluent aesthetic.
+- **Customizable & Pinnable Widgets:** Each Bento card features interactive pinning (`📌`) with persistent layout configuration across restarts.
+- **Dust Cleaning Cycle (30s):** One-click hardware dust purge running fans at maximum speed with live countdown and auto-disarm.
+- **Dynamic Refresh Rate Switching:** Instant switching between 60 Hz and 165 Hz natively via Win32 without reboot.
+- **Display Overdrive (OD):** Direct firmware toggle for screen pixel response overdrive (`0x001A0000`).
+- **Battery Care Suite:** Native Conservation Mode (80% charge ceiling to protect battery lifespan) and Rapid Charge support.
+- **In-Game HUD Overlay (`Shift + F2`):** Ultra-lightweight, semi-transparent topmost OSD monitoring FPS, temperatures, power budgets, clocks, and fan speeds in real-time during gaming.
+- **AMD Ryzen 7 260 Telemetry:** Native query of Precision Boost Overdrive (PBO) boost limits and Curve Optimizer registers.
+- **5-Page Navigation:** Streamlined sidebar with Dashboard, Performance, Cooling Tuning, Keyboard RGB Studio, and Display & Battery pages.
+- **Hardware-independent test suite:** Expanded to 35 automated tests covering refresh rates, dust cycle countdown, and widget persistence.
+
 ## 2.1.0 — 27 September 2026
 
 - The full decorative palette now follows the Windows 11 accent colour, with

@@ -13,6 +13,9 @@ static class Tests
         LightingFiles();
         ThermalWatchdog();
         ThemePalette();
+        DisplayAndRefresh();
+        DustCleanCycle();
+        BentoPersistence();
 
         Console.WriteLine();
         Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
@@ -92,6 +95,35 @@ static class Tests
               && Theme.AccentStrong.ToArgb() != Theme.Purple.ToArgb());
         Check("selection surface is derived from the accent",
               Theme.Selected.ToArgb() != Color.FromArgb(64, 46, 106).ToArgb());
+    }
+
+    static void DisplayAndRefresh()
+    {
+        int[] rates = DisplaySettings.SupportedRefreshRates();
+        Check("supported refresh rates detected", rates != null && rates.Length > 0);
+        if (rates != null && rates.Length > 0)
+        {
+            Check("rates contains 60Hz", Array.IndexOf(rates, 60) >= 0);
+            Check("rates are positive", rates[0] > 0);
+        }
+    }
+
+    static void DustCleanCycle()
+    {
+        Check("dust clean is initially stopped", !Firmware.IsDustCleaning && Firmware.DustCleanRemaining == 0);
+        Firmware.StartDustCleaning(10);
+        Check("dust clean active after start", Firmware.IsDustCleaning);
+        Check("dust clean countdown remaining > 0", Firmware.DustCleanRemaining > 0 && Firmware.DustCleanRemaining <= 10);
+        Firmware.StopDustCleaning();
+        Check("dust clean stopped after stop", !Firmware.IsDustCleaning && Firmware.DustCleanRemaining == 0);
+    }
+
+    static void BentoPersistence()
+    {
+        var pinned = BentoLayoutConfig.LoadPinned();
+        Check("default bento pinned widgets loaded", pinned.Count >= 6);
+        Check("hero telemetry widget is pinned by default", pinned.Contains("hero_telemetry"));
+        Check("power modes widget is pinned by default", pinned.Contains("power_modes"));
     }
 
     static bool Same(int[] a, int[] b)

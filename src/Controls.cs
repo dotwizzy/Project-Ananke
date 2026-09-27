@@ -581,6 +581,7 @@ class ProfileList : Control
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.SetClip(ClientRectangle);
 
         int rowHeight = RowHeight;
         int first = Math.Max(0, scroll / rowHeight);
@@ -734,7 +735,7 @@ class StatusPill : Control
 // blades cannot: the symmetry is odd, so no rotation of it lands on that
 // shape. The housing circle helps too, by reading as a fan straight away
 // rather than as loose blades.
-enum Glyph { None, Fan }
+enum Glyph { None, Fan, Home, Display }
 
 class NavIcon : Control
 {
@@ -764,6 +765,9 @@ class NavIcon : Control
         Color ink = Active ? Theme.Text : Color.FromArgb(115, Theme.Text);
 
         if (Symbol == Glyph.Fan) { DrawFan(g, ink); return; }
+        if (Symbol == Glyph.Home) { DrawHome(g, ink); return; }
+        if (Symbol == Glyph.Display) { DrawDisplay(g, ink); return; }
+
 
         if (Img != null)
         {
@@ -836,4 +840,368 @@ class NavIcon : Control
         return new PointF(cx + (float)Math.Cos(angle) * radius,
                           cy + (float)Math.Sin(angle) * radius);
     }
+
+    void DrawHome(Graphics g, Color ink)
+    {
+        float d = 16f * Zoom;
+        float cx = Width / 2f, cy = Height / 2f;
+        float hw = d / 2f, hh = d / 2f;
+        using (Pen pen = new Pen(ink, Math.Max(1.4f, 1.6f * Zoom)))
+        {
+            PointF[] roof = new PointF[]
+            {
+                new PointF(cx - hw, cy + 1f * Zoom),
+                new PointF(cx, cy - hh),
+                new PointF(cx + hw, cy + 1f * Zoom)
+            };
+            g.DrawLines(pen, roof);
+            g.DrawRectangle(pen, cx - hw * 0.7f, cy + 1f * Zoom, hw * 1.4f, hh * 0.85f);
+        }
+    }
+
+    void DrawDisplay(Graphics g, Color ink)
+    {
+        float d = 16f * Zoom;
+        float cx = Width / 2f, cy = Height / 2f;
+        float hw = d / 2f, hh = d * 0.35f;
+        using (Pen pen = new Pen(ink, Math.Max(1.4f, 1.6f * Zoom)))
+        {
+            g.DrawRectangle(pen, cx - hw, cy - hh - 2f * Zoom, hw * 2f, hh * 2f);
+            g.DrawLine(pen, cx, cy + hh - 2f * Zoom, cx, cy + hh + 3f * Zoom);
+            g.DrawLine(pen, cx - 4f * Zoom, cy + hh + 3f * Zoom, cx + 4f * Zoom, cy + hh + 3f * Zoom);
+        }
+    }
 }
+
+// -------------------------------------------------------------------------
+// FluentSlider: smooth modern slider with live value pill, track and thumb
+// -------------------------------------------------------------------------
+class FluentSlider : Control
+{
+    public string Caption = "";
+    public string Unit = "";
+    public int Min = 0;
+    public int Max = 100;
+    public int Value = 50;
+    public int Step = 1;
+    public Color Accent = Theme.Purple;
+    public float Zoom = 1f;
+    public bool ShowValuePill = true;
+    public event EventHandler<int> ValueChanged;
+
+    bool dragging = false;
+    bool hovering = false;
+
+    public FluentSlider()
+    {
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+        Cursor = Cursors.Hand;
+        Height = 48;
+    }
+
+    public void SetValue(int v)
+    {
+        int clamped = Math.Max(Min, Math.Min(Max, v));
+        if (Step > 1) clamped = Min + (int)Math.Round((double)(clamped - Min) / Step) * Step;
+        if (Value != clamped)
+        {
+            Value = clamped;
+            Invalidate();
+        }
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left)
+        {
+            dragging = true;
+            UpdateFromMouse(e.X);
+        }
+        base.OnMouseDown(e);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        hovering = true;
+        if (dragging) UpdateFromMouse(e.X);
+        else Invalidate();
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (dragging)
+        {
+            dragging = false;
+            Invalidate();
+            if (ValueChanged != null) ValueChanged(this, Value);
+        }
+        base.OnMouseUp(e);
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        hovering = false;
+        dragging = false;
+        Invalidate();
+        base.OnMouseLeave(e);
+    }
+
+    void UpdateFromMouse(int mouseX)
+    {
+        float pad = 12f * Zoom;
+        float trackW = Math.Max(10f, Width - pad * 2);
+        float relX = Math.Max(0f, Math.Min(trackW, mouseX - pad));
+        float frac = relX / trackW;
+        int newVal = Min + (int)Math.Round(frac * (Max - Min));
+        if (Step > 1) newVal = Min + (int)Math.Round((double)(newVal - Min) / Step) * Step;
+        newVal = Math.Max(Min, Math.Min(Max, newVal));
+        if (newVal != Value)
+        {
+            Value = newVal;
+            Invalidate();
+            if (ValueChanged != null) ValueChanged(this, Value);
+        }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+
+        // Caption on top left
+        using (Font f = Px.R(12f * Zoom))
+        using (SolidBrush b = new SolidBrush(Theme.RowName))
+        {
+            g.DrawString(Caption, f, b, 4f * Zoom, 2f * Zoom);
+        }
+
+        // Value pill on top right
+        if (ShowValuePill)
+        {
+            string valStr = Value.ToString() + (string.IsNullOrEmpty(Unit) ? "" : " " + Unit);
+            using (Font f = Px.B(11f * Zoom))
+            {
+                SizeF sz = g.MeasureString(valStr, f);
+                int pillW = (int)Math.Max(38f * Zoom, sz.Width + 14f * Zoom);
+                int pillH = (int)(20f * Zoom);
+                Rectangle pillR = new Rectangle(Width - pillW - (int)(4f * Zoom), (int)(1f * Zoom), pillW, pillH);
+                using (GraphicsPath pp = Theme.Rounded(pillR, 6))
+                using (SolidBrush pb = new SolidBrush(Theme.Tile))
+                using (Pen pen = new Pen(Theme.Edge))
+                {
+                    g.FillPath(pb, pp);
+                    g.DrawPath(pen, pp);
+                }
+                using (SolidBrush tb = new SolidBrush(Theme.Text))
+                {
+                    StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    g.DrawString(valStr, f, tb, pillR, sf);
+                }
+            }
+        }
+
+        // Track and thumb
+        float pad = 12f * Zoom;
+        float trackY = 32f * Zoom;
+        float trackH = 5f * Zoom;
+        float trackW = Math.Max(10f, Width - pad * 2);
+
+        RectangleF trackRect = new RectangleF(pad, trackY - trackH / 2f, trackW, trackH);
+        using (GraphicsPath tp = Theme.Rounded(Rectangle.Round(trackRect), (int)(trackH / 2f)))
+        using (SolidBrush tb = new SolidBrush(Theme.Track))
+        {
+            g.FillPath(tb, tp);
+        }
+
+        float frac = (Max > Min) ? (float)(Value - Min) / (Max - Min) : 0f;
+        frac = Math.Max(0f, Math.Min(1f, frac));
+        float fillW = trackW * frac;
+
+        if (fillW > 2f)
+        {
+            RectangleF fillRect = new RectangleF(pad, trackY - trackH / 2f, fillW, trackH);
+            using (GraphicsPath fp = Theme.Rounded(Rectangle.Round(fillRect), (int)(trackH / 2f)))
+            using (SolidBrush fb = new SolidBrush(Accent))
+            {
+                g.FillPath(fb, fp);
+            }
+        }
+
+        // Thumb
+        float thumbX = pad + fillW;
+        float thumbR = (dragging || hovering) ? 8f * Zoom : 6.5f * Zoom;
+        RectangleF thumbRect = new RectangleF(thumbX - thumbR, trackY - thumbR, thumbR * 2, thumbR * 2);
+
+        if (dragging || hovering)
+        {
+            using (SolidBrush glow = new SolidBrush(Color.FromArgb(60, Accent)))
+                g.FillEllipse(glow, thumbX - thumbR * 1.5f, trackY - thumbR * 1.5f, thumbR * 3, thumbR * 3);
+        }
+
+        using (SolidBrush wb = new SolidBrush(Color.White))
+        using (Pen pen = new Pen(Accent, 2f * Zoom))
+        {
+            g.FillEllipse(wb, thumbRect);
+            g.DrawEllipse(pen, thumbRect);
+        }
+    }
+}
+
+// -------------------------------------------------------------------------
+// VisualKeyboardMap: realistic 1:1 vector keyboard rendering (matching keyboard-rgb.jpg)
+// -------------------------------------------------------------------------
+class VisualKeyboardMap : Control
+{
+    public float Zoom = 1f;
+    public Color[] KeyColors = null;
+    public int ActiveEffect = 0; // 0=Wave, 1=Static, 2=Pulse, etc.
+    public Color SelectedColor = Color.FromArgb(186, 225, 255); // Pastel Blue #BAE1FF
+
+    static readonly Color[] PastelRainbow =
+    {
+        Color.FromArgb(255, 179, 186), // Pastel Pink
+        Color.FromArgb(255, 223, 186), // Pastel Peach
+        Color.FromArgb(255, 255, 186), // Pastel Yellow
+        Color.FromArgb(186, 255, 201), // Pastel Mint
+        Color.FromArgb(186, 225, 255), // Pastel Blue
+        Color.FromArgb(218, 186, 255), // Pastel Lavender
+        Color.FromArgb(255, 186, 243)  // Pastel Rose
+    };
+
+    struct KeyDef
+    {
+        public string Label;
+        public float WidthUnits;
+        public KeyDef(string l, float w) { Label = l; WidthUnits = w; }
+    }
+
+    static readonly KeyDef[][] KeyMatrix = new KeyDef[][]
+    {
+        new KeyDef[] {
+            new KeyDef("Esc", 1f), new KeyDef("F1", 1f), new KeyDef("F2", 1f), new KeyDef("F3", 1f),
+            new KeyDef("F4", 1f), new KeyDef("F5", 1f), new KeyDef("F6", 1f), new KeyDef("F7", 1f),
+            new KeyDef("F8", 1f), new KeyDef("F9", 1f), new KeyDef("F10", 1f), new KeyDef("F11", 1f),
+            new KeyDef("F12", 1f), new KeyDef("Ins", 1f), new KeyDef("Del", 1f), new KeyDef("Home", 1f),
+            new KeyDef("End", 1f), new KeyDef("PgUp", 1f), new KeyDef("PgDn", 1f)
+        },
+        new KeyDef[] {
+            new KeyDef("~", 1f), new KeyDef("1", 1f), new KeyDef("2", 1f), new KeyDef("3", 1f),
+            new KeyDef("4", 1f), new KeyDef("5", 1f), new KeyDef("6", 1f), new KeyDef("7", 1f),
+            new KeyDef("8", 1f), new KeyDef("9", 1f), new KeyDef("0", 1f), new KeyDef("-", 1f),
+            new KeyDef("=", 1f), new KeyDef("Backspace", 2f), new KeyDef("Num", 1f), new KeyDef("/", 1f),
+            new KeyDef("*", 1f), new KeyDef("-", 1f)
+        },
+        new KeyDef[] {
+            new KeyDef("Tab", 1.5f), new KeyDef("Q", 1f), new KeyDef("W", 1f), new KeyDef("E", 1f),
+            new KeyDef("R", 1f), new KeyDef("T", 1f), new KeyDef("Y", 1f), new KeyDef("U", 1f),
+            new KeyDef("I", 1f), new KeyDef("O", 1f), new KeyDef("P", 1f), new KeyDef("[", 1f),
+            new KeyDef("]", 1f), new KeyDef("\\", 1.5f), new KeyDef("7", 1f), new KeyDef("8", 1f),
+            new KeyDef("9", 1f), new KeyDef("+", 1f)
+        },
+        new KeyDef[] {
+            new KeyDef("Caps", 1.75f), new KeyDef("A", 1f), new KeyDef("S", 1f), new KeyDef("D", 1f),
+            new KeyDef("F", 1f), new KeyDef("G", 1f), new KeyDef("H", 1f), new KeyDef("J", 1f),
+            new KeyDef("K", 1f), new KeyDef("L", 1f), new KeyDef(";", 1f), new KeyDef("'", 1f),
+            new KeyDef("Enter", 2.25f), new KeyDef("4", 1f), new KeyDef("5", 1f), new KeyDef("6", 1f)
+        },
+        new KeyDef[] {
+            new KeyDef("Shift", 2.25f), new KeyDef("Z", 1f), new KeyDef("X", 1f), new KeyDef("C", 1f),
+            new KeyDef("V", 1f), new KeyDef("B", 1f), new KeyDef("N", 1f), new KeyDef("M", 1f),
+            new KeyDef(",", 1f), new KeyDef(".", 1f), new KeyDef("/", 1f), new KeyDef("Shift", 1.75f),
+            new KeyDef("▲", 1f), new KeyDef("1", 1f), new KeyDef("2", 1f), new KeyDef("3", 1f),
+            new KeyDef("Enter", 1f)
+        },
+        new KeyDef[] {
+            new KeyDef("Ctrl", 1.25f), new KeyDef("Fn", 1.25f), new KeyDef("Win", 1.25f), new KeyDef("Alt", 1.25f),
+            new KeyDef("Space", 5.5f), new KeyDef("Alt", 1.25f), new KeyDef("Ctrl", 1.25f),
+            new KeyDef("◄", 1f), new KeyDef("▼", 1f), new KeyDef("►", 1f), new KeyDef("0", 2f), new KeyDef(".", 1f)
+        }
+    };
+
+    public VisualKeyboardMap()
+    {
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+        BackColor = Theme.Card;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+
+        // Rounded keyboard chassis frame
+        Rectangle chassis = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (GraphicsPath cp = Theme.Rounded(chassis, 14))
+        using (SolidBrush cb = new SolidBrush(Color.FromArgb(18, 19, 26)))
+        using (Pen pen = new Pen(Color.FromArgb(42, 45, 60), 1.5f))
+        {
+            g.FillPath(cb, cp);
+            g.DrawPath(pen, cp);
+        }
+
+        float padX = 14f * Zoom;
+        float padY = 12f * Zoom;
+        float gap = 3.5f * Zoom;
+        float rowH = (Height - padY * 2 - gap * 5) / 6f;
+
+        float maxUnits = 19.5f;
+        float unitW = (Width - padX * 2 - gap * (maxUnits - 1)) / maxUnits;
+
+        for (int r = 0; r < KeyMatrix.Length; r++)
+        {
+            float curX = padX;
+            float curY = padY + r * (rowH + gap);
+
+            for (int k = 0; k < KeyMatrix[r].Length; k++)
+            {
+                KeyDef kd = KeyMatrix[r][k];
+                float kw = kd.WidthUnits * unitW + (kd.WidthUnits - 1) * gap;
+                RectangleF kr = new RectangleF(curX, curY, kw, rowH);
+
+                // Compute key lighting color based on effect & position
+                Color keyColor = SelectedColor;
+                if (ActiveEffect == 0) // Rainbow Wave
+                {
+                    int cIdx = (int)((curX / (float)Width) * PastelRainbow.Length + r) % PastelRainbow.Length;
+                    keyColor = PastelRainbow[Math.Abs(cIdx)];
+                }
+                else if (ActiveEffect == 1) // Static
+                {
+                    keyColor = SelectedColor;
+                }
+                else if (ActiveEffect == 5) // Off
+                {
+                    keyColor = Color.FromArgb(28, 30, 40);
+                }
+
+                // Draw Keycap
+                using (GraphicsPath kp = Theme.Rounded(Rectangle.Round(kr), Math.Max(3, (int)(4 * Zoom))))
+                using (SolidBrush kb = new SolidBrush(keyColor))
+                using (Pen kpPen = new Pen(Color.FromArgb(40, 0, 0, 0), 1f))
+                {
+                    g.FillPath(kb, kp);
+                    g.DrawPath(kpPen, kp);
+                }
+
+                // Draw Key Legend (Dark text for pastel keys)
+                using (Font kf = Px.B(Math.Max(7f, rowH * 0.36f)))
+                using (SolidBrush textBrush = new SolidBrush(ActiveEffect == 5 ? Theme.Faint : Color.FromArgb(25, 25, 35)))
+                {
+                    StringFormat sf = new StringFormat
+                    {
+                        Alignment = StringAlignment.Center,
+                        LineAlignment = StringAlignment.Center,
+                        FormatFlags = StringFormatFlags.NoWrap
+                    };
+                    g.DrawString(kd.Label, kf, textBrush, kr, sf);
+                }
+
+                curX += kw + gap;
+            }
+        }
+    }
+}
+
