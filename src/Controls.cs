@@ -338,7 +338,7 @@ class Toggle : Control
 
         int d = h - (int)(8 * Zoom);
         int cx = On ? lever.Right - d - (int)(4 * Zoom) : lever.X + (int)(4 * Zoom);
-        using (SolidBrush b = new SolidBrush(On ? Color.White : Theme.Faint))
+        using (SolidBrush b = new SolidBrush(On ? Theme.OnPrimary : Theme.Faint))
             g.FillEllipse(b, cx, lever.Y + (h - d) / 2, d, d);
 
         if (Divider)
@@ -524,7 +524,7 @@ class ProfileList : Control
         SetStyle(ControlStyles.Selectable, true);
     }
 
-    int RowHeight { get { return (int)(46 * Zoom); } }
+    int RowHeight { get { return (int)(58 * Zoom); } }
 
     public void Load(string[] names, string[] details, int[][] swatches)
     {
@@ -581,6 +581,8 @@ class ProfileList : Control
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        g.Clear(PixelUi.GroundOf(Parent));
         g.SetClip(ClientRectangle);
 
         int rowHeight = RowHeight;
@@ -592,19 +594,23 @@ class ProfileList : Control
             int y = i * rowHeight - scroll;
             Rectangle row = new Rectangle(0, y, Width - (int)(10 * Zoom), rowHeight - 2);
 
-            if (i == Selected || i == hover)
-                using (GraphicsPath path = Theme.Rounded(row, (int)(9 * Zoom)))
-                using (SolidBrush b = new SolidBrush(i == Selected ? Theme.Selected : Theme.Tile))
+            // The Pixel list: the chosen row becomes a tonal block with a
+            // check, the others only light up under the pointer.
+            bool chosen = i == Selected;
+            if (chosen || i == hover)
+                using (GraphicsPath path = Theme.Rounded(row, (int)(16 * Zoom)))
+                using (SolidBrush b = new SolidBrush(chosen ? Theme.PrimaryContainer : Theme.Tile))
                     g.FillPath(b, path);
 
-            using (Font f = Px.R(14f * Zoom))
-            using (SolidBrush b = new SolidBrush(Theme.Text))
-                g.DrawString(Names[i], f, b, row.X + 14 * Zoom, y + 5 * Zoom);
+            Color ink = chosen ? Theme.OnPrimaryContainer : Theme.Text;
+            using (Font f = PFont.Text(15f * Zoom))
+            using (SolidBrush b = new SolidBrush(ink))
+                g.DrawString(Names[i], f, b, row.X + 16 * Zoom, y + 7 * Zoom);
 
             if (i < Details.Length)
-                using (Font f = Px.R(11f * Zoom))
-                using (SolidBrush b = new SolidBrush(Theme.Faint))
-                    g.DrawString(Details[i], f, b, row.X + 14 * Zoom, y + rowHeight * 0.52f);
+                using (Font f = PFont.Text(12f * Zoom))
+                using (SolidBrush b = new SolidBrush(chosen ? Color.FromArgb(210, ink) : Theme.Faint))
+                    g.DrawString(Details[i], f, b, row.X + 16 * Zoom, y + rowHeight * 0.54f);
 
             // The colours as dots on the right. A hex triplet is a fact; a
             // dot is the colour.
@@ -672,7 +678,7 @@ class PillButton : Control
         using (Pen pen = new Pen(Theme.Edge))
         { g.FillPath(b, path); g.DrawPath(pen, path); }
 
-        Color ink = !Enabled ? Theme.Faint : (Primary ? Color.White : Theme.Text);
+        Color ink = !Enabled ? Theme.Faint : (Primary ? Theme.OnPrimary : Theme.Text);
         using (Font f = Px.R(13f * Zoom))
         using (SolidBrush b = new SolidBrush(ink))
             g.DrawString(Caption, f, b, r, new StringFormat

@@ -16,6 +16,9 @@ static class Tests
         DisplayAndRefresh();
         DustCleanCycle();
         CustomLimits();
+        Meters();
+        SystemToolsLogic();
+        AutomationLogic();
 
         Console.WriteLine();
         Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
@@ -85,16 +88,55 @@ static class Tests
         Check("stock profile clears watchdog state", !guard.Observe(97, Firmware.WIRE_BALANCED));
     }
 
+    static double HueGap(Color a, Color b)
+    {
+        double d = Math.Abs(Tonal.Hue(a) - Tonal.Hue(b)) % 360;
+        return d > 180 ? 360 - d : d;
+    }
+
+    // Every accent Windows might hand over, in both modes: the text roles
+    // must stay readable (WCAG AA 4.5:1, body text 7:1) and the scheme must
+    // keep the accent's hue.
     static void ThemePalette()
     {
-        Color accent = Color.FromArgb(255, 102, 0);
-        Theme.Apply(false, accent);
-        Check("Windows accent becomes the primary colour", Theme.Purple.ToArgb() == accent.ToArgb());
-        Check("accent palette provides distinct tonal variants",
-              Theme.AccentSoft.ToArgb() != Theme.Purple.ToArgb()
-              && Theme.AccentStrong.ToArgb() != Theme.Purple.ToArgb());
-        Check("selection surface is derived from the accent",
-              Theme.Selected.ToArgb() != Color.FromArgb(64, 46, 106).ToArgb());
+        Color[] seeds =
+        {
+            Color.FromArgb(255, 102, 0),   // orange
+            Color.FromArgb(0, 120, 212),   // Windows default blue
+            Color.FromArgb(16, 124, 16),   // green
+            Color.FromArgb(0, 32, 96),     // very dark navy
+            Color.FromArgb(255, 230, 0),   // yellow, the hard one on white
+            Color.FromArgb(128, 128, 128)  // grey, no hue at all
+        };
+        string[] names = { "orange", "blue", "green", "navy", "yellow", "grey" };
+        for (int i = 0; i < seeds.Length; i++)
+        {
+            foreach (bool light in new bool[] { false, true })
+            {
+                Theme.Apply(light, seeds[i]);
+                string tag = names[i] + (light ? " light" : " dark");
+                bool readable =
+                    Tonal.Contrast(Theme.Text, Theme.Background) >= 7
+                    && Tonal.Contrast(Theme.Text, Theme.Card) >= 7
+                    && Tonal.Contrast(Theme.Faint, Theme.Background) >= 4.5
+                    && Tonal.Contrast(Theme.Faint, Theme.Card) >= 4.5
+                    && Tonal.Contrast(Theme.OnPrimary, Theme.Purple) >= 4.5
+                    && Tonal.Contrast(Theme.OnPrimaryContainer, Theme.PrimaryContainer) >= 4.5
+                    && Tonal.Contrast(Theme.Text, Theme.Selected) >= 4.5
+                    && Tonal.Contrast(Theme.OnTertiaryContainer, Theme.TertiaryContainer) >= 4.5
+                    && Tonal.Contrast(Theme.Purple, Theme.Background) >= 3;
+                Check("theme " + tag + " is readable", readable);
+                if (i != 5)
+                    Check("theme " + tag + " keeps the accent hue",
+                          HueGap(Theme.Purple, seeds[i]) < 15 && HueGap(Theme.Selected, seeds[i]) < 25);
+            }
+        }
+        Theme.Apply(false, Color.FromArgb(255, 102, 0));
+        Check("dark surfaces stay dark", Tonal.Contrast(Theme.Background, Color.Black) < 1.3);
+        Theme.Apply(true, Color.FromArgb(255, 102, 0));
+        Check("light surfaces stay light", Tonal.Contrast(Theme.Background, Color.White) < 1.1);
+        Check("tones are ordered", Tonal.Contrast(Tonal.Tone(30, 40, 10), Color.Black)
+                                   < Tonal.Contrast(Tonal.Tone(30, 40, 50), Color.Black));
     }
 
     static void DisplayAndRefresh()
@@ -168,6 +210,71 @@ static class Tests
         Check("gpu budget moved to nearest choice", Capabilities.Nearest(ctgp, 84) == 80);
 
         Check("fixed setting refused", !Capabilities.Accepts(new Capabilities.Limit(), 0));
+    }
+
+    static void Meters()
+    {
+        // 55 W for 4 s is 220 J, 220 / 3.6e-9 pWh.
+        long e = (long)(220 / 3.6e-9);
+        Check("energy counter becomes watts", Math.Abs(PowerMeter.WattsFromEnergy(1000, 1000 + e, 4) - 55) < 0.01);
+        Check("counter going backwards is no reading", PowerMeter.WattsFromEnergy(5000, 4000, 1) < 0);
+        Check("interval too short is no reading", PowerMeter.WattsFromEnergy(0, 100, 0.05) < 0);
+
+        PowerMeter.BatteryInfo b = new PowerMeter.BatteryInfo();
+        b.DesignMWh = 80000; b.FullMWh = 84570;
+        Check("new battery shows no wear", b.WearPercent == 0 && Math.Abs(b.HealthPercent - 105.7) < 0.1);
+        b.FullMWh = 68000;
+        Check("worn battery shows its wear", Math.Abs(b.WearPercent - 15) < 0.01);
+        b.DesignMWh = 0;
+        Check("unknown design capacity is no reading", b.WearPercent < 0);
+    }
+
+    static void SystemToolsLogic()
+    {
+        Check("startup entry without flag is enabled", StartupApps.IsEnabled(null));
+        Check("startup flag 02 is enabled", StartupApps.IsEnabled(new byte[] { 2, 0, 0, 0 }));
+        Check("startup flag 03 is disabled", !StartupApps.IsEnabled(new byte[] { 3, 0, 0, 0 }));
+        Check("startup flag 06 is enabled", StartupApps.IsEnabled(new byte[] { 6, 0, 0, 0 }));
+        byte[] off = StartupApps.Flag(false, new DateTime(2026, 9, 27, 12, 0, 0, DateTimeKind.Utc));
+        Check("disable flag is what Task Manager writes", off.Length == 12 && off[0] == 3
+              && BitConverter.ToInt64(off, 4) == new DateTime(2026, 9, 27, 12, 0, 0, DateTimeKind.Utc).ToFileTimeUtc());
+        Check("enable flag round-trips", StartupApps.IsEnabled(StartupApps.Flag(true, DateTime.Now)));
+
+        Check("power mode guids map back", PowerMode.IndexOf(PowerMode.BestEfficiency) == 0
+              && PowerMode.IndexOf(PowerMode.Balanced) == 1 && PowerMode.IndexOf(PowerMode.BestPerformance) == 2);
+        Check("quiet profile wants efficiency", PowerMode.ForProfile(0) == 0);
+        Check("custom profile wants performance", PowerMode.ForProfile(4) == 2);
+        int mode = PowerMode.Get();
+        Check("power mode reads as a known mode or nothing", mode >= -1 && mode <= 2);
+        int br = Brightness.Get();
+        Check("brightness reads as a percentage or nothing", br >= -1 && br <= 100);
+    }
+
+    static void AutomationLogic()
+    {
+        AutomationRules r = new AutomationRules();
+        Check("disabled rules decide nothing", r.Decide(false, null).Profile == -1);
+
+        r.Enabled = true;
+        r.ProfileOnMains = 1; r.ProfileOnBattery = 0;
+        r.RefreshOnMains = 1; r.RefreshOnBattery = 0;
+        r.Apps.Add(new System.Collections.Generic.KeyValuePair<string, int>("Cyberpunk2077.exe", 2));
+
+        AutomationRules.Target mains = r.Decide(true, new string[] { "explorer", "code" });
+        AutomationRules.Target battery = r.Decide(false, new string[] { "explorer" });
+        Check("mains rule applies", mains.Profile == 1 && mains.RefreshHigh == 1);
+        Check("battery rule applies", battery.Profile == 0 && battery.RefreshHigh == 0);
+
+        AutomationRules.Target game = r.Decide(false, new string[] { "explorer", "CYBERPUNK2077" });
+        Check("running app beats the power source", game.Profile == 2 && game.Reason.Contains("Cyberpunk"));
+        Check("refresh still follows the power source", game.RefreshHigh == 0);
+        Check("same situation decides the same", r.Decide(true, new string[] { "code" }).SameAs(mains));
+
+        AutomationRules back = AutomationRules.Parse(r.Serialise());
+        Check("rules survive the file", back.Enabled && back.ProfileOnMains == 1 && back.ProfileOnBattery == 0
+              && back.RefreshOnBattery == 0 && back.Apps.Count == 1 && back.Apps[0].Value == 2);
+        AutomationRules junk = AutomationRules.Parse("enabled=1\nprofile.mains=9\napp=broken\nnonsense\napp=game.exe:7\n");
+        Check("bad lines are ignored", junk.Enabled && junk.ProfileOnMains == -1 && junk.Apps.Count == 0);
     }
 
     static bool Same(int[] a, int[] b)

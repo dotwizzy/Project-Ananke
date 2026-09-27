@@ -91,7 +91,7 @@ class SetupWindow : Form
         HandleCreated += delegate
         {
             int dark = SystemTheme.Light ? 0 : 1;
-            DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+            DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int)); SystemTheme.StyleWindow(Handle);
             int corners = 2;
             DwmSetWindowAttribute(Handle, 33, ref corners, sizeof(int));
         };
