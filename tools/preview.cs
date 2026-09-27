@@ -16,6 +16,19 @@ static class Preview
     [STAThread]
     static void Main(string[] args)
     {
+        try
+        {
+            InnerMain(args);
+        }
+        catch (Exception ex)
+        {
+            System.IO.File.WriteAllText("dist\\crash.txt", ex.ToString());
+            Console.WriteLine(ex);
+        }
+    }
+
+    static void InnerMain(string[] args)
+    {
         try { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
         catch { try { SetProcessDPIAware(); } catch { } }
         Application.EnableVisualStyles();
@@ -40,34 +53,70 @@ static class Preview
         }
         if (args.Length == 3 && args[0] == "/page-snapshot")
         {
-            using (MainWindow window = new MainWindow(false))
+            try
             {
-                window.WindowState = FormWindowState.Normal;
-                window.ClientSize = new Size(1000, 640);
-                window.Show();
-                Application.DoEvents();
-                MethodInfo showPage = typeof(MainWindow).GetMethod(
-                    "ShowPage", BindingFlags.Instance | BindingFlags.NonPublic);
-                int page = int.Parse(args[1]);
-                showPage.Invoke(window, new object[] { page });
-                if (page == 2)
+                using (MainWindow window = new MainWindow(false))
                 {
-                    FieldInfo listField = typeof(MainWindow).GetField(
-                        "profileList", BindingFlags.Instance | BindingFlags.NonPublic);
-                    ProfileList list = listField.GetValue(window) as ProfileList;
-                    if (list != null) list.Selected = 0;
-                    typeof(MainWindow).GetMethod("UpdateWriteButton",
-                        BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, null);
-                    typeof(MainWindow).GetMethod("UpdateEffectPreview",
-                        BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, null);
+                    window.WindowState = FormWindowState.Normal;
+                    window.ClientSize = new Size(1200, 750);
+                    window.Show();
+                    Application.DoEvents();
+                    MethodInfo showPage = typeof(MainWindow).GetMethod(
+                        "ShowPage", BindingFlags.Instance | BindingFlags.NonPublic);
+                    int page = int.Parse(args[1]);
+                    showPage.Invoke(window, new object[] { page });
+                    Application.DoEvents();
+                    using (Bitmap bitmap = new Bitmap(window.Width, window.Height))
+                    {
+                        window.DrawToBitmap(bitmap, new Rectangle(Point.Empty, window.Size));
+                        bitmap.Save(args[2], ImageFormat.Png);
+                    }
+                    window.Hide();
+                    Console.WriteLine("Successfully saved snapshot to " + args[2]);
                 }
-                Application.DoEvents();
-                using (Bitmap bitmap = new Bitmap(window.Width, window.Height))
+                Environment.Exit(0);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Snapshot error: " + ex);
+                if (ex.InnerException != null) Console.WriteLine("Inner: " + ex.InnerException);
+                Environment.Exit(1);
+            }
+            return;
+        }
+        if (args.Length >= 1 && args[0] == "/all-snapshots")
+        {
+            try
+            {
+                using (MainWindow window = new MainWindow(false))
                 {
-                    window.DrawToBitmap(bitmap, new Rectangle(Point.Empty, window.Size));
-                    bitmap.Save(args[2], ImageFormat.Png);
+                    window.WindowState = FormWindowState.Normal;
+                    window.ClientSize = new Size(1200, 750);
+                    window.Show();
+                    Application.DoEvents();
+                    MethodInfo showPage = typeof(MainWindow).GetMethod(
+                        "ShowPage", BindingFlags.Instance | BindingFlags.NonPublic);
+                    for (int p = 0; p < 5; p++)
+                    {
+                        showPage.Invoke(window, new object[] { p });
+                        Application.DoEvents();
+                        using (Bitmap bitmap = new Bitmap(window.Width, window.Height))
+                        {
+                            window.DrawToBitmap(bitmap, new Rectangle(Point.Empty, window.Size));
+                            bitmap.Save("dist\\test_page" + p + ".png", ImageFormat.Png);
+                        }
+                    }
+                    window.Hide();
+                    Console.WriteLine("Successfully saved all snapshots 0-4 to dist\\test_page*.png");
                 }
-                window.Hide();
+                Environment.Exit(0);
+            }
+            catch (Exception ex)
+            {
+                System.IO.File.WriteAllText("dist\\crash.txt", ex.ToString() + (ex.InnerException != null ? "\r\nInner: " + ex.InnerException.ToString() : ""));
+                Console.WriteLine("All snapshots error: " + ex);
+                if (ex.InnerException != null) Console.WriteLine("Inner: " + ex.InnerException);
+                Environment.Exit(1);
             }
             return;
         }
@@ -89,4 +138,14 @@ static class Preview
         }
         Application.Run(new MainWindow(false));
     }
+}
+
+static class Settings
+{
+    public static string Folder() { return System.IO.Path.GetTempPath(); }
+}
+
+static class Program
+{
+    public static void Record(Exception ex) { }
 }

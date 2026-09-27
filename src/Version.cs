@@ -16,7 +16,7 @@ using System.Reflection;
 
 static class Version
 {
-    public const string Number = "2.1.0";
+    public const string Number = "3.0.0";
 
     // Which machine this build knows how to talk to. It is shown in the about
     // box and it is the first thing worth quoting in a bug report, because
