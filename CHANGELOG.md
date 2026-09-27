@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 — 27 September 2026
 
 - The full decorative palette now follows the Windows 11 accent colour, with
   contrast-safe tonal variants and semantic warning colours kept distinct.
@@ -10,6 +10,9 @@
   diagnostic summary without the machine serial number.
 - The quick panel is now a complete live flyout: five clearly separated
   performance modes plus CPU, GPU, fan and battery readings at a glance.
+- Clear WMI sensor readout: distinguishes unreadable sensors (--) from fans
+  stopped by thermal management (0 RPM).
+- High-DPI and tray layout refinements prevent label clipping on scaled displays.
 - The installer now enforces its 30-second subprocess timeout without first
   blocking indefinitely while reading PowerShell output.
 - The four main pages now share a denser card layout: live metrics replace the
