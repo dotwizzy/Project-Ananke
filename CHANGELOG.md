@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.1.1 — 28 September 2026
+
+- **Overdrive works.** 3.0.1 switched it through feature 0x001A0000, which
+  reads back but is not a switch: on the Legion, run elevated, every change
+  came back refused. It now uses the GameZone methods the firmware lists for
+  it (IsSupportOD, GetODStatus, SetODStatus), reading the result back.
+- **Both SSDs show.** The 83M0 carries two identical SK hynix drives; 3.1.0
+  took the pair for one drive listed twice and hid the second. Each drive now
+  shows its model, drive letters with volume names, free space and disk
+  number.
+- **The RTX is left asleep.** One NVML reading wakes it for about a second,
+  so reading every second kept it on for good (P0, about 13 W with nothing
+  using it). Windows' record of the device power state is read first, which
+  does not wake it, and NVML is asked only when the GPU is already on - in
+  the window, the tray panel, the overlay and the Apps page. Measured with
+  the window open: D3 for 11 seconds out of 12.
+- **Conservation and rapid charge**, through Lenovo's energy driver with the
+  requests Lenovo Legion Toolkit uses. The read was checked on the 83M0
+  (it decodes to the mode Vantage has on record); every write is read back,
+  and the choice is stored where Vantage keeps it so a restart does not undo
+  it.
+- **About and notifications** in the new style; the About window fits the
+  screen at 200 % scaling and opens centred.
+
 ## 3.1.0 — 27 September 2026
 
 ### A new interface

@@ -349,6 +349,17 @@ class AboutWindow : Form
         // out to be: a machine that reports fewer adapters gets a shorter box
         // rather than a gap at the bottom.
         ClientSize = new Size(S(REF_W), buttonY + S(44) + S(24));
+
+        // Centred again at its real size: Windows centred it at the size it
+        // had before the scale was known, and the resize kept the top-left
+        // corner, pushing the bottom off the screen.
+        try
+        {
+            Rectangle area = Screen.FromControl(this).WorkingArea;
+            Location = new Point(area.X + Math.Max(0, (area.Width - Width) / 2),
+                                 area.Y + Math.Max(0, (area.Height - Height) / 2));
+        }
+        catch { }
     }
 
     static void Put(PixelControl c, int x, int y, int w, int h, float s)
