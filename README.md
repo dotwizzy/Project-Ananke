@@ -95,7 +95,9 @@ Hybrid, iGPU only, or automatic — read back from the firmware, not guessed.
 Refresh rate, panel overdrive, brightness.
 
 Battery **health**: capacity against design, cycle count, charge and discharge
-rate. The discrete GPU's temperature, load, clock and power.
+rate. **Conservation and rapid charge.** The discrete GPU's temperature, load,
+clock and power - read only while it is awake, so it is never woken to be
+measured.
 
 </td></tr>
 <tr><td width="50%" valign="top">
@@ -260,12 +262,6 @@ All of it, with the measurements, is in
   limits with real ranges, and the probe already reads them. Writing them waits
   until the safety behaviour around it is as deliberate as the fan curve's.
 - **Panel controls.** `LENOVO_PANEL_METHOD` has no instance on this machine.
-- **Battery conservation and rapid charge.** Lenovo's energy driver
-  (`\\.\EnergyDrv`) is present on this machine, but the requests it takes have
-  not been verified here. Until they are, the battery is reported, not steered.
-- **Letting the RTX sleep.** The readings poll NVML every second, which can keep
-  the discrete GPU awake in hybrid mode. It should be asked only when Windows
-  says the GPU is already powered.
 
 ---
 
