@@ -302,3 +302,71 @@ static class StartupApps
         catch { return false; }
     }
 }
+
+// The special keys of Lenovo laptops, as LENOVO_UTILITY_EVENT numbers them
+// in PressTypeDataVal. The numbers are Lenovo Legion Toolkit's table
+// (GPL-3.0, see CREDITS); Fn+F9 = 1 was seen arriving on the 83M0.
+static class LaptopKeys
+{
+    public const int FN_F9 = 1, FN_LOCK_ON = 2, FN_LOCK_OFF = 3, FN_R = 16, FN_R2 = 0x0041002A;
+    // Lenovo Legion Toolkit's SpecialKey table: the camera switch, the
+    // Spectrum backlight levels (Fn+Space) and the six lighting slots.
+    public const int CAMERA_ON = 12, CAMERA_OFF = 13, SLOT_FIRST = 32, SLOT_LAST = 37;
+    // Fn+F11 (two screens), seen on the 83M0; not in Lenovo Legion Toolkit's table.
+    public const int SWITCH_DISPLAY = 72;
+
+    public static bool IsBacklight(int key) { return key == 24 || key == 25 || key == 26 || key == 38; }
+
+    public static bool IsLightingSlot(int key) { return key >= SLOT_FIRST && key <= SLOT_LAST; }
+
+    // The key number out of the event's properties as the listener writes
+    // them ("... PressTypeDataVal=1 ..."), or -1.
+    public static int FromEvent(string detail)
+    {
+        if (string.IsNullOrEmpty(detail)) return -1;
+        const string name = "PressTypeDataVal=";
+        int at = detail.IndexOf(name, StringComparison.Ordinal);
+        if (at < 0) return -1;
+        int start = at + name.Length, end = start;
+        while (end < detail.Length && char.IsDigit(detail[end])) end++;
+        int value;
+        return end > start && int.TryParse(detail.Substring(start, end - start), out value) ? value : -1;
+    }
+
+    // When the firmware raised the event ("TIME_CREATED=...", a FILETIME in
+    // 100 ns units), or -1. The moment of arrival is no use for telling
+    // presses apart: while the screen changes mode the events queue up and
+    // come out seconds later, all at once.
+    public static long CreatedAt(string detail)
+    {
+        if (string.IsNullOrEmpty(detail)) return -1;
+        const string name = "TIME_CREATED=";
+        int at = detail.IndexOf(name, StringComparison.Ordinal);
+        if (at < 0) return -1;
+        int start = at + name.Length, end = start;
+        while (end < detail.Length && char.IsDigit(detail[end])) end++;
+        long value;
+        return end > start && long.TryParse(detail.Substring(start, end - start), out value) ? value : -1;
+    }
+}
+
+// One press of Fn+R reaches the program as three events a tenth of a second
+// apart (seen on the 83M0), and each one switched the refresh rate: the
+// screen went high, low, high, low, flickering three times for one change.
+// Events of the same key closer than Window to the previous one are the same
+// press.
+class KeyDebounce
+{
+    public const long Window = 8000000;   // 0.8 s in 100 ns units
+
+    int lastKey = -1;
+    long lastAt = long.MinValue;
+
+    public bool Accept(int key, long at)
+    {
+        bool same = key == lastKey && at >= lastAt && at - lastAt < Window;
+        lastKey = key;
+        lastAt = at;
+        return !same;
+    }
+}

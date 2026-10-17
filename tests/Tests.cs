@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Windows.Forms;
 
 static class Tests
 {
@@ -20,6 +21,9 @@ static class Tests
         SystemToolsLogic();
         AutomationLogic();
         ChargeAndDevices();
+        SpecialKeys();
+        TextDrawing();
+        FnKeysLogic();
 
         Console.WriteLine();
         Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
@@ -313,6 +317,79 @@ static class Tests
         return true;
     }
 
+    static void SpecialKeys()
+    {
+        // The line the listener wrote on the 83M0 when Fn+F9 was pressed.
+        string seen = "Active=True InstanceName=ACPI\\PNP0C14\\LSK20_0 PressTypeDataVal=1 SECURITY_DESCRIPTOR= TIME_CREATED=134350624162549538 ";
+        Check("Fn+F9 event reads as Fn+F9", LaptopKeys.FromEvent(seen) == LaptopKeys.FN_F9);
+        Check("Fn+R event reads as Fn+R", LaptopKeys.FromEvent("PressTypeDataVal=16 ") == LaptopKeys.FN_R);
+        Check("Fn+F11 event reads as the display switch", LaptopKeys.FromEvent("PressTypeDataVal=72 ") == LaptopKeys.SWITCH_DISPLAY);
+        Check("event without a key reads as nothing", LaptopKeys.FromEvent("Active=True") == -1);
+        Check("empty event reads as nothing", LaptopKeys.FromEvent(null) == -1);
+        Check("event time is read", LaptopKeys.CreatedAt(seen) == 134350624162549538L);
+        Check("event without a time reads as -1", LaptopKeys.CreatedAt("PressTypeDataVal=16") == -1);
+
+        // One Fn+R press as the events.log of 17 October recorded it: three
+        // events within 0.13 s, then the next press 7.5 s later.
+        KeyDebounce d = new KeyDebounce();
+        Check("first event of a press is taken", d.Accept(16, 134367395257355825L));
+        Check("second event of the same press is dropped", !d.Accept(16, 134367395258358175L));
+        Check("third event of the same press is dropped", !d.Accept(16, 134367395258565952L));
+        Check("the next press is taken", d.Accept(16, 134367395332268734L));
+        Check("another key right after is taken", d.Accept(1, 134367395332300000L));
+    }
+
+    static void FnKeysLogic()
+    {
+        Check("no microphone reads as unknown", Microphone.Combine(new bool[0]) == Microphone.UNKNOWN);
+        Check("one live microphone keeps the machine live",
+              Microphone.Combine(new bool[] { true, false }) == Microphone.LIVE);
+        Check("all muted reads as muted", Microphone.Combine(new bool[] { true, true }) == Microphone.MUTED);
+
+        // Lenovo Legion Toolkit's DriverKey bits.
+        Check("Fn+F4 bit", DriverKeys.Has(256, DriverKeys.FN_F4) && !DriverKeys.Has(256, DriverKeys.FN_F10));
+        Check("two keys in one reading", DriverKeys.Has(256 | 32, DriverKeys.FN_F10) && DriverKeys.Has(256 | 32, DriverKeys.FN_F4));
+
+        Check("disabled service means Ananke has the keys", LenovoHotkeys.IsReplaced(LenovoHotkeys.DISABLED));
+        Check("automatic service means Lenovo has them", !LenovoHotkeys.IsReplaced(LenovoHotkeys.AUTOMATIC));
+        Check("missing service is not replaced", !LenovoHotkeys.IsReplaced(-1));
+
+        Check("Fn+Space levels are backlight", LaptopKeys.IsBacklight(24) && LaptopKeys.IsBacklight(38) && !LaptopKeys.IsBacklight(32));
+        Check("slots 32-37 are lighting slots", LaptopKeys.IsLightingSlot(32) && LaptopKeys.IsLightingSlot(37) && !LaptopKeys.IsLightingSlot(38));
+
+        // The radio manager answers "radios on"; airplane mode is the reverse.
+        Check("radios on means airplane off", Airplane.FromRadios(0, 1) == Airplane.OFF);
+        Check("radios off means airplane on", Airplane.FromRadios(0, 0) == Airplane.ON);
+        Check("a failed call is unknown", Airplane.FromRadios(unchecked((int)0x80004005), 1) == Airplane.UNKNOWN);
+
+        // The flyout curves start at rest, end at rest and never overshoot.
+        Check("ease out runs 0 to 1", Motion.EaseOut(0) == 0 && Motion.EaseOut(1) == 1 && Motion.EaseOut(2) == 1);
+        Check("ease out is past half at a quarter", Motion.EaseOut(0.25) > 0.7);
+        Check("ease in is slow at first", Motion.EaseIn(0.25) < 0.05 && Motion.EaseIn(1) == 1);
+    }
+
+    static void TextDrawing()
+    {
+        // The StringFormats the controls use, translated for GDI.
+        TextFormatFlags left = PixelUi.Flags(PixelUi.Left(true));
+        Check("left label: one line, centred vertically, ellipsis",
+              (left & TextFormatFlags.SingleLine) != 0 && (left & TextFormatFlags.VerticalCenter) != 0
+              && (left & TextFormatFlags.EndEllipsis) != 0 && (left & TextFormatFlags.Right) == 0);
+        TextFormatFlags right = PixelUi.Flags(PixelUi.Right(false));
+        Check("right value: right-aligned, at the top", (right & TextFormatFlags.Right) != 0
+              && (right & TextFormatFlags.VerticalCenter) == 0);
+        TextFormatFlags centre = PixelUi.Flags(PixelUi.Center());
+        Check("button caption: centred both ways", (centre & TextFormatFlags.HorizontalCenter) != 0
+              && (centre & TextFormatFlags.VerticalCenter) != 0);
+        Check("wrapping paragraph breaks words", (PixelUi.Flags(new StringFormat()) & TextFormatFlags.WordBreak) != 0);
+        Check("'&' is printed, not taken as a shortcut", (PixelUi.Flags(null) & TextFormatFlags.NoPrefix) != 0);
+
+        // A dimmed ink laid on its ground, as GDI needs it.
+        Color mixed = PixelUi.Mix(Color.FromArgb(255, 255, 255), Color.FromArgb(0, 0, 0), 210);
+        Check("dimmed white on black is light grey", mixed.R == 210 && mixed.G == 210 && mixed.B == 210 && mixed.A == 255);
+        Check("full alpha keeps the ink", PixelUi.Mix(Color.Red, Color.Blue, 255).ToArgb() == Color.Red.ToArgb());
+    }
+
     static bool Same(int[] a, int[] b)
     {
         if (a == null || b == null) return a == b;
@@ -330,6 +407,12 @@ static class Tests
 
 // LightingLibrary keeps exports under Settings in the application. Tests use
 // their own temporary file and only need the type to satisfy the compiler.
+// FnKeys.cs writes its failures to the program's log.
+static class Program
+{
+    public static void Record(Exception e) { }
+}
+
 static class Settings
 {
     public static string Folder() { return Path.GetTempPath(); }

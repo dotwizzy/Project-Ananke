@@ -1,5 +1,68 @@
 # Changelog
 
+## 3.2.0 — 17 October 2026
+
+- **Fn keys by Ananke** (Keyboard page). Lenovo answers Fn+F4, Fn+F9 and
+  Fn+F10 with a service of its own, LenovoFnAndFunctionKeys: without Vantage
+  it opened the browser on Vantage's download page at every Fn+F9, and its
+  on-screen pictures cannot be turned off. The switch turns that service off
+  and Ananke answers the keys; turned off again, the service comes back.
+  The keys are read from the energy driver with Lenovo Legion Toolkit's
+  control codes.
+- **Microphone on Fn+F4**, every active microphone at once through the
+  Windows audio endpoint. The quick panel comes up for two and a half
+  seconds with the microphone tile, without taking the focus from a game or
+  a call. A mute from anywhere else (a call's own button) shows the same way.
+- **Two more tiles** on the quick panel: microphone and touchpad.
+- **Fn+F11 opens Windows' display menu** (the one Win+P opens), as the
+  two screens on the key say. The laptop reports it as event 72, which is in
+  no public table; Lenovo's service used to answer it.
+- **Airplane mode on Fn+F8**, switched for real through Windows' radio
+  manager and read back; where that does not answer, the settings page
+  opens.
+- **New popups** for every switch: the icon in a circle (accent when on),
+  the name and the state, a slim bar for levels such as the keyboard light.
+  Touchpad, Caps Lock, Num Lock, camera, keyboard light, airplane mode,
+  refresh rate, overdrive and the Windows key all use them; plain messages
+  carry Ananke's mark.
+- **Windows 11 motion**: popups and the quick panel rise into place with a
+  fade and leave quicker the other way. Off when Windows' animation effects
+  are off.
+- **Ananke's mark on the quick panel** in place of the profile name, which
+  was cut at that width (the profile tile still says it). Drawn in the
+  theme's colours rather than pasted as a picture.
+- The quick panel was 22 units shorter than its last row and cut the
+  bottom of the Open Ananke button.
+
+## 3.1.2 — 28 September 2026 (not released on its own)
+
+- **Fn+F9 opens Ananke**, and closes it. It is the key Lenovo Vantage owned;
+  with Vantage not installed nothing answered it. The laptop reports it as
+  LENOVO_UTILITY_EVENT 1 - seen arriving on the 83M0.
+- **Fn+R switches the refresh rate** between the panel's lowest and highest,
+  and **Fn lock** says when it goes on or off: two more keys that only
+  Vantage answered. The key numbers are Lenovo Legion Toolkit's table.
+- **No more Ctrl+Alt shortcuts.** Ctrl+Alt+F1, F2 and F3 are gone: the
+  laptop's own keys do their work (Fn+Q for the profile and the tray panel,
+  Fn+F9 for the window), and the in-game overlay is switched from the tray
+  menu or the System page.
+- **Sharper text.** Everything was drawn with GDI+, which smooths only in
+  grey levels: next to the rest of Windows the letters looked thin and
+  grainy. Text now goes through GDI with the system's ClearType.
+- **Values show up straight away.** Opened from the tray, the window stood
+  at dashes for up to two seconds: the first call to the Windows counters
+  costs half a second, the load and the watts need two readings, and a
+  reading asked for while another was out was dropped. The counters are
+  now warmed at startup, a second reading follows 0.6 s after opening, and
+  a request that arrives mid-reading is kept.
+- **The overdrive tile follows the switch.** It was read from the old
+  feature value, which does not track the GameZone switch 3.1.1 writes.
+- **Fn+R no longer flickers.** One press reaches the program as three
+  events a tenth of a second apart, and each one switched the rate: the
+  screen went high, low, high, low. Events of the same key within 0.8 s of
+  each other, by the firmware's own timestamp, now count as one press.
+- The last messages still in Italian are in English.
+
 ## 3.1.1 — 28 September 2026
 
 - **Overdrive works.** 3.0.1 switched it through feature 0x001A0000, which

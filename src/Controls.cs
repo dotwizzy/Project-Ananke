@@ -326,8 +326,7 @@ class Toggle : Control
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (Font f = Px.R(13f * Zoom))
-        using (SolidBrush b = new SolidBrush(Theme.RowName))
-            g.DrawString(Caption, f, b, 0, Height * 0.22f);
+            PixelUi.Text(g, Caption, f, Theme.RowName, 0, Height * 0.22f);
 
         int w = (int)(44 * Zoom), h = (int)(24 * Zoom);
         Rectangle lever = new Rectangle(Width - w, (Height - h) / 2, w, h);
@@ -604,13 +603,12 @@ class ProfileList : Control
 
             Color ink = chosen ? Theme.OnPrimaryContainer : Theme.Text;
             using (Font f = PFont.Text(15f * Zoom))
-            using (SolidBrush b = new SolidBrush(ink))
-                g.DrawString(Names[i], f, b, row.X + 16 * Zoom, y + 7 * Zoom);
+                PixelUi.Text(g, Names[i], f, ink, row.X + 16 * Zoom, y + 7 * Zoom);
 
             if (i < Details.Length)
                 using (Font f = PFont.Text(12f * Zoom))
-                using (SolidBrush b = new SolidBrush(chosen ? Color.FromArgb(210, ink) : Theme.Faint))
-                    g.DrawString(Details[i], f, b, row.X + 16 * Zoom, y + rowHeight * 0.54f);
+                    PixelUi.Text(g, Details[i], f, chosen ? PixelUi.Mix(ink, Theme.PrimaryContainer, 210) : Theme.Faint,
+                                 row.X + 16 * Zoom, y + rowHeight * 0.54f);
 
             // The colours as dots on the right. A hex triplet is a fact; a
             // dot is the colour.
@@ -1248,7 +1246,6 @@ class VisualKeyboardMap : Control
                         kf = Px.B(Math.Max(4f, size * room / need));
                     }
                     using (kf)
-                    using (SolidBrush textBrush = new SolidBrush(ink))
                     {
                         StringFormat sf = new StringFormat
                         {
@@ -1256,7 +1253,7 @@ class VisualKeyboardMap : Control
                             LineAlignment = StringAlignment.Center,
                             FormatFlags = StringFormatFlags.NoWrap
                         };
-                        g.DrawString(kd.Label, kf, textBrush, kr, sf);
+                        PixelUi.Text(g, kd.Label, kf, ink, kr, sf);
                     }
                 }
 

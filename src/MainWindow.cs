@@ -103,7 +103,8 @@ class MainWindow : Form
     // System.
     Surface cardPowerMode, cardAuto, cardDisks;
     ButtonGroup selWinMode;
-    ListRow rowKeepAwake, rowSyncWinMode, rowAutoOn, rowAutoRefresh, rowAutoApps;
+    ListRow rowKeepAwake, rowOverlay, rowSyncWinMode, rowAutoOn, rowAutoRefresh, rowAutoApps;
+    ListRow rowMic, rowFnKeys;
     PText labAutoBattery, labAutoMains;
     Chips selAutoBattery, selAutoMains;
     List<ListRow> diskRows = new List<ListRow>();
@@ -202,7 +203,6 @@ class MainWindow : Form
             DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int)); SystemTheme.StyleWindow(Handle);
             int corners = 2;
             DwmSetWindowAttribute(Handle, 33, ref corners, sizeof(int));
-            RegisterShortcuts();
         };
 
         // 1/2/3/4 change page, with or without Ctrl. Without a modifier
@@ -252,6 +252,7 @@ class MainWindow : Form
         };
         Resize += delegate { if (WindowState == FormWindowState.Minimized) HideToTray(); };
         ListenForKeys();
+        if (LenovoHotkeys.Replaced()) StartFnKeys();
 
         clock = new Timer { Interval = 1000 };
         clock.Tick += delegate { Sample(); };
@@ -259,6 +260,11 @@ class MainWindow : Form
         safetyClock.Tick += delegate { SafetySample(); };
         if (hidden) StartSafetyPolling();
         else StartVisiblePolling();
+        // One full reading at startup even in the tray: the first call to the
+        // Windows counters costs half a second (GPU load alone), and it is
+        // better paid now than when the window is opened.
+        if (IsHandleCreated) Sample();
+        else HandleCreated += delegate { Sample(); };
 
         // Automation runs whether or not the window is open: the charger
         // comes out while the program sits in the tray.
@@ -360,9 +366,12 @@ class MainWindow : Form
         }
     }
 
+    int currentPage;
+
     void ShowPage(int index)
     {
         if (index < 0 || index >= pages.Length) return;
+        currentPage = index;
         for (int i = 0; i < pages.Length; i++)
         {
             pages[i].Visible = i == index;
@@ -564,7 +573,8 @@ class MainWindow : Form
         {
             selKeyboardSlots.Selected = i;
             selKeyboardSlots.Invalidate();
-            Osd(SpectrumKeyboard.SetProfile(i + 1) ? "Keyboard: slot " + (i + 1) : "Keyboard slot not changed");
+            if (SpectrumKeyboard.SetProfile(i + 1)) Popup("keyboard", "Lighting", "Slot " + (i + 1), true);
+            else Osd("Keyboard slot not changed");
             DescribeProfile(i + 1);
             UpdateWriteButton();
         };
@@ -577,11 +587,18 @@ class MainWindow : Form
 
         toggleWinKey = new ListRow { Title = "Windows key lock", Subtitle = "Keeps the Start menu out of games", Trailing = RowTrailing.Switch, Position = RowPosition.First };
         toggleWinKey.Toggled += delegate(object s, bool v) { SetWinKeyLock(v); };
-        toggleTouchpad = new ListRow { Title = "Touchpad lock", Trailing = RowTrailing.Switch, Position = RowPosition.Last };
+        toggleTouchpad = new ListRow { Title = "Touchpad lock", Subtitle = "Fn+F10", Trailing = RowTrailing.Switch, Position = RowPosition.Middle };
         toggleTouchpad.Toggled += delegate(object s, bool v)
-        { Firmware.TouchpadLocked(v); Osd(v ? "Touchpad locked" : "Touchpad unlocked"); Sample(); };
+        { Firmware.TouchpadLocked(v); ShowTouchpad(); Sample(); };
 
-        Add(p, buttonImport, buttonExport, cardMap, cardLibrary, selKeyboardSlots, sliderKeyBrightness, toggleWinKey, toggleTouchpad);
+        rowMic = new ListRow { Title = "Microphone", Subtitle = "Fn+F4 · every microphone at once", Trailing = RowTrailing.Switch, Glyph = "mic", Position = RowPosition.Middle };
+        rowMic.Toggled += delegate(object s, bool live) { if (live != (micState == Microphone.LIVE)) ToggleMic(); };
+
+        rowFnKeys = new ListRow { Title = "Fn keys by Ananke", Trailing = RowTrailing.Switch, Glyph = "keyboard", Position = RowPosition.Last };
+        rowFnKeys.Toggled += delegate(object s, bool on) { SetFnKeysReplaced(on); };
+        ShowFnKeysRow();
+
+        Add(p, buttonImport, buttonExport, cardMap, cardLibrary, selKeyboardSlots, sliderKeyBrightness, toggleWinKey, toggleTouchpad, rowMic, rowFnKeys);
         return p;
     }
 
@@ -670,10 +687,13 @@ class MainWindow : Form
         };
         Add(cardPowerMode, selWinMode, rowSyncWinMode);
 
-        rowKeepAwake = new ListRow { Title = "Keep awake", Subtitle = "No sleep, and the screen stays on", Trailing = RowTrailing.Switch, Glyph = "cup" };
+        rowOverlay = new ListRow { Title = "In-game overlay", Subtitle = "Temperatures, clocks and fans over the game", Trailing = RowTrailing.Switch, Glyph = "graph", Position = RowPosition.Last };
+        rowOverlay.Toggled += delegate(object s, bool on) { if (on != (HudOverlay.Instance != null && HudOverlay.Instance.Visible)) ToggleOverlay(); };
+
+        rowKeepAwake = new ListRow { Title = "Keep awake", Subtitle = "No sleep, and the screen stays on", Trailing = RowTrailing.Switch, Glyph = "cup", Position = RowPosition.First };
         rowKeepAwake.Toggled += delegate(object s, bool on)
         {
-            if (KeepAwake.Set(on)) Osd(on ? "Staying awake" : "Sleep allowed again");
+            if (KeepAwake.Set(on)) Popup("cup", "Keep awake", on ? "On · no sleep" : "Off · sleep allowed", on);
             else { Osd("Windows refused the request"); rowKeepAwake.Set(rowKeepAwake.Subtitle, KeepAwake.On, ""); }
         };
 
@@ -705,7 +725,7 @@ class MainWindow : Form
         rowAutoApps.Activated += delegate { EditAppRules(); };
         Add(cardAuto, rowAutoOn, labAutoBattery, selAutoBattery, labAutoMains, selAutoMains, rowAutoRefresh, rowAutoApps);
 
-        Add(p, cardPowerMode, rowKeepAwake, cardDisks, cardAuto);
+        Add(p, cardPowerMode, rowKeepAwake, rowOverlay, cardDisks, cardAuto);
         return p;
     }
 
@@ -871,8 +891,10 @@ class MainWindow : Form
 
         Put(selKeyboardSlots, rx, y2, rw, S(48), z);
         Put(sliderKeyBrightness, rx, y2 + S(60), rw, S(56), z);
-        Put(toggleWinKey, rx, y2 + S(128), rw, S(76), z);
-        Put(toggleTouchpad, rx, y2 + S(206), rw, S(76), z);
+        Put(toggleWinKey, rx, y2 + S(128), rw, S(70), z);
+        Put(toggleTouchpad, rx, y2 + S(200), rw, S(70), z);
+        Put(rowMic, rx, y2 + S(272), rw, S(70), z);
+        Put(rowFnKeys, rx, y2 + S(344), rw, S(70), z);
     }
 
     void ArrangeGraphics(Func<float, int> S, float z, int W, int H)
@@ -919,8 +941,9 @@ class MainWindow : Form
         Put(selWinMode, pad, S(62), cw - 2 * pad, S(48), z);
         Put(rowSyncWinMode, S(4), S(124), cw - S(8), S(72), z);
         Put(rowKeepAwake, x0, y + S(220), cw, S(76), z);
+        Put(rowOverlay, x0, y + S(298), cw, S(76), z);
 
-        int dy = y + S(308);
+        int dy = y + S(386);
         Put(cardDisks, x0, dy, cw, H - S(28) - dy, z);
         for (int i = 0; i < diskRows.Count; i++)
             Put(diskRows[i], S(12), S(60) + i * S(70), cw - S(24), S(68), z);
@@ -967,10 +990,17 @@ class MainWindow : Form
         Sample();
     }
 
+    void ToggleOverlay()
+    {
+        if (HudOverlay.Instance == null) return;
+        HudOverlay.Instance.ToggleVisibility();
+        Popup("graph", "In-game overlay", HudOverlay.Instance.Visible ? "On" : "Off", HudOverlay.Instance.Visible);
+    }
+
     void SetWinKeyLock(bool locked)
     {
         Firmware.WindowsKeyLocked(locked);
-        Osd(locked ? "Windows key locked" : "Windows key unlocked");
+        Popup("lock", "Windows key", locked ? "Locked" : "Unlocked", locked);
         Sample();
     }
 
@@ -978,7 +1008,8 @@ class MainWindow : Form
     {
         int now = SpectrumKeyboard.Profile();
         int next = now >= 1 ? now % SpectrumKeyboard.PROFILE_COUNT + 1 : 1;
-        Osd(SpectrumKeyboard.SetProfile(next) ? "Keyboard: slot " + next : "Keyboard slot not changed");
+        if (SpectrumKeyboard.SetProfile(next)) Popup("keyboard", "Lighting", "Slot " + next, true);
+        else Osd("Keyboard slot not changed");
         Sample();
     }
 
@@ -1441,6 +1472,57 @@ class MainWindow : Form
         catch { }
     }
 
+    // A switch that just moved, as Windows shows its own: icon, name, state.
+    void Popup(string glyph, string title, string state, bool on)
+    {
+        Popup(glyph, title, state, on, -1);
+    }
+
+    void Popup(string glyph, string title, string state, bool on, float level)
+    {
+        try
+        {
+            if (toast == null) toast = new Toast();
+            toast.ShowSwitch(glyph, title, state, on, level);
+        }
+        catch { }
+    }
+
+    // A moment's grace before reading back what the firmware changed on a
+    // key press, so the popup shows where it went rather than where it was.
+    void After(int ms, Action then)
+    {
+        Timer t = new Timer { Interval = ms };
+        t.Tick += delegate { t.Stop(); t.Dispose(); then(); };
+        t.Start();
+    }
+
+    void ShowTouchpad()
+    {
+        bool locked = Firmware.TouchpadLocked();
+        Popup("touchpad", "Touchpad", locked ? "Locked" : "On", !locked);
+    }
+
+    void ShowKeyboardLight()
+    {
+        int level = SpectrumKeyboard.Brightness();
+        if (level < 0) return;
+        Popup("keyboard", "Keyboard light", level == 0 ? "Off" : level + " / " + SpectrumKeyboard.BRIGHTNESS_MAX,
+              level > 0, level / (float)SpectrumKeyboard.BRIGHTNESS_MAX);
+    }
+
+    void ToggleAirplane()
+    {
+        int now = Airplane.State();
+        if (now == Airplane.UNKNOWN || !Airplane.Set(now != Airplane.ON))
+        {
+            Airplane.OpenSettings();
+            return;
+        }
+        bool on = Airplane.State() == Airplane.ON;
+        Popup("plane", "Airplane mode", on ? "On" : "Off", on);
+    }
+
     // The four rungs this interface offers, on the keyboard's ten-step scale.
     static readonly int[] BACKLIGHT_STEPS = { 0, 3, 6, 9 };
 
@@ -1634,6 +1716,7 @@ class MainWindow : Form
         public int SpectrumProfile = -1;
         public int SpectrumBrightness = -1;
         public bool WinKeyLocked, TouchpadLocked;
+        public int Mic = Microphone.UNKNOWN;
         public bool WantKeyboard, WantGraphics, WantCooling;
         public bool Overdrive, OverdriveSupported, DustCleaning;
         public bool[] ProfileSupported;
@@ -1646,7 +1729,11 @@ class MainWindow : Form
         public int Brightness = -1, WinMode = -1;
     }
 
-    bool sampling;
+    // A request that arrives while a reading is out is kept, not dropped:
+    // the reading in flight was planned for the page that was open when it
+    // left, and the page just opened would wait a whole second for its own.
+    bool sampling, sampleAgain;
+    bool? overdriveSupport;
     int batteryTick;
     bool batteryRead;
     PowerMeter.BatteryInfo lastBattery;
@@ -1654,16 +1741,19 @@ class MainWindow : Form
 
     void Sample()
     {
-        if (sampling) return;
+        if (sampling) { sampleAgain = true; return; }
         sampling = true;
 
         // What is needed is decided by the drawing thread, before it starts:
         // reading Visible from another thread is not done.
-        bool home = pageHome != null && pageHome.Visible;
-        bool keyboard = (pageKeys != null && pageKeys.Visible) || home;
-        bool graphics = (pageGpu != null && pageGpu.Visible) || home;
-        bool cooling = (pageCool != null && pageCool.Visible) || home;
-        bool system = pageSystem != null && pageSystem.Visible;
+        // The page chosen, not Visible: with the window in the tray every
+        // page reads as hidden, and the reading taken there ahead of opening
+        // would leave the open page's tiles empty.
+        bool home = currentPage == 0;
+        bool keyboard = currentPage == 3 || home;
+        bool graphics = currentPage == 4 || home;
+        bool cooling = currentPage == 2 || home;
+        bool system = currentPage == 5;
         bool panel = quickPanel != null && quickPanel.Visible;
         keyboard |= panel; graphics |= panel; cooling |= panel;
 
@@ -1715,14 +1805,19 @@ class MainWindow : Form
                     d.SpectrumBrightness = SpectrumKeyboard.Brightness();
                     d.WinKeyLocked = Firmware.WindowsKeyLocked();
                     d.TouchpadLocked = Firmware.TouchpadLocked();
+                    d.Mic = Microphone.State();
                 }
                 if (graphics)
                 {
                     d.GraphicsMode = Firmware.GraphicsMode();
                     d.RefreshRate = DisplaySettings.CurrentRefreshRate();
-                    int od = Firmware.FeatureValue(Firmware.ID_OVERDRIVE);
-                    d.OverdriveSupported = od >= 0;
-                    d.Overdrive = od > 0;
+                    // The same GameZone pair the switch writes: the old
+                    // feature value does not follow it, and the tile showed
+                    // the state from before the change. Support does not
+                    // change, so it is asked once.
+                    if (overdriveSupport == null) overdriveSupport = Firmware.SupportsOverdrive();
+                    d.OverdriveSupported = overdriveSupport.Value;
+                    d.Overdrive = d.OverdriveSupported && Firmware.Overdrive();
                     d.Brightness = Brightness.Get();
                 }
             }
@@ -1838,6 +1933,9 @@ class MainWindow : Form
             {
                 quick.WinLocked = d.WinKeyLocked;
                 quick.KeysLevel = d.SpectrumBrightness;
+                quick.TouchpadLocked = d.TouchpadLocked;
+                quick.Mic = d.Mic;
+                if (d.Mic != Microphone.UNKNOWN) micState = d.Mic;
             }
             if (quickPanel != null) quickPanel.Show(quick);
 
@@ -1893,6 +1991,9 @@ class MainWindow : Form
             {
                 toggleWinKey.Set(toggleWinKey.Subtitle, d.WinKeyLocked, "");
                 toggleTouchpad.Set(toggleTouchpad.Subtitle, d.TouchpadLocked, "");
+                if (rowMic.Enabled != (d.Mic != Microphone.UNKNOWN)) { rowMic.Enabled = d.Mic != Microphone.UNKNOWN; rowMic.Invalidate(); }
+                rowMic.Set(d.Mic == Microphone.MUTED ? "Muted · Fn+F4" : d.Mic == Microphone.LIVE ? "On · Fn+F4" : "No microphone found",
+                           d.Mic == Microphone.LIVE, "");
 
                 // Pressing Fn+Space moves the keyboard, not this program, so
                 // the selector follows what the device says rather than what
@@ -1952,10 +2053,15 @@ class MainWindow : Form
             {
                 if (selWinMode.Selected != d.WinMode) { selWinMode.Selected = d.WinMode; selWinMode.Invalidate(); }
                 rowKeepAwake.Set(rowKeepAwake.Subtitle, KeepAwake.On, "");
+                rowOverlay.Set(rowOverlay.Subtitle, HudOverlay.Instance != null && HudOverlay.Instance.Visible, "");
             }
         }
         catch (Exception e) { Program.Record(e); }
-        finally { sampling = false; }
+        finally
+        {
+            sampling = false;
+            if (sampleAgain) { sampleAgain = false; Sample(); }
+        }
     }
 
     static int ProfileFromWire(int wire)
@@ -2061,9 +2167,19 @@ class MainWindow : Form
 
     void StartVisiblePolling()
     {
+        bool waking = clock != null && !clock.Enabled;
         if (safetyClock != null) safetyClock.Stop();
         if (clock != null) clock.Start();
         Sample();
+        // The load and the watts are differences between two readings, so
+        // the first one after a pause has nothing to compare with. A second
+        // reading shortly after fills them in, instead of a second of dashes.
+        if (waking)
+        {
+            Timer soon = new Timer { Interval = 600 };
+            soon.Tick += delegate { soon.Stop(); soon.Dispose(); Sample(); };
+            soon.Start();
+        }
     }
 
     void StartSafetyPolling()
@@ -2087,7 +2203,7 @@ class MainWindow : Form
             // would switch it back on for the seconds it had left.
             if (Firmware.Dust.Running) Firmware.Dust.Stop();
             Firmware.FanFullSpeed(false);
-            Osd("Ventole: curva automatica");
+            Popup("fan", "Full speed", "Off · automatic curve", false);
             Sample();
             return;
         }
@@ -2104,7 +2220,8 @@ class MainWindow : Form
         }
 
         Firmware.FanFullSpeed(true);
-        Osd(Firmware.FanFullSpeed() ? "Ventole al massimo" : "Full Speed non accettato dal firmware");
+        if (Firmware.FanFullSpeed()) Popup("fan", "Full speed", "On", true);
+        else Osd("The firmware did not accept full speed");
         Sample();
     }
 
@@ -2118,27 +2235,27 @@ class MainWindow : Form
         if (Firmware.Dust.Running)
         {
             Firmware.Dust.Stop();
-            Osd("Pulizia ventole interrotta");
+            Popup("refresh", "Dust cleaning", "Stopped", false);
             Sample();
             return;
         }
 
         int wireBefore = Firmware.WireProfile();
-        if (wireBefore < 0) { Osd("Firmware non raggiungibile: serve l'avvio come amministratore"); return; }
+        if (wireBefore < 0) { Osd("Firmware unreachable: run Ananke as administrator"); return; }
         bool fullBefore = Firmware.FanFullSpeed();
 
         if (wireBefore != Firmware.WIRE_CUSTOM)
         {
             if (Firmware.NeedsMains(Firmware.UI_CUSTOM) && !Firmware.OnMains())
             {
-                MessageBox.Show("La pulizia usa il profilo Custom, che il firmware rifiuta a batteria. "
-                                + "Collega l'alimentatore e riprova.", "Project Ananke",
+                MessageBox.Show("Dust cleaning uses the Custom profile, which the firmware refuses on battery. "
+                                + "Plug in the charger and try again.", "Project Ananke",
                                 MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             DialogResult r = MessageBox.Show(
-                "La pulizia porta le ventole al massimo per 30 secondi, e il firmware lo fa solo "
-                + "nel profilo Custom.\n\nPassare a Custom per la pulizia? Alla fine torna il profilo attuale.",
+                "Dust cleaning runs the fans at full speed for 30 seconds, and the firmware only does "
+                + "that in the Custom profile.\n\nSwitch to Custom for the cleaning? The current profile comes back afterwards.",
                 "Project Ananke", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
             if (r != DialogResult.OK) return;
             Firmware.SetProfile(Firmware.UI_CUSTOM);
@@ -2150,7 +2267,7 @@ class MainWindow : Form
             Firmware.FanFullSpeed(fullBefore);
             if (wireBefore != Firmware.WIRE_CUSTOM) Firmware.SetWireProfile(wireBefore);
         });
-        Osd("Pulizia ventole: 30 secondi");
+        Popup("refresh", "Dust cleaning", "30 seconds at full speed", true);
         Sample();
     }
 
@@ -2158,25 +2275,24 @@ class MainWindow : Form
     {
         int hi = DisplaySettings.Choice(refreshRates, true);
         int lo = DisplaySettings.Choice(refreshRates, false);
-        return hi > 0 ? string.Format("Frequenza alta ({0} Hz, altrimenti {1} Hz)", hi, lo)
-                      : "Frequenza schermo (una sola disponibile)";
+        return hi > 0 ? string.Format("High refresh rate ({0} Hz, otherwise {1} Hz)", hi, lo)
+                      : "Refresh rate (only one available)";
     }
 
     void SwitchRefreshRate(bool high)
     {
         int hz = DisplaySettings.Choice(refreshRates, high);
-        if (hz <= 0) { Osd("Lo schermo ha una sola frequenza"); return; }
-        Osd(DisplaySettings.SetRefreshRate(hz)
-            ? string.Format("Schermo a {0} Hz", hz) : "Cambio frequenza non riuscito");
+        if (hz <= 0) { Osd("The display has only one refresh rate"); return; }
+        if (DisplaySettings.SetRefreshRate(hz)) Popup("monitor", "Refresh rate", hz + " Hz", high);
+        else Osd("Refresh rate change failed");
         Sample();
     }
 
     void SwitchOverdrive(bool on)
     {
-        if (!Firmware.SupportsOverdrive()) { Osd("Overdrive non disponibile"); Sample(); return; }
-        Osd(Firmware.SetOverdrive(on)
-            ? (on ? "Overdrive attivo" : "Overdrive spento")
-            : "Overdrive: il firmware non ha accettato il cambio");
+        if (!Firmware.SupportsOverdrive()) { Osd("Overdrive not available"); Sample(); return; }
+        if (Firmware.SetOverdrive(on)) Popup("plus", "Overdrive", on ? "On" : "Off", on);
+        else Osd("Overdrive: the firmware did not accept the change");
         Sample();
     }
 
@@ -2250,12 +2366,12 @@ class MainWindow : Form
         {
             if (Firmware.NeedsMains(Firmware.UI_CUSTOM) && !Firmware.OnMains())
             {
-                MessageBox.Show("Questi limiti sono del profilo Custom, che il firmware rifiuta a batteria.",
+                MessageBox.Show("These limits belong to the Custom profile, which the firmware refuses on battery.",
                                 "Project Ananke", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             DialogResult r = MessageBox.Show(
-                "Questi limiti valgono solo nel profilo Custom.\n\nPassare a Custom e applicarli?",
+                "These limits only apply in the Custom profile.\n\nSwitch to Custom and apply them?",
                 "Project Ananke", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
             if (r != DialogResult.OK) return;
             SetProfile(Firmware.UI_CUSTOM);
@@ -2287,12 +2403,9 @@ class MainWindow : Form
 
     // ------------------------------- tray, shortcuts and the quick panel
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    static extern bool RegisterHotKey(IntPtr h, int id, uint mod, uint vk);
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     static extern bool SetProcessWorkingSetSize(IntPtr h, IntPtr min, IntPtr max);
 
-    const int HOTKEY_PROFILE = 1, HOTKEY_WINDOW = 2;
 
     NotifyIcon tray;
     ToolStripMenuItem startupItem;
@@ -2334,6 +2447,10 @@ class MainWindow : Form
         };
         menu.Items.Add("Open Project Ananke", null, delegate { ShowWindow2(); });
         menu.Items.Add("Quick panel", null, delegate { OpenQuickPanel(); });
+        ToolStripMenuItem hudItem = new ToolStripMenuItem("In-game overlay");
+        hudItem.Click += delegate { ToggleOverlay(); };
+        menu.Items.Add(hudItem);
+        menu.Opening += delegate { hudItem.Checked = HudOverlay.Instance != null && HudOverlay.Instance.Visible; };
         menu.Items.Add(new ToolStripSeparator());
         for (int i = 0; i < PROFILE_NAMES.Length; i++)
         {
@@ -2371,21 +2488,6 @@ class MainWindow : Form
         tray.DoubleClick += delegate { ShowWindow2(); };
     }
 
-    void RegisterShortcuts()
-    {
-        // MOD_ALT|MOD_CONTROL|MOD_NOREPEAT. The Fn key cannot be part of a
-        // shortcut: the laptop's embedded controller handles it and Windows
-        // never sees it as a modifier, so Fn+Q arrives here as nothing at
-        // all. What it really does is raise a WMI event, which is what
-        // ListenForKeys is for; these two are the reliable fallback.
-        try
-        {
-            RegisterHotKey(Handle, HOTKEY_PROFILE, 0x0001 | 0x0002 | 0x4000, 0x70);   // Ctrl+Alt+F1
-            RegisterHotKey(Handle, HOTKEY_WINDOW,  0x0001 | 0x0002 | 0x4000, 0x71);   // Ctrl+Alt+F2
-        }
-        catch { }
-    }
-
     protected override void WndProc(ref Message m)
     {
         // This is how Windows announces a theme or accent change: without it
@@ -2396,20 +2498,6 @@ class MainWindow : Form
         {
             SystemTheme.Reread();
             ApplyTheme();
-        }
-        if (m.Msg == 0x0312)          // WM_HOTKEY
-        {
-            int id = m.WParam.ToInt32();
-            // First press: the panel appears showing the current profile,
-            // without changing it - looking must not mean touching. From the
-            // second on, while it is on screen, each press moves to the next.
-            if (id == HOTKEY_PROFILE)
-            {
-                if (quickPanel == null || !quickPanel.Visible) OpenQuickPanel();
-                else CycleProfile();
-                if (quickPanel != null) quickPanel.Rearm();
-            }
-            else if (id == HOTKEY_WINDOW) ShowWindow2();
         }
         base.WndProc(ref m);
     }
@@ -2451,6 +2539,25 @@ class MainWindow : Form
 
     void OpenQuickPanel()
     {
+        BuildQuickPanel();
+        StartVisiblePolling();
+        quickPanel.Badge(DisplayAdapter.Current());
+        quickPanel.Open(selProfile.Selected < 0 ? 1 : selProfile.Selected, rpmLine);
+        quickPanel.Show(quick);
+    }
+
+    // The panel for a moment, without the focus, to show what a key just
+    // changed.
+    void FlashQuickPanel()
+    {
+        BuildQuickPanel();
+        StartVisiblePolling();
+        quickPanel.Flash();
+        quickPanel.Show(quick);
+    }
+
+    void BuildQuickPanel()
+    {
         if (quickPanel == null)
         {
             quickPanel = new QuickPanel();
@@ -2463,10 +2570,6 @@ class MainWindow : Form
                 if (!quickPanel.Visible && !Visible) { StartSafetyPolling(); Thrift(); }
             };
         }
-        StartVisiblePolling();
-        quickPanel.Badge(DisplayAdapter.Current());
-        quickPanel.Open(selProfile.Selected < 0 ? 1 : selProfile.Selected, rpmLine);
-        quickPanel.Show(quick);
     }
 
     // What the panel shows, refreshed on every reading.
@@ -2482,6 +2585,12 @@ class MainWindow : Form
             case "hz": SwitchRefreshRate(!quick.HzHigh); break;
             case "od": SwitchOverdrive(!quick.Overdrive); break;
             case "win": SetWinKeyLock(!quick.WinLocked); break;
+            case "mic": ToggleMic(); break;
+            case "pad":
+                Firmware.TouchpadLocked(!quick.TouchpadLocked);
+                ShowTouchpad();
+                Sample();
+                break;
             case "open": quickPanel.Hide(); ShowWindow2(); break;
         }
     }
@@ -2523,6 +2632,14 @@ class MainWindow : Form
         }
         catch { }
         Activate();
+    }
+
+    // Open when it is away or behind something; away when it is the window
+    // in front. Fn+F9 drives it.
+    void ToggleWindow()
+    {
+        if (Visible && WindowState != FormWindowState.Minimized && Form.ActiveForm == this) HideToTray();
+        else ShowWindow2();
     }
 
     void ShowWindow2()
@@ -2595,9 +2712,8 @@ class MainWindow : Form
         if (startHidden)
         {
             startHidden = false;
-            // The handle has to be created anyway: with no window
-            // RegisterHotKey has nowhere to send WM_HOTKEY and the shortcuts
-            // would not work.
+            // The handle has to be created anyway: the theme changes and the
+            // laptop keys are delivered to a window, hidden or not.
             if (!IsHandleCreated) CreateHandle();
             base.SetVisibleCore(false);
             Thrift();
@@ -2698,7 +2814,178 @@ class MainWindow : Form
         if (className.IndexOf("KEYLOCK", StringComparison.OrdinalIgnoreCase) >= 0)
         {
             if (toggleWinKey != null) toggleWinKey.Set(toggleWinKey.Subtitle, Firmware.WindowsKeyLocked(), "");
+            return;
         }
+
+        if (className.IndexOf("UTILITY", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            int key = LaptopKeys.FromEvent(detail);
+            long at = LaptopKeys.CreatedAt(detail);
+            if (at < 0) at = DateTime.UtcNow.ToFileTimeUtc();
+            if (keyDebounce.Accept(key, at)) SpecialKey(key);
+        }
+    }
+
+    KeyDebounce keyDebounce = new KeyDebounce();
+
+    // The keys the laptop reports through LENOVO_UTILITY_EVENT. With Lenovo
+    // Vantage not installed nothing else answers them, so Ananke does.
+    void SpecialKey(int key)
+    {
+        switch (key)
+        {
+            case LaptopKeys.FN_F9:
+                // The key Vantage used to own opens Ananke, and closes it.
+                ToggleWindow();
+                break;
+            case LaptopKeys.FN_R:
+            case LaptopKeys.FN_R2:
+                SwitchRefreshRate(DisplaySettings.CurrentRefreshRate() < DisplaySettings.Choice(refreshRates, true));
+                break;
+            case LaptopKeys.FN_LOCK_ON:
+                Popup("lock", "Fn lock", "On · F1-F12 without Fn", true);
+                break;
+            case LaptopKeys.FN_LOCK_OFF:
+                Popup("lock", "Fn lock", "Off · media keys without Fn", false);
+                break;
+            default:
+                // Lenovo's service answers these while it runs; with the keys
+                // handed to Ananke they would otherwise pass without a word.
+                if (!DriverKeys.Listening) break;
+                if (key == LaptopKeys.SWITCH_DISPLAY) DisplaySwitch.Open();
+                else if (key == LaptopKeys.CAMERA_ON) Popup("camera", "Camera", "On", true);
+                else if (key == LaptopKeys.CAMERA_OFF) Popup("camera", "Camera", "Off", false);
+                else if (LaptopKeys.IsBacklight(key)) { After(150, ShowKeyboardLight); Sample(); }
+                else if (LaptopKeys.IsLightingSlot(key)) { Popup("keyboard", "Lighting", "Slot " + (key - LaptopKeys.SLOT_FIRST + 1), true); Sample(); }
+                break;
+        }
+    }
+
+    // ------------------------------------------------------ Fn keys
+
+    int micState = Microphone.UNKNOWN;
+    bool capsOn, numOn;
+    int lockTicks;
+    Timer lockClock;
+
+    void ShowFnKeysRow()
+    {
+        if (rowFnKeys == null) return;
+        bool installed = LenovoHotkeys.Installed();
+        bool replaced = LenovoHotkeys.Replaced();
+        rowFnKeys.Enabled = installed;
+        rowFnKeys.Set(!installed ? "Lenovo's hotkey service is not installed"
+                      : replaced ? "On: Lenovo's hotkey service is off"
+                      : "Off: Lenovo's service has them",
+                      replaced, "");
+    }
+
+    // Takes Lenovo's keys or hands them back. Ananke runs elevated, which
+    // is what switching a service needs.
+    void SetFnKeysReplaced(bool replace)
+    {
+        if (replace == LenovoHotkeys.Replaced()) { ShowFnKeysRow(); return; }
+        if (replace)
+        {
+            DialogResult r = MessageBox.Show(
+                "Ananke will switch off Lenovo's hotkey service (Lenovo Fn and function keys) and answer "
+                + "the keys itself: Fn+F4 mutes the microphone with Ananke's panel, Fn+F9 opens Ananke without "
+                + "the browser, and Caps Lock, camera and touchpad get Ananke's notices.\n\n"
+                + "Turning this off later switches Lenovo's service back on.",
+                "Project Ananke", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+            if (r != DialogResult.OK) { ShowFnKeysRow(); return; }
+        }
+        else StopFnKeys();
+
+        rowFnKeys.Enabled = false;
+        rowFnKeys.Invalidate();
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate
+        {
+            bool ok = LenovoHotkeys.Replace(replace);
+            try
+            {
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    if (replace && ok) StartFnKeys();
+                    Osd(!ok ? "Lenovo's hotkey service did not respond"
+                        : replace ? "Fn keys: Ananke" : "Fn keys: Lenovo");
+                    ShowFnKeysRow();
+                });
+            }
+            catch { }
+        });
+    }
+
+    void StartFnKeys()
+    {
+        bool started = DriverKeys.Start(delegate(int value)
+        {
+            try { BeginInvoke((MethodInvoker)delegate { DriverKey(value); }); } catch { }
+        });
+        if (!started) { Osd("Fn keys: the energy driver did not answer"); return; }
+
+        // Lenovo's Caps Lock and Num Lock notices go with its service, and
+        // the microphone can be muted from elsewhere too (a call's own
+        // button): both are watched while the keys are Ananke's.
+        capsOn = Control.IsKeyLocked(Keys.CapsLock);
+        numOn = Control.IsKeyLocked(Keys.NumLock);
+        micState = Microphone.State();
+        if (lockClock == null)
+        {
+            lockClock = new Timer { Interval = 250 };
+            lockClock.Tick += delegate { WatchLocks(); };
+        }
+        lockClock.Start();
+    }
+
+    void StopFnKeys()
+    {
+        DriverKeys.Stop();
+        if (lockClock != null) lockClock.Stop();
+    }
+
+    void WatchLocks()
+    {
+        bool caps = Control.IsKeyLocked(Keys.CapsLock), num = Control.IsKeyLocked(Keys.NumLock);
+        if (caps != capsOn) { capsOn = caps; Popup("caps", "Caps Lock", caps ? "On" : "Off", caps); }
+        if (num != numOn) { numOn = num; Popup("num", "Num Lock", num ? "On" : "Off", num); }
+
+        // The microphone once a second: half a millisecond a reading.
+        if (++lockTicks % 4 != 0) return;
+        int mic = Microphone.State();
+        if (mic != Microphone.UNKNOWN && micState != Microphone.UNKNOWN && mic != micState)
+        {
+            micState = mic;
+            ShowMic();
+        }
+        else if (mic != Microphone.UNKNOWN) micState = mic;
+    }
+
+    void DriverKey(int value)
+    {
+        if (DriverKeys.Has(value, DriverKeys.FN_F4)) ToggleMic();
+        if (DriverKeys.Has(value, DriverKeys.FN_F8)) ToggleAirplane();
+        // The firmware moves the touchpad and the backlight by itself; the
+        // popup shows where they went.
+        if (DriverKeys.Has(value, DriverKeys.FN_F10)) { After(150, ShowTouchpad); Sample(); }
+        if (DriverKeys.Has(value, DriverKeys.FN_SPACE)) { After(150, ShowKeyboardLight); Sample(); }
+    }
+
+    void ToggleMic()
+    {
+        int now = Microphone.State();
+        if (now == Microphone.UNKNOWN) { Osd("No microphone found"); return; }
+        bool mute = now == Microphone.LIVE;
+        if (!Microphone.Set(mute)) { Osd("Windows did not change the microphone"); }
+        micState = Microphone.State();
+        ShowMic();
+    }
+
+    void ShowMic()
+    {
+        quick.Mic = micState;
+        if (rowMic != null) rowMic.Set(micState == Microphone.MUTED ? "Muted · Fn+F4" : "On · Fn+F4", micState == Microphone.LIVE, "");
+        FlashQuickPanel();
     }
 
     // ------------------------------------------------------------- theme

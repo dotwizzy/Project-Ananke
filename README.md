@@ -177,10 +177,13 @@ cooling, never a cap on safety.
 
 | Key | What it does |
 |---|---|
-| `Ctrl`+`Alt`+`F1` | Quick panel; press again to cycle the profile |
-| `Ctrl`+`Alt`+`F2` | Open the window; press again to hide it |
-| `Ctrl`+`Alt`+`F3` | In-game overlay on and off |
-| `Fn`+`Q` | Raises the quick panel on the profile the firmware moved to |
+| `Fn`+`F9` | Open the window; press again to hide it |
+| `Fn`+`Q` | Next profile, and the quick panel showing it |
+| `Fn`+`R` | Switch between the lowest and highest refresh rate |
+| `Fn`+`F4` | Mute or unmute every microphone, shown on the quick panel (with *Fn keys by Ananke* on) |
+| `Fn`+`F8` | Airplane mode on and off (with *Fn keys by Ananke* on) |
+| `Fn`+`F10` | Touchpad lock, with a popup (with *Fn keys by Ananke* on) |
+| `Fn`+`F11` | Windows' display menu, the one `Win`+`P` opens (with *Fn keys by Ananke* on) |
 | `Fn`+`Space` | Cycles the keyboard's six lighting profiles |
 | `1` to `7` | Switch page |
 
