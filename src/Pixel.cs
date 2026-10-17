@@ -129,9 +129,72 @@ static class PixelUi
         return f;
     }
 
+    // Text goes through GDI, not GDI+. DrawString can only smooth in grey
+    // levels, and next to the ClearType of every other window its strokes
+    // looked thin and grainy. GDI draws with the system's own ClearType.
+    //
+    // DrawString leaves a sixth of the em free on each side; GDI does not,
+    // so the box is narrowed by the same amount and nothing on the pages
+    // moves. GDI has no transparency: a translucent ink falls back to GDI+,
+    // and the controls mix their dimmed inks with Mix instead.
     public static void Text(Graphics g, string s, Font f, Color c, RectangleF r, StringFormat sf)
     {
-        using (SolidBrush b = new SolidBrush(c)) g.DrawString(s ?? "", f, b, r, sf);
+        if (string.IsNullOrEmpty(s)) return;
+        if (c.A < 255)
+        {
+            using (SolidBrush b = new SolidBrush(c)) g.DrawString(s, f, b, r, sf);
+            return;
+        }
+        float pad = EmPixels(g, f) / 6f;
+        Rectangle box = Rectangle.Round(new RectangleF(r.X + pad, r.Y, Math.Max(0, r.Width - 2 * pad), r.Height));
+        TextRenderer.DrawText(g, s, f, box, c, Flags(sf));
+    }
+
+    // The DrawString(text, font, brush, x, y) form: one line from a point,
+    // never wrapped or cut.
+    public static void Text(Graphics g, string s, Font f, Color c, float x, float y)
+    {
+        if (string.IsNullOrEmpty(s)) return;
+        if (c.A < 255)
+        {
+            using (SolidBrush b = new SolidBrush(c)) g.DrawString(s, f, b, x, y);
+            return;
+        }
+        Point at = Point.Round(new PointF(x + EmPixels(g, f) / 6f, y));
+        TextRenderer.DrawText(g, s, f, at, c, BaseFlags | TextFormatFlags.SingleLine | TextFormatFlags.NoClipping);
+    }
+
+    // A dimmed ink already laid on its ground, for GDI, which cannot blend.
+    public static Color Mix(Color ink, Color ground, int alpha)
+    {
+        float a = alpha / 255f;
+        return Color.FromArgb(
+            (int)Math.Round(ink.R * a + ground.R * (1 - a)),
+            (int)Math.Round(ink.G * a + ground.G * (1 - a)),
+            (int)Math.Round(ink.B * a + ground.B * (1 - a)));
+    }
+
+    const TextFormatFlags BaseFlags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding
+        | TextFormatFlags.PreserveGraphicsClipping | TextFormatFlags.PreserveGraphicsTranslateTransform;
+
+    static float EmPixels(Graphics g, Font f)
+    {
+        return f.Unit == GraphicsUnit.Pixel ? f.Size : f.SizeInPoints * g.DpiY / 72f;
+    }
+
+    public static TextFormatFlags Flags(StringFormat sf)
+    {
+        TextFormatFlags t = BaseFlags;
+        if (sf == null) return t | TextFormatFlags.WordBreak;
+        if (sf.Alignment == StringAlignment.Center) t |= TextFormatFlags.HorizontalCenter;
+        else if (sf.Alignment == StringAlignment.Far) t |= TextFormatFlags.Right;
+        if (sf.LineAlignment == StringAlignment.Center) t |= TextFormatFlags.VerticalCenter;
+        else if (sf.LineAlignment == StringAlignment.Far) t |= TextFormatFlags.Bottom;
+        if ((sf.FormatFlags & StringFormatFlags.NoWrap) != 0) t |= TextFormatFlags.SingleLine;
+        else t |= TextFormatFlags.WordBreak;
+        if (sf.Trimming == StringTrimming.EllipsisCharacter || sf.Trimming == StringTrimming.EllipsisWord)
+            t |= TextFormatFlags.EndEllipsis;
+        return t;
     }
 }
 
@@ -245,6 +308,38 @@ static class Icons
                 case "auto":
                     g.DrawEllipse(p, 4, 4, 16, 16); g.DrawLines(p, new PointF[] { new PointF(12, 8), new PointF(12, 12), new PointF(15, 14) });
                     break;
+                case "mic":
+                case "micoff":
+                    using (GraphicsPath mc = PixelUi.Rounded(new RectangleF(9, 3, 6, 11), 3)) g.DrawPath(p, mc);
+                    g.DrawArc(p, 5, 6, 14, 12, 0, 180);
+                    g.DrawLine(p, 12, 18, 12, 21);
+                    if (name == "micoff") g.DrawLine(p, 4, 4, 20, 20);
+                    break;
+                case "caps":
+                    g.DrawPolygon(p, new PointF[] { new PointF(12, 4), new PointF(20, 12), new PointF(16, 12), new PointF(16, 16), new PointF(8, 16), new PointF(8, 12), new PointF(4, 12) });
+                    g.DrawLine(p, 8, 20, 16, 20);
+                    break;
+                case "num":
+                    g.DrawLine(p, 9, 4, 7, 20); g.DrawLine(p, 17, 4, 15, 20);
+                    g.DrawLine(p, 4, 9, 20, 9); g.DrawLine(p, 4, 15, 20, 15);
+                    break;
+                case "camera":
+                    using (GraphicsPath cb = PixelUi.Rounded(new RectangleF(3, 7, 18, 13), 3)) g.DrawPath(p, cb);
+                    g.DrawEllipse(p, 8.5f, 10, 7, 7);
+                    g.DrawLine(p, 9, 7, 10, 4); g.DrawLine(p, 10, 4, 14, 4); g.DrawLine(p, 14, 4, 15, 7);
+                    break;
+                case "plane":
+                    g.DrawPolygon(p, new PointF[] {
+                        new PointF(12, 2), new PointF(13.5f, 4), new PointF(13.5f, 9), new PointF(21, 14), new PointF(21, 16),
+                        new PointF(13.5f, 13.5f), new PointF(13.5f, 18), new PointF(16, 20), new PointF(16, 21.5f),
+                        new PointF(12, 20.5f), new PointF(8, 21.5f), new PointF(8, 20), new PointF(10.5f, 18),
+                        new PointF(10.5f, 13.5f), new PointF(3, 16), new PointF(3, 14), new PointF(10.5f, 9),
+                        new PointF(10.5f, 4) });
+                    break;
+                case "touchpad":
+                    using (GraphicsPath tp = PixelUi.Rounded(new RectangleF(4, 4, 16, 16), 3)) g.DrawPath(p, tp);
+                    g.DrawLine(p, 4, 15, 20, 15); g.DrawLine(p, 12, 15, 12, 20);
+                    break;
                 default:
                     g.DrawEllipse(p, 5, 5, 14, 14);
                     break;
@@ -345,7 +440,7 @@ class NavItem : PixelControl
                          PixelUi.Left(!two));
         if (two)
             using (Font f = PFont.Text(Z(13)))
-                PixelUi.Text(g, Subtitle, f, Active ? Color.FromArgb(210, ink) : Theme.Faint,
+                PixelUi.Text(g, Subtitle, f, Active ? PixelUi.Mix(ink, Theme.PrimaryContainer, 210) : Theme.Faint,
                              new RectangleF(tx, Height / 2f + Z(1), Width - tx - Z(8), Z(20)), PixelUi.Left(false));
     }
 }
@@ -867,6 +962,7 @@ class Glance : PixelControl
     public string Caption = "", Headline = "--";
     public string[] Values = new string[0], Labels = new string[0];
     public float HeadlineSize = 72;
+    public bool ShowLogo;
 
     public Glance() { }
 
@@ -894,8 +990,49 @@ class Glance : PixelControl
                              new RectangleF(right - w, Height - Z(20), w, Z(20)), PixelUi.Right(false));
             right -= w + Z(28);
         }
+        if (ShowLogo)
+        {
+            // In the room left of the readings, never under them.
+            float d = Math.Min(Math.Min(Height - Z(30), Z(56)), right + Z(12));
+            if (d >= Z(24)) AnankeLogo.Draw(g, new RectangleF(0, Height - d - Z(8), d, d));
+            return;
+        }
         using (Font f = PFont.Display(hs))
             PixelUi.Text(g, Headline, f, Theme.Purple, new RectangleF(-Z(4), Z(24), right, hs * 1.3f), PixelUi.Left(false));
+    }
+}
+
+// The program's mark - three open rings round a point, as in logo.png -
+// drawn rather than pasted, so it takes the theme's colours: the accent
+// running into the tertiary tone, the way the picture runs violet to pink.
+static class AnankeLogo
+{
+    public static void Draw(Graphics g, RectangleF r)
+    {
+        float s = Math.Min(r.Width, r.Height);
+        float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
+        SmoothingMode before = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (LinearGradientBrush ink = new LinearGradientBrush(
+                   new PointF(cx - s / 2, cy - s / 2), new PointF(cx + s / 2, cy + s / 2), Theme.Purple, Theme.Tertiary))
+        using (Pen p = new Pen(ink, s * 0.065f))
+        {
+            p.StartCap = p.EndCap = LineCap.Round;
+            // Radius, where the ring starts and how far it goes (degrees,
+            // clockwise from three o'clock), measured off the picture.
+            Ring(g, p, cx, cy, s * 0.39f, 141, 260);
+            Ring(g, p, cx, cy, s * 0.29f, 260, 262);
+            Ring(g, p, cx, cy, s * 0.185f, 18, 260);
+        }
+        float dot = s * 0.07f;
+        using (SolidBrush b = new SolidBrush(Theme.Text))
+            g.FillEllipse(b, cx - dot / 2, cy - dot / 2, dot, dot);
+        g.SmoothingMode = before;
+    }
+
+    static void Ring(Graphics g, Pen p, float cx, float cy, float radius, float start, float sweep)
+    {
+        g.DrawArc(p, cx - radius, cy - radius, radius * 2, radius * 2, start, sweep);
     }
 }
 
@@ -971,5 +1108,121 @@ class BatteryGauge : PixelControl
         }
         if (Charging)
             Icons.Draw(g, "bolt", new RectangleF((Width - Z(24)) / 2, (Height - Z(24)) / 2, Z(24), Z(24)), Theme.OnPrimary);
+    }
+}
+
+// Windows 11's flyout motion for the program's small windows: in from a
+// little below with a fade and a strong deceleration, out quicker the other
+// way. Off when Windows' "Animation effects" is off - the setting Windows
+// itself obeys.
+class Motion
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SystemParametersInfo(int action, int param, ref int value, int ini);
+
+    const int SPI_GETCLIENTAREAANIMATION = 0x1042;
+
+    public static bool Enabled
+    {
+        get
+        {
+            int on = 1;
+            try { SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, ref on, 0); } catch { }
+            return on != 0;
+        }
+    }
+
+    // Windows' decelerate curve, close enough: fast at first, settling
+    // gently. And its mirror for leaving.
+    public static double EaseOut(double t) { t = Math.Max(0, Math.Min(1, t)); return 1 - Math.Pow(1 - t, 5); }
+    public static double EaseIn(double t) { t = Math.Max(0, Math.Min(1, t)); return t * t * t; }
+
+    public const int IN_MS = 260, OUT_MS = 150;
+
+    readonly Form form;
+    readonly Timer tick = new Timer { Interval = 10 };
+    readonly System.Diagnostics.Stopwatch clock = new System.Diagnostics.Stopwatch();
+    int restY, rise;
+    double fromOpacity;
+    bool entering;
+    Action finished;
+
+    public Motion(Form form)
+    {
+        this.form = form;
+        tick.Tick += delegate { Step(); };
+    }
+
+    public bool Running { get { return tick.Enabled; } }
+    public bool Leaving { get { return tick.Enabled && !entering; } }
+
+    // Shows the form where it already stands, coming up into that place.
+    public void In(int risePx)
+    {
+        restY = form.Top;
+        rise = risePx;
+        finished = null;
+        if (!Enabled)
+        {
+            tick.Stop();
+            form.Opacity = 1;
+            if (!form.Visible) form.Show();
+            return;
+        }
+        // From where it is if it was on its way out; from nothing otherwise.
+        fromOpacity = form.Visible ? form.Opacity : 0;
+        if (fromOpacity >= 1 && !Leaving) { tick.Stop(); return; }
+        entering = true;
+        form.Opacity = fromOpacity;
+        form.Top = restY + (int)Math.Round(rise * (1 - fromOpacity));
+        if (!form.Visible) form.Show();
+        clock.Restart();
+        tick.Start();
+    }
+
+    // Hides the form after sinking it out of sight; done runs once hidden.
+    public void Out(Action done)
+    {
+        if (!form.Visible) { if (done != null) done(); return; }
+        if (Leaving) { finished = done; return; }
+        if (!Enabled)
+        {
+            tick.Stop();
+            form.Hide();
+            if (done != null) done();
+            return;
+        }
+        if (!Running) restY = form.Top;
+        entering = false;
+        finished = done;
+        fromOpacity = form.Opacity;
+        clock.Restart();
+        tick.Start();
+    }
+
+    void Step()
+    {
+        if (entering)
+        {
+            double k = EaseOut(clock.Elapsed.TotalMilliseconds / IN_MS);
+            form.Opacity = fromOpacity + (1 - fromOpacity) * k;
+            form.Top = restY + (int)Math.Round(rise * (1 - fromOpacity) * (1 - k));
+            if (k >= 1) { tick.Stop(); form.Opacity = 1; form.Top = restY; }
+        }
+        else
+        {
+            double k = EaseIn(clock.Elapsed.TotalMilliseconds / OUT_MS);
+            form.Opacity = fromOpacity * (1 - k);
+            form.Top = restY + (int)Math.Round(rise * 0.5 * k);
+            if (k >= 1)
+            {
+                tick.Stop();
+                form.Hide();
+                form.Top = restY;
+                Action done = finished;
+                finished = null;
+                if (done != null) done();
+            }
+        }
     }
 }

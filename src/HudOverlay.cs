@@ -1,9 +1,8 @@
 // HudOverlay.cs - In-Game HUD overlay for Project Ananke.
 //
-// Borderless, topmost, semi-transparent hardware monitor, toggled from
-// anywhere with Ctrl+Alt+F3 - the same family as the two shortcuts the main
-// window already owns. It used to be Shift+F2, and a global hotkey takes the
-// combination away from every other program: Excel edits a comment with it.
+// Borderless, topmost, semi-transparent hardware monitor, switched on from
+// the tray menu or the System page. It has no global shortcut: every one
+// tried took a combination away from other programs or went forgotten.
 //
 // Three rules the first version broke:
 //   - it never takes the focus. A full-screen game that loses the focus to an
@@ -22,20 +21,12 @@ using System.Windows.Forms;
 class HudOverlay : Form
 {
     [DllImport("user32.dll")]
-    static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
-    [DllImport("user32.dll")]
-    static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-    [DllImport("user32.dll")]
     static extern int ReleaseCapture();
     [DllImport("user32.dll")]
     static extern int SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
     [DllImport("user32.dll")]
     static extern uint GetDpiForWindow(IntPtr h);
 
-    const int HOTKEY_ID = 0x9001;
-    const uint MOD_ALT = 0x0001, MOD_CONTROL = 0x0002, MOD_NOREPEAT = 0x4000;
-    const uint VK_F3 = 0x72;
-    const int WM_HOTKEY = 0x0312;
     const int WM_NCLBUTTONDOWN = 0x00A1;
     const int HT_CAPTION = 0x2;
     const int WS_EX_TOPMOST = 0x00000008, WS_EX_TOOLWINDOW = 0x00000080, WS_EX_NOACTIVATE = 0x08000000;
@@ -63,10 +54,7 @@ class HudOverlay : Form
         if (Instance == null)
         {
             Instance = new HudOverlay();
-            // The hotkey is registered when the window handle is created, and
-            // WinForms creates it only when the form is first shown - which
-            // was only ever going to happen through the hotkey. Asking for
-            // the handle creates it now, hidden.
+            // Created now, hidden, so the first switch-on is instant.
             IntPtr created = Instance.Handle;
         }
     }
@@ -116,26 +104,9 @@ class HudOverlay : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        RegisterHotKey(Handle, HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F3);
         float s = Scale1;
         Size = new Size((int)(270 * s), (int)(195 * s));
         Location = new Point((int)(24 * s), (int)(24 * s));
-    }
-
-    protected override void OnHandleDestroyed(EventArgs e)
-    {
-        UnregisterHotKey(Handle, HOTKEY_ID);
-        base.OnHandleDestroyed(e);
-    }
-
-    protected override void WndProc(ref Message m)
-    {
-        if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == HOTKEY_ID)
-        {
-            ToggleVisibility();
-            return;
-        }
-        base.WndProc(ref m);
     }
 
     public void ToggleVisibility()
@@ -235,8 +206,7 @@ class HudOverlay : Form
         using (SolidBrush b = new SolidBrush(Dim))
         {
             StringFormat sf = new StringFormat { Alignment = StringAlignment.Far };
-            string hz = s.RefreshRate > 0 ? s.RefreshRate + " Hz · " : "";
-            g.DrawString(hz + "Ctrl+Alt+F3", f, b, Width - 14 * z, 11 * z, sf);
+            g.DrawString(s.RefreshRate > 0 ? s.RefreshRate + " Hz" : "", f, b, Width - 14 * z, 11 * z, sf);
         }
 
         using (Pen pen = new Pen(Color.FromArgb(45, 42, 58)))

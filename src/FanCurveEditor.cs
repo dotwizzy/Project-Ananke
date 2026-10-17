@@ -224,7 +224,7 @@ class FanCurveEditor : Control
                 if (Ladder.Length > 0)
                 {
                     int level = MinLevel + (int)Math.Round((MaxLevel - MinLevel) * k / 3.0);
-                    g.DrawString(Rpm(level).ToString(), f, b,
+                    PixelUi.Text(g, Rpm(level).ToString(), f, b.Color,
                                  new RectangleF(0, y - 8 * Zoom, p.Left - 8 * Zoom, 16 * Zoom),
                                  new StringFormat { Alignment = StringAlignment.Far });
                 }
@@ -235,7 +235,7 @@ class FanCurveEditor : Control
         {
             using (Font f = Px.R(13f * Zoom))
             using (SolidBrush b = new SolidBrush(Theme.Faint))
-                g.DrawString(string.IsNullOrEmpty(Note) ? "No curve available" : Note, f, b,
+                PixelUi.Text(g, string.IsNullOrEmpty(Note) ? "No curve available" : Note, f, b.Color,
                              new RectangleF(p.Left, p.Top + p.Height / 2 - 10 * Zoom, p.Width, 22 * Zoom),
                              new StringFormat { Alignment = StringAlignment.Center });
             return;
@@ -253,7 +253,7 @@ class FanCurveEditor : Control
                 string label = "--";
                 if (i < Steps.Length && Steps[i] < 120) label = Steps[i] + "°";
                 PointF at = At(i);
-                g.DrawString(label, f, b,
+                PixelUi.Text(g, label, f, b.Color,
                              new RectangleF(at.X - 20 * Zoom, p.Bottom + 6 * Zoom, 40 * Zoom, 16 * Zoom),
                              new StringFormat { Alignment = StringAlignment.Center });
             }
@@ -302,7 +302,7 @@ class FanCurveEditor : Control
             if (y < 0) y = points[hover].Y + 8 * Zoom;
             using (Font f = Px.B(12f * Zoom))
             using (SolidBrush b = new SolidBrush(Theme.Text))
-                g.DrawString(Rpm(Levels[hover]) + " rpm", f, b, new RectangleF(x, y, w, h),
+                PixelUi.Text(g, Rpm(Levels[hover]) + " rpm", f, b.Color, new RectangleF(x, y, w, h),
                              new StringFormat { Alignment = StringAlignment.Center });
         }
     }

@@ -16,13 +16,13 @@ class QuickState
 {
     public string Caption = "--", Profile = "--";
     public string[] Stats = { "--", "--", "--" };
-    public bool FullSpeed, Dust, HzHigh, HzEnabled, Overdrive, OverdriveEnabled, WinLocked;
-    public int DustLeft, KeysLevel = -1, Slot = -1;
+    public bool FullSpeed, Dust, HzHigh, HzEnabled, Overdrive, OverdriveEnabled, WinLocked, TouchpadLocked;
+    public int DustLeft, KeysLevel = -1, Slot = -1, Mic = Microphone.UNKNOWN;
     public string Hz = "--";
 }
 
 // The tray panel: the Quick Settings shade of a Pixel, above the clock.
-// Its shape is design F - state at the top, six tiles, the keyboard bar,
+// Its shape is design F - state at the top, eight tiles, the keyboard bar,
 // the way into the full window - drawn with the controls of design I.
 class QuickPanel : Form
 {
@@ -30,25 +30,32 @@ class QuickPanel : Form
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
 
     Glance glance;
-    Tile tileProfile, tileFull, tileDust, tileHz, tileOd, tileWin;
+    Tile tileProfile, tileFull, tileDust, tileHz, tileOd, tileWin, tileMic, tilePad;
     PillSlider keys;
     PText hint;
     PButton open;
     float zoom = 1f;
 
-    // The actions by name: cycle, full, dust, hz, od, win, open.
+    // The actions by name: cycle, full, dust, hz, od, win, mic, pad, open.
     public event EventHandler<string> Command;
     public event EventHandler<int> KeyboardLevel;
 
-    const float REF_W = 400f, REF_H = 470f;
+    // Height = the last row (the button, ending at 550 in the design's
+    // units) plus the same 18 of margin the sides have. 546 cut the button.
+    const float REF_W = 400f, REF_H = 568f;
 
     // It closes itself: a panel that appears on a key press has no business
     // sitting on top of everything for ever. Any movement over it pushes the
     // countdown back.
     Timer closing;
+    Motion motion;
 
     public QuickPanel()
     {
+        // Layered from the start, so the fade does not have to rebuild the
+        // window the first time it runs.
+        AllowTransparency = true;
+        motion = new Motion(this);
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
@@ -58,32 +65,38 @@ class QuickPanel : Form
         AutoScaleMode = AutoScaleMode.None;
         DoubleBuffered = true;
 
-        glance = new Glance { HeadlineSize = 36 };
+        // The program's mark where the profile's name was: the name is on
+        // the profile tile already, and at this width a long one was cut.
+        glance = new Glance { HeadlineSize = 36, ShowLogo = true };
         tileProfile = new Tile { Glyph = "bolt", Title = "Profile", On = true };
         tileFull = new Tile { Glyph = "fan", Title = "Full speed" };
         tileDust = new Tile { Glyph = "refresh", Title = "Dust clean", Subtitle = "30 s" };
         tileHz = new Tile { Glyph = "monitor", Title = "Refresh" };
         tileOd = new Tile { Glyph = "plus", Title = "Overdrive" };
         tileWin = new Tile { Glyph = "lock", Title = "Win key" };
+        tileMic = new Tile { Glyph = "mic", Title = "Microphone" };
+        tilePad = new Tile { Glyph = "touchpad", Title = "Touchpad" };
         tileProfile.Click += delegate { Raise("cycle"); };
         tileFull.Click += delegate { Raise("full"); };
         tileDust.Click += delegate { Raise("dust"); };
         tileHz.Click += delegate { Raise("hz"); };
         tileOd.Click += delegate { Raise("od"); };
         tileWin.Click += delegate { Raise("win"); };
+        tileMic.Click += delegate { Raise("mic"); };
+        tilePad.Click += delegate { Raise("pad"); };
 
         keys = new PillSlider { Glyph = "keyboard", Max = SpectrumKeyboard.BRIGHTNESS_MAX };
         keys.Label = delegate(int v) { return "Keyboard " + v + " / " + SpectrumKeyboard.BRIGHTNESS_MAX; };
         keys.ValueChanged += delegate(object s, int v) { Rearm(); if (KeyboardLevel != null) KeyboardLevel(this, v); };
 
-        // Fn+Q is the machine's own key for the profile; Ctrl+Alt+F1 is
-        // Ananke's, and it also reaches Extreme and Custom.
+        // The laptop's own keys: Fn+Q moves the profile (and brings this
+        // panel up), Fn+F9 opens the full window.
         hint = new PText { TextSize = 12 };
-        hint.Text = "Fn+Q or Ctrl+Alt+F1 cycles profiles";
+        hint.Text = "Fn+Q profiles · Fn+F9 Ananke";
         open = new PButton { Caption = "Open Ananke", Kind = ButtonKind.Tonal, Glyph = "open" };
         open.Click += delegate { Raise("open"); };
 
-        foreach (Control c in new Control[] { glance, tileProfile, tileFull, tileDust, tileHz, tileOd, tileWin, keys, hint, open })
+        foreach (Control c in new Control[] { glance, tileProfile, tileFull, tileDust, tileHz, tileOd, tileWin, tileMic, tilePad, keys, hint, open })
         {
             Controls.Add(c);
             c.MouseMove += delegate { Rearm(); };
@@ -98,10 +111,11 @@ class QuickPanel : Form
         // Clicking elsewhere dismisses it: it is a panel, not a window to
         // manage. Same with Esc.
         closing = new Timer { Interval = 6000 };
-        closing.Tick += delegate { closing.Stop(); Hide(); };
-        Deactivate += delegate { closing.Stop(); Hide(); };
+        closing.Tick += delegate { closing.Stop(); motion.Out(null); };
+        VisibleChanged += delegate { if (!Visible) { passive = false; closing.Interval = 6000; } };
+        Deactivate += delegate { closing.Stop(); if (!passive) motion.Out(null); };
         MouseMove += delegate { Rearm(); };
-        KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Hide(); };
+        KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) motion.Out(null); };
     }
 
     void Raise(string command)
@@ -130,10 +144,10 @@ class QuickPanel : Form
         int pad = S(18), w = Width - 2 * pad, gap = S(8), th = S(68), cw = (w - gap) / 2;
         Place(glance, pad, S(20), w, S(96), zoom);
         int y = S(132);
-        Tile[] tiles = { tileProfile, tileFull, tileDust, tileHz, tileOd, tileWin };
+        Tile[] tiles = { tileProfile, tileFull, tileDust, tileHz, tileOd, tileWin, tileMic, tilePad };
         for (int i = 0; i < tiles.Length; i++)
             Place(tiles[i], pad + (i % 2) * (cw + gap), y + (i / 2) * (th + gap), i % 2 == 0 ? cw : w - cw - gap, th, zoom);
-        y += 3 * th + 2 * gap + S(14);
+        y += 4 * th + 3 * gap + S(14);
         Place(keys, pad, y, w, S(52), zoom);
         y += S(52) + S(16);
         Place(hint, pad + S(4), y + S(12), w - S(170), S(18), zoom);
@@ -146,11 +160,33 @@ class QuickPanel : Form
         // The handle first: GetDpiForWindow on a window that does not exist
         // yet does not answer, and the panel came up at half scale.
         IntPtr handle = Handle;
+        passive = false;
         Layout2();
-        Show();
-        Layout2();
+        motion.In(S(24));
         BringToFront2();
         Rearm();
+    }
+
+    int S(float v) { return (int)Math.Round(v * zoom); }
+
+    // Up for a moment to show what a key just changed - the microphone on
+    // Fn+F4 - and gone again by itself. It does not take the focus: the
+    // key is pressed in the middle of a game or a call, and a panel that
+    // grabbed the keyboard would be in the way of both.
+    bool passive;
+
+    protected override bool ShowWithoutActivation { get { return passive; } }
+
+    public void Flash()
+    {
+        if (Visible && !motion.Leaving) { Rearm(); return; }
+        passive = true;
+        IntPtr handle = Handle;
+        Layout2();
+        motion.In(S(24));
+        closing.Interval = 2500;
+        closing.Stop();
+        closing.Start();
     }
 
     // The adapter badge of the old panel; the tiles say it now.
@@ -218,6 +254,14 @@ class QuickPanel : Form
         tileOd.Enabled = s.OverdriveEnabled;
         tileOd.Set(s.Overdrive, !s.OverdriveEnabled ? "--" : s.Overdrive ? "On" : "Off");
         tileWin.Set(s.WinLocked, s.WinLocked ? "Locked" : "Unlocked");
+        // Lit means live, like a microphone icon in a call: the tile goes
+        // dark and crossed out when it is muted.
+        bool live = s.Mic == Microphone.LIVE;
+        string micGlyph = s.Mic == Microphone.MUTED ? "micoff" : "mic";
+        if (tileMic.Glyph != micGlyph) { tileMic.Glyph = micGlyph; tileMic.Invalidate(); }
+        tileMic.Enabled = s.Mic != Microphone.UNKNOWN;
+        tileMic.Set(live, s.Mic == Microphone.UNKNOWN ? "--" : live ? "On" : "Muted");
+        tilePad.Set(!s.TouchpadLocked, s.TouchpadLocked ? "Locked" : "On");
         if (keys.Enabled != s.KeysLevel >= 0) { keys.Enabled = s.KeysLevel >= 0; keys.Invalidate(); }
         if (s.KeysLevel >= 0 && !keys.Dragging) keys.SetValue(s.KeysLevel);
     }
@@ -245,9 +289,18 @@ class Toast : Form
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
 
-    string message = "";
+    // What is on screen: a switch (glyph, name, state, on or off, and a
+    // level from 0 to 1 when it has one), or a plain message under the
+    // program's own mark.
+    string glyph = "", title = "", state = "";
+    bool on;
+    float level = -1;
+
     readonly Timer life;
+    readonly Motion motion;
     float zoom = 1f;
+
+    const float W_SWITCH = 320f, H_SWITCH = 76f, H_LEVEL = 92f, H_MESSAGE = 64f;
 
     // No focus, ever. This appears while the user is in a game or a document
     // and stealing the keyboard for a second would be worse than saying
@@ -261,6 +314,7 @@ class Toast : Form
             CreateParams p = base.CreateParams;
             p.ExStyle |= 0x08000000;   // WS_EX_NOACTIVATE
             p.ExStyle |= 0x00000080;   // WS_EX_TOOLWINDOW: keep it out of Alt+Tab
+            p.ExStyle |= 0x00000020;   // WS_EX_TRANSPARENT: clicks go through it
             return p;
         }
     }
@@ -271,8 +325,9 @@ class Toast : Form
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
-        BackColor = Theme.Card;
+        BackColor = Theme.Pane;
         DoubleBuffered = true;
+        Opacity = 0;
 
         HandleCreated += delegate
         {
@@ -281,61 +336,102 @@ class Toast : Form
             int corners = 2; DwmSetWindowAttribute(Handle, 33, ref corners, sizeof(int));
         };
 
-        life = new Timer { Interval = 1600 };
-        life.Tick += delegate { life.Stop(); Hide(); };
+        // In and out the way a Windows popup comes and goes, rather than
+        // blinking on and off.
+        motion = new Motion(this);
+        life = new Timer { Interval = 1800 };
+        life.Tick += delegate { life.Stop(); motion.Out(null); };
     }
 
+    // A plain message: the program's mark and one line.
     public void Say(string text)
     {
-        message = text;
+        Present("", text, "", true, -1);
+    }
+
+    // A switch or a level: "Touchpad · Locked", "Keyboard light · 6 / 9".
+    public void ShowSwitch(string glyph, string title, string state, bool on, float level)
+    {
+        Present(glyph, title, state, on, level);
+    }
+
+    void Present(string g, string t, string s, bool o, float l)
+    {
+        glyph = g ?? ""; title = t ?? ""; state = s ?? ""; on = o; level = l;
         IntPtr handle = Handle;
         try { zoom = Math.Max(1f, GetDpiForWindow(Handle) / 96f); } catch { zoom = 1f; }
 
-        int width, height;
-        using (Font f = PFont.Text(15f * zoom))
-        using (Graphics g = CreateGraphics())
-            width = (int)g.MeasureString(text, f).Width + (int)(64 * zoom);
-        height = (int)(52 * zoom);
-        width = Math.Max((int)(220 * zoom), width);
-
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
-        // Low and centred, where a game's own overlay would not be.
-        SetBounds(area.X + (area.Width - width) / 2,
-                  area.Bottom - height - (int)(96 * zoom), width, height);
+        int width, height;
+        if (glyph.Length == 0)
+        {
+            using (Font f = PFont.Text(15f * zoom))
+                width = TextRenderer.MeasureText(title, f).Width + (int)(96 * zoom);
+            width = Math.Min(Math.Max((int)(260 * zoom), width), area.Width * 2 / 3);
+            height = (int)(H_MESSAGE * zoom);
+        }
+        else
+        {
+            width = (int)(W_SWITCH * zoom);
+            height = (int)((level >= 0 ? H_LEVEL : H_SWITCH) * zoom);
+        }
 
-        BackColor = Theme.PrimaryContainer;
-        if (!Visible) Show();
+        // Low and centred, where Windows puts its own volume and brightness
+        // popups and where a game's overlay would not be.
+        SetBounds(area.X + (area.Width - width) / 2,
+                  area.Bottom - height - (int)(72 * zoom), width, height);
+
+        BackColor = Theme.Pane;
         Invalidate();
         life.Stop();
+        motion.In((int)(16 * zoom));
         life.Start();
     }
 
-    // The Material snackbar: a tonal block with the accent's dot, in the
-    // window family's own typeface.
+    float Z(float v) { return v * zoom; }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-        // Filled edge to edge: the window is a rectangle that Windows rounds a
-        // little, and a pill drawn inside it would leave four corners of
-        // another colour.
-        g.Clear(Theme.PrimaryContainer);
+        // Filled edge to edge: Windows rounds the window itself, and a shape
+        // drawn inside it would leave four corners of another colour.
+        g.Clear(Theme.Pane);
 
-        int d = (int)(10 * zoom), x = (int)(22 * zoom);
-        using (SolidBrush b = new SolidBrush(Theme.Purple))
-            g.FillEllipse(b, x, (Height - d) / 2, d, d);
+        if (glyph.Length == 0)
+        {
+            float d = Z(36), x = Z(14);
+            RectangleF mark = new RectangleF(x, (Height - d) / 2, d, d);
+            AnankeLogo.Draw(g, mark);
+            using (Font f = PFont.Text(Z(15)))
+                PixelUi.Text(g, title, f, Theme.Text,
+                             new RectangleF(mark.Right + Z(12), 0, Width - mark.Right - Z(28), Height),
+                             PixelUi.Left(true));
+            return;
+        }
 
-        using (Font f = PFont.Text(15f * zoom))
-        using (SolidBrush b = new SolidBrush(Theme.OnPrimaryContainer))
-            g.DrawString(message, f, b,
-                         new RectangleF(x + d + (int)(12 * zoom), 0,
-                                        Width - x - d - (int)(28 * zoom), Height),
-                         new StringFormat
-                         {
-                             LineAlignment = StringAlignment.Center,
-                             FormatFlags = StringFormatFlags.NoWrap
-                         });
+        // The icon in its circle: filled with the accent when the thing is
+        // on, quiet when it is off - the same language as the tiles.
+        float c = Z(48), left = Z(16), top = Z(14);
+        RectangleF circle = new RectangleF(left, top, c, c);
+        using (SolidBrush b = new SolidBrush(on ? Theme.Purple : Theme.Tile)) g.FillEllipse(b, circle);
+        RectangleF icon = circle; icon.Inflate(-Z(12), -Z(12));
+        Icons.Draw(g, glyph, icon, on ? Theme.OnPrimary : Theme.Text);
+
+        float tx = circle.Right + Z(14), tw = Width - tx - Z(18);
+        using (Font f = PFont.TextSemibold(Z(16)))
+            PixelUi.Text(g, title, f, Theme.Text, new RectangleF(tx, top + Z(2), tw, Z(22)), PixelUi.Left(false));
+        using (Font f = PFont.Text(Z(14)))
+            PixelUi.Text(g, state, f, on ? Theme.Purple : Theme.Faint, new RectangleF(tx, top + Z(25), tw, Z(20)), PixelUi.Left(false));
+
+        if (level >= 0)
+        {
+            // The level as a slim Material track under the text.
+            RectangleF track = new RectangleF(left, Height - Z(18), Width - 2 * left, Z(6));
+            PixelUi.Fill(g, track, track.Height / 2, Theme.Track);
+            float fill = Math.Max(track.Height, track.Width * Math.Min(1f, level));
+            if (level > 0) PixelUi.Fill(g, new RectangleF(track.X, track.Y, fill, track.Height), track.Height / 2, Theme.Purple);
+        }
     }
 }
 
