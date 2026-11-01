@@ -52,7 +52,6 @@ class MainWindow : Form
     // stay null and every use is guarded.
     Segmented selBacklight;
     DataRow rowEffect, rowEffectDetail;
-    KeyboardPreview effectPreview;
 #pragma warning restore 0169, 0649
 
     // Overview.
@@ -84,8 +83,13 @@ class MainWindow : Form
     PButton buttonExport, buttonImport, buttonWrite;
     Surface cardMap, cardLibrary;
     VisualKeyboardMap visualKeyboard;
-    Chips selGroup;
-    ProfileList profileList;
+    EffectGrid effectGrid;
+    ButtonGroup selEffectSpeed, selEffectDirection;
+    SwatchRow selEffectColours;
+    PText labEffectSpeed, labEffectDirection, labEffectColours;
+    // What has been chosen for each effect, so going back to one finds it as
+    // it was left.
+    int[] effectSpeed, effectDirection, effectPreset;
     ButtonGroup selKeyboardSlots;
     PillSlider sliderKeyBrightness;
     ListRow toggleWinKey, toggleTouchpad;
@@ -310,8 +314,6 @@ class MainWindow : Form
         if (sf != null) sf.Zoom = zoom;
         FanCurveEditor fc = c as FanCurveEditor;
         if (fc != null) fc.Zoom = zoom;
-        ProfileList pl = c as ProfileList;
-        if (pl != null) pl.Zoom = zoom;
         VisualKeyboardMap km = c as VisualKeyboardMap;
         if (km != null) km.Zoom = zoom;
     }
@@ -562,13 +564,32 @@ class MainWindow : Form
         cardMap.Controls.Add(visualKeyboard);
 
         cardLibrary = NewCard("");
-        selGroup = new Chips { Items = LightingLibrary.Groups(), Selected = 0, ChipHeight = 32 };
-        selGroup.Chosen += delegate(object s, int i) { selGroup.Selected = i; selGroup.Invalidate(); LoadLibrary(); };
-        profileList = new ProfileList();
-        profileList.Chosen += delegate { UpdateWriteButton(); UpdateEffectPreview(); };
+        effectGrid = new EffectGrid();
+        effectGrid.Chosen += delegate { ShowEffectSettings(); UpdateWriteButton(); UpdateEffectPreview(); };
+        selEffectSpeed = new ButtonGroup { Items = new[] { "Slow", "Medium", "Fast" }, Enabled = false };
+        selEffectSpeed.Chosen += delegate(object s, int i) { ChangeEffect(i + 1, -1, -1); };
+        selEffectDirection = new ButtonGroup { Items = new[] { "←", "→", "↑", "↓" }, FontSize = 17, Enabled = false };
+        selEffectDirection.Chosen += delegate(object s, int i)
+        {
+            EffectKind kind = ChosenEffect();
+            if (kind != null && kind.Directions != null) ChangeEffect(-1, kind.Directions[i], -1);
+        };
+        selEffectColours = new SwatchRow { Enabled = false };
+        selEffectColours.Items = new int[LightingLibrary.Presets.Length][];
+        selEffectColours.Names = new string[LightingLibrary.Presets.Length];
+        for (int i = 0; i < LightingLibrary.Presets.Length; i++)
+        {
+            selEffectColours.Items[i] = LightingLibrary.Presets[i].Colours;
+            selEffectColours.Names[i] = LightingLibrary.Presets[i].Name;
+        }
+        selEffectColours.Chosen += delegate(object s, int i) { ChangeEffect(-1, -1, i); };
+        labEffectSpeed = new PText { Text = "Speed", Semibold = true, TextSize = 13 };
+        labEffectDirection = new PText { Text = "Direction", Semibold = true, TextSize = 13 };
+        labEffectColours = new PText { Text = "Colours", Semibold = true, TextSize = 13 };
         buttonWrite = new PButton { Caption = "Choose an effect", Enabled = false };
         buttonWrite.Click += delegate { ApplySelectedLibraryProfile(); };
-        Add(cardLibrary, selGroup, profileList, buttonWrite);
+        Add(cardLibrary, effectGrid, labEffectSpeed, selEffectSpeed, labEffectDirection, selEffectDirection,
+            labEffectColours, selEffectColours, buttonWrite);
 
         string[] slots = new string[SpectrumKeyboard.PROFILE_COUNT];
         for (int i = 0; i < slots.Length; i++) slots[i] = (i + 1).ToString();
@@ -892,8 +913,15 @@ class MainWindow : Form
         int lw = (int)(iw * 0.56f), rx = x0 + lw + S(12), rw = iw - lw - S(12);
         int ch = H - S(28) - y2;
         Put(cardLibrary, x0, y2, lw, ch, z);
-        Put(selGroup, pad, S(18), lw - 2 * pad, S(76), z);
-        Put(profileList, pad, S(100), lw - 2 * pad, ch - S(100) - S(76), z);
+        // The effects above, their settings below, the write button last.
+        int sy = ch - S(212), lab = S(86);
+        Put(effectGrid, pad, S(18), lw - 2 * pad, sy - S(32), z);
+        Put(labEffectSpeed, pad, sy + S(9), lab, S(22), z);
+        Put(selEffectSpeed, pad + lab, sy, Math.Min(S(330), lw - 2 * pad - lab), S(38), z);
+        Put(labEffectDirection, pad, sy + S(55), lab, S(22), z);
+        Put(selEffectDirection, pad + lab, sy + S(46), Math.Min(S(250), lw - 2 * pad - lab), S(38), z);
+        Put(labEffectColours, pad, sy + S(101), lab, S(22), z);
+        Put(selEffectColours, pad + lab, sy + S(92), lw - 2 * pad - lab, S(38), z);
         Put(buttonWrite, lw - pad - S(210), ch - S(64), S(210), S(48), z);
 
         Put(selKeyboardSlots, rx, y2, rw, S(48), z);
@@ -1296,32 +1324,78 @@ class MainWindow : Form
 
     void LoadLibrary()
     {
-        if (profileList == null) return;
-        string[] groups = LightingLibrary.Groups();
-        int g = selGroup.Selected;
-        if (g < 0 || g >= groups.Length) g = 0;
-
-        shown = LightingLibrary.InGroup(groups[g]);
-        string[] names = new string[shown.Length];
-        string[] details = new string[shown.Length];
-        int[][] swatches = new int[shown.Length][];
-        for (int i = 0; i < shown.Length; i++)
+        if (effectGrid == null) return;
+        EffectKind[] kinds = LightingLibrary.Kinds;
+        if (effectSpeed == null)
         {
-            names[i] = shown[i].Name;
-            details[i] = shown[i].Summary();
-            swatches[i] = shown[i].Colours;
+            effectSpeed = new int[kinds.Length];
+            effectDirection = new int[kinds.Length];
+            effectPreset = new int[kinds.Length];
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                effectSpeed[i] = 2;
+                effectDirection[i] = kinds[i].Direction;
+                effectPreset[i] = kinds[i].Preset;
+            }
         }
-        profileList.Load(names, details, swatches);
+
+        shown = new LightingProfile[kinds.Length];
+        for (int i = 0; i < kinds.Length; i++)
+            shown[i] = LightingLibrary.Make(kinds[i], effectSpeed[i], effectDirection[i], effectPreset[i]);
+        effectGrid.Load(shown);
+        ShowEffectSettings();
         UpdateWriteButton();
         UpdateEffectPreview();
     }
 
+    EffectKind ChosenEffect()
+    {
+        int k = effectGrid == null ? -1 : effectGrid.Selected;
+        return k >= 0 && k < LightingLibrary.Kinds.Length ? LightingLibrary.Kinds[k] : null;
+    }
+
+    // A setting changed for the chosen effect: -1 leaves that one alone. The
+    // tile plays the result twice, so the change can be seen before writing.
+    void ChangeEffect(int speed, int direction, int preset)
+    {
+        int k = effectGrid.Selected;
+        if (ChosenEffect() == null) return;
+        if (speed > 0) effectSpeed[k] = speed;
+        if (direction >= 0) effectDirection[k] = direction;
+        if (preset >= 0) effectPreset[k] = preset;
+        shown[k] = LightingLibrary.Make(LightingLibrary.Kinds[k], effectSpeed[k], effectDirection[k], effectPreset[k]);
+        effectGrid.Load(shown);
+        effectGrid.Play(k);
+        ShowEffectSettings();
+        UpdateEffectPreview();
+    }
+
+    // The settings the chosen effect takes are live; the others stay where
+    // they are, greyed, so nothing moves when the effect changes.
+    void ShowEffectSettings()
+    {
+        if (selEffectSpeed == null) return;
+        EffectKind kind = ChosenEffect();
+        int k = effectGrid.Selected;
+
+        selEffectSpeed.Enabled = kind != null && kind.HasSpeed;
+        selEffectSpeed.Selected = selEffectSpeed.Enabled ? effectSpeed[k] - 1 : -1;
+        selEffectDirection.Enabled = kind != null && kind.Directions != null;
+        selEffectDirection.Selected = selEffectDirection.Enabled ? Array.IndexOf(kind.Directions, effectDirection[k]) : -1;
+        selEffectColours.Enabled = kind != null && kind.Preset >= 0;
+        selEffectColours.Selected = selEffectColours.Enabled ? effectPreset[k] : -1;
+
+        selEffectSpeed.Invalidate();
+        selEffectDirection.Invalidate();
+        selEffectColours.Invalidate();
+    }
+
     void UpdateEffectPreview()
     {
-        if (profileList == null) return;
+        if (effectGrid == null) return;
         if (visualKeyboard != null)
         {
-            int chosen = profileList.Selected;
+            int chosen = effectGrid.Selected;
             if (chosen >= 0 && chosen < shown.Length)
             {
                 LightingProfile lp = shown[chosen];
@@ -1331,30 +1405,14 @@ class MainWindow : Form
                                     lp.Effect == SpectrumKeyboard.EFFECT_OFF, lp.Colours);
             }
         }
-        if (effectPreview == null) return;
-        int index = profileList.Selected;
-        if (index >= 0 && index < shown.Length)
-        {
-            LightingProfile profile = shown[index];
-            string arrow = profile.Speed <= 0 ? ""
-                         : profile.Direction == SpectrumKeyboard.DIR_RIGHT_TO_LEFT ? "←"
-                         : profile.Direction == SpectrumKeyboard.DIR_BOTTOM_TO_TOP ? "↑"
-                         : profile.Direction == SpectrumKeyboard.DIR_TOP_TO_BOTTOM ? "↓" : "→";
-            bool spectrum = profile.ColourMode == SpectrumKeyboard.COLOUR_RANDOM
-                         || profile.Effect == SpectrumKeyboard.EFFECT_RAINBOW_WAVE
-                         || profile.Effect == SpectrumKeyboard.EFFECT_SCREW_RAINBOW;
-            effectPreview.Update(profile.Name, profile.Summary(), arrow, spectrum,
-                                 profile.Effect == SpectrumKeyboard.EFFECT_OFF, profile.Colours);
-        }
-        else effectPreview.Update(null, null, "", false, false, null);
     }
 
     void UpdateWriteButton()
     {
-        if (buttonWrite == null || profileList == null) return;
+        if (buttonWrite == null || effectGrid == null) return;
         int slot = selKeyboardSlots == null ? 1 : selKeyboardSlots.Selected + 1;
         if (slot < 1 || slot > SpectrumKeyboard.PROFILE_COUNT) slot = 1;
-        bool chosen = profileList.Selected >= 0 && profileList.Selected < shown.Length;
+        bool chosen = effectGrid.Selected >= 0 && effectGrid.Selected < shown.Length;
         buttonWrite.Enabled = chosen;
         buttonWrite.Caption = chosen ? "Write to slot " + slot : "Choose an effect";
         buttonWrite.Invalidate();
@@ -1362,8 +1420,8 @@ class MainWindow : Form
 
     void ApplySelectedLibraryProfile()
     {
-        if (profileList == null) return;
-        ApplyLibraryProfile(profileList.Selected);
+        if (effectGrid == null) return;
+        ApplyLibraryProfile(effectGrid.Selected);
     }
 
     void ApplyLibraryProfile(int index)

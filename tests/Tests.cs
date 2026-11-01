@@ -77,6 +77,35 @@ static class Tests
         {
             try { File.Delete(path); } catch { }
         }
+
+        // The effect list: one entry per effect, and settings only where the
+        // effect takes them.
+        bool once = true, defaults = true;
+        for (int i = 0; i < LightingLibrary.Kinds.Length; i++)
+        {
+            EffectKind k = LightingLibrary.Kinds[i];
+            for (int j = 0; j < i; j++) if (LightingLibrary.Kinds[j].Effect == k.Effect) once = false;
+            if (k.Preset >= LightingLibrary.Presets.Length) defaults = false;
+            if (k.Directions != null && Array.IndexOf(k.Directions, k.Direction) < 0) defaults = false;
+        }
+        Check("every effect is listed once", once);
+        Check("every effect starts on settings it takes", defaults);
+
+        EffectKind rainbow = LightingLibrary.Kinds[0], always = null;
+        foreach (EffectKind k in LightingLibrary.Kinds)
+            if (k.Effect == SpectrumKeyboard.EFFECT_ALWAYS_ON) always = k;
+        LightingProfile r = LightingLibrary.Make(rainbow, 9, SpectrumKeyboard.DIR_BOTTOM_TO_TOP, 3);
+        Check("a rainbow takes no colour list", r.ColourMode == SpectrumKeyboard.COLOUR_NONE && r.Colours == null);
+        Check("speed stays within the keyboard's three", r.Speed == 3);
+        Check("a direction the effect offers is kept", r.Direction == SpectrumKeyboard.DIR_BOTTOM_TO_TOP);
+        LightingProfile a = LightingLibrary.Make(always, 3, SpectrumKeyboard.DIR_BOTTOM_TO_TOP, 0);
+        Check("a static colour has no speed or direction", a.Speed == 0 && a.Direction == always.Direction);
+        Check("the random preset asks the keyboard for random colours",
+              a.ColourMode == SpectrumKeyboard.COLOUR_RANDOM && a.Colours == null);
+        LightingProfile b = LightingLibrary.Make(always, 2, 0, 99);
+        Check("an unknown preset falls back to the effect's own",
+              b.ColourMode == SpectrumKeyboard.COLOUR_LIST && Same(b.Colours, LightingLibrary.Presets[always.Preset].Colours));
+        Check("Off has a name", SpectrumKeyboard.EffectName(SpectrumKeyboard.EFFECT_OFF) == "Off");
     }
 
     static void ThermalWatchdog()

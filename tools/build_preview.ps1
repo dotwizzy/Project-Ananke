@@ -4,7 +4,7 @@ $sources = @(
     'src\PowerMeter.cs', 'src\SystemTools.cs', 'src\FnKeys.cs', 'src\Automation.cs',
     'src\ThermalGuard.cs', 'src\SystemTheme.cs', 'src\Theme.cs', 'src\Controls.cs',
     'src\Pixel.cs', 'src\HudOverlay.cs', 'src\FanCurveEditor.cs', 'src\SpectrumKeyboard.cs',
-    'src\LightingLibrary.cs', 'src\RadeonPage.cs', 'src\AboutWindow.cs', 'src\Tray.cs', 'src\MainWindow.cs',
+    'src\LightingLibrary.cs', 'src\EffectGrid.cs', 'src\RadeonPage.cs', 'src\AboutWindow.cs', 'src\Tray.cs', 'src\MainWindow.cs',
     'tools\preview.cs'
 )
 $output = Join-Path $env:TEMP 'ananke-preview.exe'

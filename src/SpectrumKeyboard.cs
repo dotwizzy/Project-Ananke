@@ -342,12 +342,13 @@ static class SpectrumKeyboard
     {
         "?", "Screw rainbow", "Rainbow wave", "Colour change", "Colour pulse",
         "Colour wave", "Smooth", "Rain", "Ripple", "Audio bounce", "Audio ripple",
-        "Always on", "Audio equaliser", "Type lighting", "Type ripple"
+        "Always on", "Type lighting"
     };
 
     public static string EffectName(int type)
     {
         if (type >= 0 && type < EFFECT_NAMES.Length) return EFFECT_NAMES[type];
+        if (type == EFFECT_OFF) return "Off";
         return "effect " + type;
     }
 

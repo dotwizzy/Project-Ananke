@@ -83,8 +83,10 @@ get it.
 The keyboard's **six hardware profiles** — the ones Fn+Space cycles — read out
 of the device and switchable from here.
 
-A **library** of ready-made effects to write into any of the six, plus
-**export and import** so a profile can be shared. 24 colour zones.
+Every **effect** the keyboard knows, each with its **speed, direction and
+colours**, to write into any of the six. Each tile plays a preview under
+the pointer. Plus **export and import** so a profile can be shared. 24 colour
+zones.
 
 Brightness, Windows key lock, touchpad lock.
 
