@@ -1037,8 +1037,16 @@ static class Sys
     struct PPI { public uint Number, MaxMhz, CurrentMhz, MhzLimit, MaxIdle, CurIdle; }
 
     static ulong previousIdle, previousTotal;
+    static double lastLoad;
+    static DateTime lastLoadAt;
+
+    // Several samplers ask - the window, the overlay, a Sample() after a
+    // click - and each call starts a new measuring window. A window of a few
+    // milliseconds rounds to 0 or 100%, so a call soon after the last one
+    // gets the last answer instead of cutting the window short.
     public static double CpuLoad()
     {
+        if (previousTotal != 0 && (DateTime.UtcNow - lastLoadAt).TotalMilliseconds < 500) return lastLoad;
         FILETIME i, k, u;
         if (!GetSystemTimes(out i, out k, out u)) return 0;
         ulong idle = ((ulong)i.H << 32) | i.L, kern = ((ulong)k.H << 32) | k.L, usr = ((ulong)u.H << 32) | u.L;
@@ -1047,7 +1055,9 @@ static class Sys
         if (previousTotal != 0 && total > previousTotal)
             v = (1.0 - (double)(idle - previousIdle) / (total - previousTotal)) * 100.0;
         previousIdle = idle; previousTotal = total;
-        return Math.Max(0, Math.Min(100, Math.Round(v, 1)));
+        lastLoad = Math.Max(0, Math.Min(100, Math.Round(v, 1)));
+        lastLoadAt = DateTime.UtcNow;
+        return lastLoad;
     }
 
     public static double CpuMhz()

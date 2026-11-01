@@ -35,6 +35,7 @@ class AutomationRules
         public int Profile;       // -1: no opinion
         public int RefreshHigh;   // -1: no opinion
         public string Reason;
+        public bool ForApp;       // the profile comes from a running app's rule
 
         public bool SameAs(Target t) { return Profile == t.Profile && RefreshHigh == t.RefreshHigh; }
     }
@@ -61,6 +62,7 @@ class AutomationRules
                 {
                     t.Profile = app.Value;
                     t.Reason = app.Key + " is running";
+                    t.ForApp = true;
                     break;
                 }
         }
