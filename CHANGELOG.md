@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Keyboard effects, one of each**: the 37 ready-made variants ("Rainbow
+  wave, fast", "Rainbow wave, slow"...) are now the 13 effects the keyboard
+  has. Each has **Speed, Direction and Colours** selectors below the list,
+  greyed when the effect does not use them. The colours are 13 presets plus
+  random. Every tile has a small keyboard that plays the effect twice under
+  the pointer and then stops, even with the pointer still on it. A changed
+  setting plays it again. 143 combinations were written to the keyboard and
+  read back unchanged.
+- Effect names: "Off" no longer reads "effect 255", and effect 12 is "Type
+  lighting" everywhere (the name table called it "Audio equaliser").
 - **Rounder, more readable buttons**: the segmented selectors are separate
   pills with a tick on the chosen one, the choice chips are filled pills
   instead of thin outlines, the keys of the keyboard map are rounder with
