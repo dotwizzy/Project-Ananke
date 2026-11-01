@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased
+
+- **Radeon page**: every global setting of AMD Software (Adrenalin), and
+  **none of it needs Adrenalin installed** - only the AMD driver, whose own
+  libraries do the work: ADLX (`amdadlx64.dll`, the one Adrenalin uses) and,
+  for what ADLX hands to Adrenalin, ADL (`atiadlxx.dll`). Per-game profiles
+  are left out on purpose. Three views:
+  - **Games**: the **HYPR-RX** and **HYPR-RX Eco** profiles, Fluid Motion
+    Frames, Super Resolution, Anti-Lag, Chill with its lowest and highest
+    frame rate, Boost and its lowest resolution, Image Sharpening and its
+    strength, a frame rate target, vertical sync, shader cache reset. A note
+    says the plain truth: in hybrid mode games run on the RTX and ignore
+    these.
+  - **Screen**: Vari-Bright and its five levels, colour temperature,
+    saturation, contrast, brightness and hue with a reset, Virtual Super
+    Resolution, GPU scaling and its mode, Video Super Resolution. FreeSync
+    and integer scaling are shown and greyed: the driver does not offer them
+    for this panel. Only the built-in panel is ever written to: with the lid
+    closed this view greys out rather than act on an external monitor.
+  - **Advanced**: the image quality overrides older games read -
+    anti-aliasing mode, method and level, morphological AA, anisotropic
+    filtering and its level, texture filtering quality, tessellation mode
+    and highest level, surface format optimization, OpenGL triple buffering.
+- **What the Radeon is doing right now** under the page title, refreshed
+  every second while the page is on screen: temperature, load, clock and
+  dedicated memory. Not its power: on this APU the driver's "GPU power"
+  follows the CPU package (13 to 23 W under a CPU-only load, the Radeon at
+  2%), which the Performance page already shows.
+- Every change is **read back from the driver**, and when the driver moves
+  another setting with it the message says so: Boost or Anti-Lag turn Chill
+  off, Super Resolution turns GPU scaling on. Chill, Boost, Image Sharpening
+  and the frame rate target refuse their number while switched off, so those
+  sliders wait for their switch.
+- **Without Adrenalin**, found by uninstalling it: through ADLX, Super
+  Resolution and Fluid Motion Frames stop working (ADLX passes them to
+  Adrenalin). Ananke switches both through ADL's driver functions instead,
+  which answer without it and land in the same driver values Adrenalin's
+  switches do. Texture filtering quality, surface format optimization and
+  OpenGL triple buffering, which no library offers, are written where the
+  driver keeps them, in its registry key. The one thing that stays with
+  Adrenalin is Super Resolution's sharpness: without it that slider is
+  greyed.
+- The page reads the driver again every time it comes on screen, the window
+  brought back from the tray included, so a change made in Adrenalin shows.
+  The library is let go when the window goes to the tray and opened again
+  with the page, in about 40 ms; if it refuses to open (right after a driver
+  update, say) it is asked again a few seconds later rather than never. It
+  is loaded from System32 only.
+- `tools\radeon.ps1`: reads every Radeon setting; `-Write` changes each one,
+  reads it back, lists what else moved and restores the whole state - 77
+  checks passing on this machine without Adrenalin, run as administrator;
+  `-Display` adds the settings that change the display mode.
+
 ## 3.2.0 — 17 October 2026
 
 - **Fn keys by Ananke** (Keyboard page). Lenovo answers Fn+F4, Fn+F9 and

@@ -15,6 +15,7 @@ static class Tests
         ThermalWatchdog();
         ThemePalette();
         DisplayAndRefresh();
+        RadeonReadings();
         DustCleanCycle();
         CustomLimits();
         Meters();
@@ -154,6 +155,44 @@ static class Tests
         Check("low rate is the lowest listed", DisplaySettings.Choice(panel, false) == 60);
         Check("one rate offers no switch", DisplaySettings.Choice(new int[] { 60 }, true) == 0);
         Check("no rates offers no switch", DisplaySettings.Choice(null, false) == 0);
+    }
+
+    // Reads only. Without an AMD driver Read answers null and that is the
+    // whole test; with one, every value the driver says it supports has to
+    // sit inside the range it published, or the page would draw a slider
+    // with its handle off the end. Writes are tools\radeon.ps1's job.
+    static void RadeonReadings()
+    {
+        RadeonState s = null;
+        bool threw = false;
+        try { s = Radeon.Read(); } catch { threw = true; }
+        Check("radeon read does not throw", !threw);
+        if (s == null) return;
+        bool inside = true;
+        foreach (System.Reflection.FieldInfo f in typeof(RadeonState).GetFields())
+        {
+            RadeonSetting r = f.GetValue(s) as RadeonSetting;
+            if (r == null || !r.Supported || r.Max <= r.Min) continue;
+            // Vari-Bright's level is -1 when no level reads as current: an
+            // answer, not a value out of range. The next checks cover it.
+            if (r == s.VariBright && r.Value == -1) continue;
+            if (r.Value < r.Min || r.Value > r.Max) { inside = false; Console.WriteLine("    " + f.Name + " " + r.Value + " outside " + r.Min + ".." + r.Max); }
+        }
+        Check("radeon values sit inside their ranges", inside);
+        Check("radeon chill limits are ordered", !s.Chill.Supported || s.Chill.Value <= s.Chill.Upper);
+        Check("radeon vari-bright level is known when on", !s.VariBright.On || s.VariBright.Value >= 0);
+        // The listed levels are the driver's own numbers, or 0 for "none".
+        Check("radeon anti-aliasing level is listed", !s.AaLevel.Supported || s.AaLevel.Value == 0
+              || Array.IndexOf(Radeon.AA_LEVELS, s.AaLevel.Value) >= 0);
+        Check("radeon anisotropic level is listed when on", !s.Anisotropic.On
+              || Array.IndexOf(Radeon.AF_LEVELS, s.Anisotropic.Value) >= 0);
+        Check("radeon tessellation level is listed", !s.TessLevel.Supported
+              || Array.IndexOf(Radeon.TESS_LEVELS, s.TessLevel.Value) >= 0);
+        RadeonMetrics m = Radeon.Metrics();
+        Check("radeon readings are plausible", m == null
+              || ((m.Load < 0 || m.Load <= 100) && (m.Temperature < 0 || m.Temperature < 125)
+                  && (m.MemoryUsed < 0 || m.MemoryTotal < 0 || m.MemoryUsed <= m.MemoryTotal)));
+        Radeon.Close();
     }
 
     // The cycle with a fake clock and a fake fan switch: nothing here

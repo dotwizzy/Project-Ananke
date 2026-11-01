@@ -165,6 +165,19 @@ three fan modes and not a curve editor.
 - **AMD Ryzen Master SDK** — CPU package temperature, through its
   command-line tool. `GetCurrentTemperature` is deprecated but still appears
   in the output of `--api GetPMTableData`.
+- **AMD Device Library eXtra (ADLX)** — the Radeon page, through
+  `amdadlx64.dll`, which ships with the AMD driver. The vtable slots come from
+  the C headers of the GPUOpen ADLX SDK
+  (<https://github.com/GPUOpen-LibrariesAndSDKs/ADLX>, `SDK/Include`, identical
+  in V1.4 and 2.0 for every interface used) and were checked on this machine
+  by asking each returned object, through `QueryInterface`, what it was.
+- **AMD Display Library (ADL)** — Fluid Motion Frames and Super Resolution
+  without AMD Software, through `atiadlxx.dll`, which also ships with the
+  driver. `ADL_DRIVERUPSCALE_SETTINGS` and the shape of the settings
+  functions come from the ADL documentation
+  (<https://gpuopen-librariesandsdks.github.io/adl/>); the frame generation
+  and upscale functions themselves are not documented and were sized by
+  reading, as `src\Radeon.cs` describes.
 - **Windows performance counters** (`GPU Engine`) — total GPU utilisation
   across both adapters. In hybrid mode the integrated Radeon draws the
   desktop, so NVML alone would report zero almost all of the time.
