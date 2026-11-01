@@ -43,6 +43,7 @@ class MainWindow : Form
     NavItem[] nav;
     NavItem navAbout;
     Surface pageHome, pagePerf, pageCool, pageKeys, pageGpu, pageSystem, pageApps;
+    RadeonPage pageRadeon;
     Surface[] pages = new Surface[0];
     Timer clock, safetyClock, autoClock;
 
@@ -212,7 +213,7 @@ class MainWindow : Form
         KeyPreview = true;
         KeyDown += delegate(object s, KeyEventArgs e)
         {
-            if (e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D7)
+            if (e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D8)
             { ShowPage(e.KeyCode - Keys.D1); e.Handled = true; }
         };
 
@@ -232,7 +233,8 @@ class MainWindow : Form
         pageGpu  = BuildGraphics();
         pageSystem = BuildSystem();
         pageApps = BuildApps();
-        pages = new Surface[] { pageHome, pagePerf, pageCool, pageKeys, pageGpu, pageSystem, pageApps };
+        pageRadeon = new RadeonPage(Osd);
+        pages = new Surface[] { pageHome, pagePerf, pageCool, pageKeys, pageGpu, pageRadeon, pageSystem, pageApps };
         foreach (Surface p in pages) Controls.Add(p);
         Controls.Add(navPanel);
         ShowPage(0);
@@ -286,20 +288,20 @@ class MainWindow : Form
         return p;
     }
 
-    static Surface NewCard(string title)
+    internal static Surface NewCard(string title)
     {
         Surface c = new Surface { Title = title, TitleSize = 18, Radius = 28 };
         c.Fill = delegate { return Theme.Card; };
         return c;
     }
 
-    static void Add(Control parent, params Control[] children)
+    internal static void Add(Control parent, params Control[] children)
     {
         foreach (Control c in children) parent.Controls.Add(c);
     }
 
     // Places a control and hands it the scale.
-    static void Put(Control c, int x, int y, int w, int h, float zoom)
+    internal static void Put(Control c, int x, int y, int w, int h, float zoom)
     {
         c.SetBounds(x, y, Math.Max(1, w), Math.Max(1, h));
         PixelControl pc = c as PixelControl;
@@ -314,16 +316,16 @@ class MainWindow : Form
         if (km != null) km.Zoom = zoom;
     }
 
-    static readonly string[] PAGE_GLYPHS = { "home", "bolt", "fan", "keyboard", "monitor", "chip", "list" };
-    static readonly string[] PAGE_TITLES = { "Overview", "Performance", "Fans", "Keyboard", "Display & battery", "System", "Apps" };
+    static readonly string[] PAGE_GLYPHS = { "home", "bolt", "fan", "keyboard", "monitor", "gpu", "chip", "list" };
+    static readonly string[] PAGE_TITLES = { "Overview", "Performance", "Fans", "Keyboard", "Display & battery", "Radeon", "System", "Apps" };
     static readonly string[] PAGE_NOTES =
     {
         "--", "Profiles and power limits", "Curve, full speed, cleaning", "Lighting slots and locks",
-        "Refresh rate, graphics, charge", "Power mode, automation, disks", "Startup and GPU apps"
+        "Refresh rate, graphics, charge", "Adrenalin: games, screen, quality", "Power mode, automation, disks", "Startup and GPU apps"
     };
     // Each page keeps its own colour in the navigation, as the Pixel settings
     // do; the overview takes the accent itself.
-    static readonly double[] PAGE_HUES = { -1, 95, 185, 330, 60, 280, 140 };
+    static readonly double[] PAGE_HUES = { -1, 95, 185, 330, 60, 15, 280, 140 };
 
     void BuildNavigation()
     {
@@ -394,8 +396,10 @@ class MainWindow : Form
                 DescribeProfile(now);
             }
         }
-        if (index == 5) LoadSystem();
-        if (index == 6) LoadApps();
+        // The Radeon page (5) reads itself whenever it comes on screen,
+        // including when the window comes back from the tray.
+        if (index == 6) LoadSystem();
+        if (index == 7) LoadApps();
     }
 
     // ------------------------------------------------------------ overview
@@ -798,6 +802,7 @@ class MainWindow : Form
         ArrangeGraphics(S, s, pw, ph);
         ArrangeSystem(S, s, pw, ph);
         ArrangeApps(S, s, pw, ph);
+        pageRadeon.Arrange(S, s, pw, ph);
     }
 
     void ArrangeHome(Func<float, int> S, float z, int W, int H)
@@ -1753,7 +1758,7 @@ class MainWindow : Form
         bool keyboard = currentPage == 3 || home;
         bool graphics = currentPage == 4 || home;
         bool cooling = currentPage == 2 || home;
-        bool system = currentPage == 5;
+        bool system = currentPage == 6;
         bool panel = quickPanel != null && quickPanel.Visible;
         keyboard |= panel; graphics |= panel; cooling |= panel;
 
@@ -2689,6 +2694,10 @@ class MainWindow : Form
             };
         }
         thrift.Start();
+        // AMD's library keeps threads and a line to the driver open; nothing
+        // needs it until the Radeon page is opened again, and reopening it
+        // costs about 40 ms.
+        Radeon.Close();
         Trim();
     }
 
