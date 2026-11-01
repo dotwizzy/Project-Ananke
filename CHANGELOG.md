@@ -10,8 +10,8 @@
     error; Windows applies them on the GPU.
   - **HDR**: HDR and Auto HDR switches, the panel's own luminance, Windows'
     HDR Calibration app and a reset for the profile it leaves.
-  - **Sound**: a ten-band equaliser for the speakers with Speakers, Bass and
-    Voice presets and automatic headroom. Equalizer APO is the engine: Ananke
+  - **Sound**: a ten-band equaliser for the speakers flat by default, with
+    custom bands and automatic headroom. Equalizer APO is the engine: Ananke
     installs it, opens its device list and writes its filters, tied to the
     speakers. A switch for Windows lowering other sounds by 80% during calls.
 - **Radeon, back to Custom**: choosing Custom after HYPR-RX or HYPR-RX Eco

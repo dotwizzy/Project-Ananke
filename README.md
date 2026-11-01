@@ -163,8 +163,8 @@ its measured error. On the 83M0 sRGB averages ΔE 0.18. **HDR** and **Auto
 HDR** switches, the panel's own peak, full-screen and black luminance, and
 Windows' HDR Calibration one click away.
 
-**Equaliser**: ten bands for the speakers, with Speakers, Bass and Voice
-presets, and the volume lowered by exactly the loudest boost so nothing clips.
+**Equaliser**: ten bands for the speakers, flat by default
+(the factory tuning already corrects the speakers), and the volume lowered by exactly the loudest boost so nothing clips.
 The engine is **Equalizer APO**, which Ananke installs and drives; its filters
 apply to the speakers only. A switch stops Windows turning everything down by
 80% during calls.

@@ -39,20 +39,13 @@ class SoundState
 static class Sound
 {
     public static readonly int[] BANDS = { 31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 };
-    public static readonly string[] PRESETS = { "Off", "Speakers", "Bass", "Voice", "Custom" };
+    public static readonly string[] PRESETS = { "Off", "Custom" };
     public const double LIMIT = 12, Q = 1.41;
 
-    // A starting point, not a measurement: no review has published these
-    // speakers' response. Below 100 Hz they make distortion rather than bass,
-    // so that is cut and the room goes to 125-250 Hz, with some presence on
-    // top. Bass pushes the same region harder; Voice clears it for speech.
-    static readonly double[][] PRESET_GAINS =
-    {
-        new double[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-        new double[] { -12, -6, 3, 3, -1, 0, 1, 2, 2, 1 },
-        new double[] { -12, -3, 5, 4, 1, 0, 0, 0, 0, 0 },
-        new double[] { -12, -6, -3, -1, 0, 2, 3, 2, 0, -1 },
-    };
+    // Off is flat on purpose: the speakers already get Lenovo's factory correction
+    // inside Nahimic (+2.5 to +6 dB at 150-500 Hz, +11.6 at 4 kHz) and its Music
+    // profile, so a preset here would boost what is already boosted.
+    static readonly double[][] PRESET_GAINS = { new double[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } };
 
     public static double[] PresetGains(string preset, double[] custom)
     {
