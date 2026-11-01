@@ -29,7 +29,9 @@ colours =
 
 One `[profile]` block per hardware slot, **in slot order** — the first block
 goes to slot 1, the sixth to slot 6. Fewer than six is fine; the rest are left
-alone. Anything after a `#` is a comment.
+alone. A block may start with `slot = N` (1 to 6) to name its slot: exports
+write it, so a slot that could not be read leaves a gap instead of moving
+the others. Anything after a `#` is a comment.
 
 ---
 

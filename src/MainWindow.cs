@@ -1112,9 +1112,36 @@ class MainWindow : Form
 
     void SaveRules()
     {
+        // The app list is edited in Notepad, so it is taken from the file:
+        // saving what was in memory would write back the list as it was
+        // before the edit, and the new lines would be gone.
+        rules.Apps = AutomationRules.Load(AutomationPath()).Apps;
         if (!rules.Save(AutomationPath())) Osd("Automation rules not saved");
-        LoadSystem();
+        ShowRules();
     }
+
+    // Reads the rules file again when it changed - an app list saved from
+    // Notepad, most likely - so automation acts on it without waiting for
+    // the System page to be opened again.
+    DateTime rulesStamp;
+
+    void PickUpRuleEdits()
+    {
+        try
+        {
+            string path = AutomationPath();
+            DateTime stamp = System.IO.File.Exists(path) ? System.IO.File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+            if (stamp == rulesStamp) return;
+            rulesStamp = stamp;
+            rules = AutomationRules.Load(path);
+            ShowRules();
+        }
+        catch (Exception e) { Program.Record(e); }
+    }
+
+    // The profile that was on before a game's own rule took over, put back
+    // when the game closes if nothing else decides one. -1: none recorded.
+    int profileBeforeApp = -1;
 
     // The Windows power mode that goes with a Lenovo profile.
     void SyncWindowsMode(int uiProfile)
@@ -1128,6 +1155,7 @@ class MainWindow : Form
     // battery) is skipped, not turned into a dialog in the middle of a game.
     void RunAutomation(bool announce)
     {
+        PickUpRuleEdits();
         if (!rules.Enabled) { automationPrimed = false; return; }
         try
         {
@@ -1140,7 +1168,25 @@ class MainWindow : Form
                 }
             bool onMains = Sys.Battery()[1] == 1;
             AutomationRules.Target t = rules.Decide(onMains, running);
-            if (automationPrimed && t.SameAs(lastAutomation)) return;
+            if (automationPrimed && t.SameAs(lastAutomation))
+            {
+                // Same profile either way, but whether a game decides it is
+                // kept current, or a later change would put back a stale one.
+                lastAutomation.ForApp = t.ForApp;
+                if (!t.ForApp) profileBeforeApp = -1;
+                return;
+            }
+
+            // A game's rule ending with no other rule deciding: the profile
+            // from before the game, not the game's left on.
+            if (t.ForApp && !lastAutomation.ForApp) profileBeforeApp = Firmware.Profile();
+            if (!t.ForApp && lastAutomation.ForApp && t.Profile < 0 && profileBeforeApp >= 0)
+            {
+                t.Profile = profileBeforeApp;
+                t.Reason = "the game closed";
+            }
+            if (!t.ForApp) profileBeforeApp = -1;
+
             lastAutomation = t;
             automationPrimed = true;
 
@@ -1170,7 +1216,7 @@ class MainWindow : Form
     {
         // The app list lives in the rules file, one "app=name:profile" line
         // each; Notepad is a better editor for a list than anything drawn
-        // here. The file is read back when the page is next opened.
+        // here. Automation reads the file again as soon as it is saved.
         try
         {
             if (!System.IO.File.Exists(AutomationPath())) rules.Save(AutomationPath());
@@ -1185,6 +1231,14 @@ class MainWindow : Form
     {
         if (cardAuto == null) return;
         rules = AutomationRules.Load(AutomationPath());
+        ShowRules();
+        ShowDisks();
+    }
+
+    // The rules as they are in memory, on the System page.
+    void ShowRules()
+    {
+        if (cardAuto == null) return;
         rowAutoOn.Set(rowAutoOn.Subtitle, rules.Enabled, "");
         selAutoBattery.Selected = rules.ProfileOnBattery + 1; selAutoBattery.Invalidate();
         selAutoMains.Selected = rules.ProfileOnMains + 1; selAutoMains.Invalidate();
@@ -1194,7 +1248,11 @@ class MainWindow : Form
                         : rules.Apps.Count + (rules.Apps.Count == 1 ? " app" : " apps") + " with their own profile", false, "Edit");
         rowKeepAwake.Set(rowKeepAwake.Subtitle, KeepAwake.On, "");
         rowQuiet.Set(rowQuiet.Subtitle, rules.QuietInFullScreen, "");
+    }
 
+    // The disks read from WMI: slow enough that only opening the page does it.
+    void ShowDisks()
+    {
         foreach (ListRow r in diskRows) { cardDisks.Controls.Remove(r); r.Dispose(); }
         diskRows.Clear();
         List<DiskHealth.Disk> disks = DiskHealth.Read();
@@ -1479,9 +1537,14 @@ class MainWindow : Form
                 return;
             }
 
+            // Into the slot each block names; a file from before blocks named
+            // their slot goes by position, as it always did.
             int written = 0;
-            for (int i = 0; i < profiles.Length && i < SpectrumKeyboard.PROFILE_COUNT; i++)
-                if (LightingLibrary.Apply(profiles[i], i + 1)) written++;
+            for (int i = 0; i < profiles.Length; i++)
+            {
+                int slot = profiles[i].Slot > 0 ? profiles[i].Slot : i + 1;
+                if (slot >= 1 && slot <= SpectrumKeyboard.PROFILE_COUNT && LightingLibrary.Apply(profiles[i], slot)) written++;
+            }
 
             int active = selKeyboardSlots == null ? 1 : selKeyboardSlots.Selected + 1;
             if (active >= 1 && active <= SpectrumKeyboard.PROFILE_COUNT)
@@ -2282,6 +2345,14 @@ class MainWindow : Form
 
         if (Firmware.WireProfile() != Firmware.WIRE_CUSTOM)
         {
+            if (Firmware.NeedsMains(Firmware.UI_CUSTOM) && !Firmware.OnMains())
+            {
+                MessageBox.Show("Full speed uses the Custom profile, which the firmware refuses on battery. "
+                                + "Plug in the charger and try again.", "Project Ananke",
+                                MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Sample();
+                return;
+            }
             DialogResult r = MessageBox.Show(
                 "Full speed is a setting of the Custom profile. From any other profile the "
                 + "firmware accepts the flag and ignores it.\n\nSwitch to Custom and turn it on?",
@@ -2291,8 +2362,10 @@ class MainWindow : Form
             System.Threading.Thread.Sleep(800);
         }
 
+        // The flag reads back "on" in any profile, so the profile is checked
+        // too: outside Custom the fans ignore it.
         Firmware.FanFullSpeed(true);
-        if (Firmware.FanFullSpeed()) Popup("fan", "Full speed", "On", true);
+        if (Firmware.FanFullSpeed() && Firmware.WireProfile() == Firmware.WIRE_CUSTOM) Popup("fan", "Full speed", "On", true);
         else Osd("The firmware did not accept full speed");
         Sample();
     }
@@ -2536,17 +2609,12 @@ class MainWindow : Form
         // Starting with Windows stays a choice, not a fait accompli: the entry
         // shows how it is now and it is ticked or unticked from here.
         startupItem = new ToolStripMenuItem("Start with Windows");
-        startupItem.Click += delegate
-        {
-            if (!Startup.Enabled(!startupItem.Checked))
-                MessageBox.Show("Could not update startup.\n\n" + Startup.LastError,
-                                "Project Ananke", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            startupItem.Checked = Startup.Enabled();
-        };
+        startupItem.Click += delegate { ToggleStartup(); };
         menu.Items.Add(startupItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("About this machine", null, delegate { ShowAbout(); });
-        menu.Opening += delegate { startupItem.Checked = Startup.Enabled(); };
+        menu.Opening += delegate { RefreshStartupItem(); };
+        RefreshStartupItem();
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, delegate
         {
@@ -2602,11 +2670,71 @@ class MainWindow : Form
         Sample();
     }
 
+    // The next profile the machine takes right now. On battery the firmware
+    // refuses some, and a model may lack Extreme; stepping onto one of those
+    // would stop the cycle there, at the same message every tap.
     void CycleProfile()
     {
         int i = selProfile.Selected;
         if (i < 0) i = 1;
-        SetProfile((i + 1) % PROFILE_NAMES.Length);
+        bool mains = Firmware.OnMains();
+        for (int step = 1; step < PROFILE_NAMES.Length; step++)
+        {
+            int next = (i + step) % PROFILE_NAMES.Length;
+            if (!Firmware.SupportsProfile(next) || (Firmware.NeedsMains(next) && !mains)) continue;
+            SetProfile(next);
+            return;
+        }
+    }
+
+    // Asking schtasks takes a moment and changing the task runs PowerShell,
+    // up to half a minute, so neither runs on the UI thread: the menu opens
+    // with the last known state and corrects itself when the answer comes.
+    bool startupBusy;
+
+    void RefreshStartupItem()
+    {
+        if (startupBusy || startupItem == null) return;
+        System.Threading.SynchronizationContext ui = System.Threading.SynchronizationContext.Current;
+        if (ui == null) { startupItem.Checked = Startup.Enabled(); return; }
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate
+        {
+            bool on = Startup.Enabled();
+            ui.Post(delegate { if (!startupBusy) startupItem.Checked = on; }, null);
+        });
+    }
+
+    void ToggleStartup()
+    {
+        if (startupBusy) return;
+        System.Threading.SynchronizationContext ui = System.Threading.SynchronizationContext.Current;
+        bool want = !startupItem.Checked;
+        if (ui == null)
+        {
+            if (!Startup.Enabled(want))
+                MessageBox.Show("Could not update startup.\n\n" + Startup.LastError,
+                                "Project Ananke", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            startupItem.Checked = Startup.Enabled();
+            return;
+        }
+        startupBusy = true;
+        startupItem.Checked = want;
+        startupItem.Enabled = false;
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate
+        {
+            bool ok = Startup.Enabled(want);
+            string error = Startup.LastError;
+            bool now = Startup.Enabled();
+            ui.Post(delegate
+            {
+                startupBusy = false;
+                startupItem.Enabled = true;
+                startupItem.Checked = now;
+                if (!ok)
+                    MessageBox.Show("Could not update startup.\n\n" + error,
+                                    "Project Ananke", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }, null);
+        });
     }
 
     void OpenQuickPanel()
@@ -2619,9 +2747,10 @@ class MainWindow : Form
     }
 
     // The panel for a moment, without the focus, to show what a key just
-    // changed.
+    // changed. Not over a full-screen game when quiet is on, like the popups.
     void FlashQuickPanel()
     {
+        if (Quiet()) return;
         BuildQuickPanel();
         StartVisiblePolling();
         quickPanel.Flash();
@@ -2877,11 +3006,13 @@ class MainWindow : Form
         if (className.IndexOf("THERMAL_MODE", StringComparison.OrdinalIgnoreCase) >= 0 ||
             className.IndexOf("SMART_FAN_MODE", StringComparison.OrdinalIgnoreCase) >= 0)
         {
-            // The firmware moved the profile - Fn+Q, most likely. Show what it
-            // moved to rather than changing it again on top.
+            // The firmware moved the profile - Fn+Q, most likely, or an
+            // automation rule. Show what it moved to rather than changing it
+            // again on top, and without taking the focus: a game in front
+            // would lose it, or be minimised.
             Sample();
             if (quickPanel == null || !quickPanel.Visible)
-                OpenQuickPanel();
+                FlashQuickPanel();
             else
                 quickPanel.Rearm();
             return;

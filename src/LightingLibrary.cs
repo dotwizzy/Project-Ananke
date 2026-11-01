@@ -36,6 +36,7 @@ class LightingProfile
     public int Direction = SpectrumKeyboard.DIR_LEFT_TO_RIGHT;
     public int ColourMode = SpectrumKeyboard.COLOUR_NONE;
     public int[] Colours;
+    public int Slot;          // 1 to 6 when read from or meant for a slot, 0 when not known
 
     public LightingProfile() { }
 
@@ -215,6 +216,7 @@ static class LightingLibrary
             SpectrumKeyboard.Effect[] effects = SpectrumKeyboard.Effects(slot);
             LightingProfile p = new LightingProfile();
             p.Group = "Slot " + slot;
+            p.Slot = slot;
             if (effects.Length == 0)
             {
                 // A slot that would not answer is marked UNREADABLE, not left
@@ -255,10 +257,13 @@ static class LightingLibrary
         text.AppendLine("# numbers; colours are RRGGBB, separated by spaces.");
         text.AppendLine("version = 1");
 
-        foreach (LightingProfile p in profiles)
+        for (int i = 0; i < profiles.Length; i++)
         {
+            LightingProfile p = profiles[i];
             // A slot that would not answer is written as a comment, so the
-            // file records the gap without pretending to fill it.
+            // file records the gap without pretending to fill it. Each block
+            // says which slot it is, so the gap does not shift the others
+            // down by one on import.
             if (p.Effect == UNREADABLE)
             {
                 text.AppendLine();
@@ -267,6 +272,7 @@ static class LightingLibrary
             }
             text.AppendLine();
             text.AppendLine("[profile]");
+            text.AppendLine("slot = " + (p.Slot > 0 ? p.Slot : i + 1));
             text.AppendLine("name = " + p.Name);
             text.AppendLine("effect = " + p.Effect + "        # " + SpectrumKeyboard.EffectName(p.Effect));
             text.AppendLine("speed = " + p.Speed);
@@ -317,6 +323,7 @@ static class LightingLibrary
 
             switch (key)
             {
+                case "slot": current.Slot = Number(value, 0); break;
                 case "name": current.Name = value; break;
                 case "effect": current.Effect = Number(value, current.Effect); break;
                 case "speed": current.Speed = Number(value, current.Speed); break;

@@ -135,6 +135,7 @@ static class RadeonTool
             Section("Profiles");
             Profile(1);
             Profile(2);
+            CustomBack();
         }
         finally
         {
@@ -229,6 +230,27 @@ static class RadeonTool
         Check(name + " applied", ok && Radeon.ProfileOf(after) == profile, Moved(before, after, null));
         Restore(before);
         Check(name + " back", Same(before, Radeon.Read()), "");
+    }
+
+    // Custom after a bundle. From a bundle Custom is whatever is remembered,
+    // or the bundle off; from Custom, through HYPR-RX and back, the switches
+    // must come back exactly as they were.
+    static void CustomBack()
+    {
+        RadeonState before = Radeon.Read();
+        int was = Radeon.ProfileOf(before);
+        if (was != 0)
+        {
+            bool reached = Radeon.ApplyProfile(0);
+            RadeonState now = Radeon.Read();
+            Check("Custom after " + Radeon.PROFILE_NAMES[was], reached && Radeon.ProfileOf(now) == 0, Moved(before, now, null));
+        }
+        RadeonState custom = Radeon.Read();
+        bool ok = Radeon.ApplyProfile(1) && Radeon.ApplyProfile(0);
+        RadeonState after = Radeon.Read();
+        Check("Custom puts its switches back after HYPR-RX", ok && Same(custom, after), Moved(custom, after, null));
+        Restore(before);
+        Check("Custom back", Same(before, Radeon.Read()), "");
     }
 
     static bool Elevated()
@@ -536,4 +558,12 @@ static class RadeonTool
         skipped++;
         Console.WriteLine("    [skip] " + name + "   " + why);
     }
+}
+
+// Radeon keeps Custom's switches beside the application's settings. The tool
+// keeps its own copy in the temporary folder, so a test run never changes
+// what Custom puts back in the app.
+static class Settings
+{
+    public static string Folder() { return System.IO.Path.GetTempPath(); }
 }

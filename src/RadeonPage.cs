@@ -118,8 +118,8 @@ class RadeonPage : Surface
                           "they apply in iGPU-only mode and to games Windows puts on the power-saving GPU.", out note);
 
         cardTuning = MainWindow.NewCard("Settings");
-        // Adrenalin's profiles: Custom is the switches as they are; the
-        // other two switch on their bundle (see Radeon.ApplyProfile). The
+        // Adrenalin's profiles: the bundles switch their switches on, Custom
+        // puts back the ones from before (see Radeon.ApplyProfile). The
         // selection follows the switches, so it reads Custom again as soon
         // as one of the bundle goes off.
         labProfile = Label("Profile");
@@ -476,7 +476,11 @@ class RadeonPage : Surface
         selBoost.Items = labels;
         Pick(selBoost, s.Boost.On ? Array.IndexOf(boostChoices, s.Boost.Value) : -1, s.Boost.On);
         Pick(selVsync, s.Vsync.Supported ? s.Vsync.Value : -1, s.Vsync.Supported);
-        Pick(selProfile, Radeon.ProfileOf(s), s.SuperResolution.Supported);
+        int profile = Radeon.ProfileOf(s);
+        Pick(selProfile, profile, s.SuperResolution.Supported);
+        // Switches that read Custom are the user's now: what was written down
+        // before a bundle went on no longer describes them.
+        if (profile == 0) Radeon.ForgetCustom();
 
         Row(rowVari, s.VariBright, "Dims the backlight to the picture to save battery", noScreen);
         Pick(selVari, s.VariBright.On ? s.VariBright.Value : -1, s.VariBright.On);
@@ -616,21 +620,21 @@ class RadeonPage : Surface
         say(ok ? name + (on ? " on" : " off") + Moved(before, state, name) : name + ": the driver did not take it");
     }
 
-    // Custom changes nothing: it is the name for the switches as they are.
     void ChangeProfile(int profile)
     {
-        if (profile == 0)
-        {
-            ShowState();
-            say("Custom: the switches below, as they are");
-            return;
-        }
         RadeonState before = Radeon.Read() ?? state;
-        bool ok = Radeon.ApplyProfile(profile);
+        int was = Radeon.ProfileOf(before);
+        if (profile == 0 && was == 0) { ShowState(); return; }
+        bool remembered;
+        bool ok = Radeon.ApplyProfile(profile, out remembered);
         state = Radeon.Read();
         ShowState();
-        say((ok ? Radeon.PROFILE_NAMES[profile] + " on" : Radeon.PROFILE_NAMES[profile] + ": part of it did not take")
-            + Moved(before, state, null));
+        string done = profile != 0 ? Radeon.PROFILE_NAMES[profile] + " on"
+                    : remembered ? "Custom: your switches from before are back"
+                    : "Custom: " + Radeon.PROFILE_NAMES[was] + " switched off";
+        string failed = profile != 0 ? Radeon.PROFILE_NAMES[profile] + " did not fully take"
+                      : "Custom: some switches did not go back";
+        say((ok ? done : failed) + Moved(before, state, null));
     }
 
     void ChangeNumber(RadeonNumber which, int value, string message)

@@ -136,7 +136,8 @@ Every global setting of **AMD Software (Adrenalin)**, and **Adrenalin does
 not have to be installed**: the AMD driver's own libraries do the work. Its
 per-game profiles are left out on purpose.
 
-**Games**: HYPR-RX and HYPR-RX Eco, Fluid Motion Frames, Super Resolution,
+**Games**: HYPR-RX and HYPR-RX Eco (and back to Custom, the switches as they
+were), Fluid Motion Frames, Super Resolution,
 Anti-Lag, Chill and its limits, Boost, Image Sharpening, a frame rate target,
 vertical sync, shader cache reset. **Screen**: Vari-Bright and its five
 levels, colour temperature, saturation, contrast, brightness and hue, Virtual

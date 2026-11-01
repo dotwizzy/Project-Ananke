@@ -72,6 +72,16 @@ static class Tests
                 && loaded[0].Direction == original.Direction
                 && loaded[0].ColourMode == original.ColourMode
                 && Same(loaded[0].Colours, original.Colours));
+
+            // A slot that did not answer is a gap in the file; the blocks
+            // after it must still say which slot they are.
+            LightingProfile gap = new LightingProfile();
+            gap.Effect = LightingLibrary.UNREADABLE;
+            LightingProfile third = new LightingProfile();
+            third.Name = "Third"; third.Effect = SpectrumKeyboard.EFFECT_ALWAYS_ON;
+            LightingLibrary.Save(path, new LightingProfile[] { original, gap, third });
+            loaded = LightingLibrary.Load(path);
+            Check("lighting slots survive a gap", loaded.Length == 2 && loaded[0].Slot == 1 && loaded[1].Slot == 3);
         }
         finally
         {
@@ -336,6 +346,8 @@ static class Tests
         AutomationRules.Target mains = r.Decide(true, new string[] { "explorer", "code" });
         AutomationRules.Target battery = r.Decide(false, new string[] { "explorer" });
         Check("mains rule applies", mains.Profile == 1 && mains.RefreshHigh == 1);
+        Check("a power rule is not an app's", !mains.ForApp && !battery.ForApp);
+        Check("an app rule says it is one", r.Decide(true, new string[] { "Cyberpunk2077" }).ForApp);
         Check("battery rule applies", battery.Profile == 0 && battery.RefreshHigh == 0);
 
         AutomationRules.Target game = r.Decide(false, new string[] { "explorer", "CYBERPUNK2077" });
