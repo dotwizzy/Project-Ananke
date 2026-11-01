@@ -47,11 +47,47 @@ static class Setup
         Application.SetCompatibleTextRenderingDefault(false);
         SystemTheme.Reread();
 
-        bool remove = false;
+        bool remove = false, asked = false;
         foreach (string a in args)
+        {
             if (a.Equals("/uninstall", StringComparison.OrdinalIgnoreCase)) remove = true;
+            if (a.Equals("/elevated", StringComparison.OrdinalIgnoreCase)) asked = true;
+        }
+
+        // The manifest asks for administrator rights, but a copy started in a
+        // way that skips it - UAC switched off on a standard account, some
+        // launchers - would run without them and be refused Program Files.
+        // It asks once more rather than failing halfway; a second time
+        // without the rights says so instead of asking in a loop.
+        if (!Elevated())
+        {
+            try
+            {
+                if (asked) throw new UnauthorizedAccessException();
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    Assembly.GetExecutingAssembly().Location, (remove ? "/uninstall " : "") + "/elevated")
+                    { UseShellExecute = true, Verb = "runas" });
+            }
+            catch
+            {
+                MessageBox.Show(NAME + " Setup needs administrator rights to install into Program Files.\n\n"
+                                + "Right-click Ananke-Setup.exe and choose \"Run as administrator\".",
+                                NAME, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            return;
+        }
 
         Application.Run(new SetupWindow(remove));
+    }
+
+    static bool Elevated()
+    {
+        try
+        {
+            return new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
+                .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch { return true; }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -213,7 +249,7 @@ class SetupWindow : Form
             if (removing) Work.Remove(Progress);
             else Work.Install(Setup.Destination, toggleStartup.On, toggleMenu.On, Progress);
         }
-        catch (Exception ex) { error = ex.Message; }
+        catch (Exception ex) { error = ex.Message; Work.Log("failed: " + ex); }
 
         bar.Visible = false; outcome.Visible = true;
         finished = true;
@@ -224,8 +260,12 @@ class SetupWindow : Form
 
         if (error != null)
         {
+            // The line under the card has room for two lines; the whole
+            // reason, and where the log is, go in a box that can be read.
             outcome.ForeColor = Theme.Red;
-            outcome.Text = "Failed: " + error;
+            outcome.Text = "Failed. Details in " + Work.LogPath;
+            MessageBox.Show(this, error + "\n\nA log of the attempt is in " + Work.LogPath,
+                            Setup.NAME, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         else if (removing)
         {
