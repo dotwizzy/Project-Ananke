@@ -560,12 +560,21 @@ static class Radeon
         return 0;
     }
 
-    // Applies HYPR-RX (1) or HYPR-RX Eco (2) and says whether every switch it
-    // asked for took. 0, Custom, changes nothing.
+    // Applies HYPR-RX (1) or HYPR-RX Eco (2), or goes back to Custom (0), and
+    // says whether every switch it asked for took.
+    //
+    // Custom works the way Adrenalin's does: leaving it for a bundle writes
+    // the switches down, and choosing it again puts them back. Without this
+    // Custom could not be chosen at all once a bundle was on - the selection
+    // follows the switches, and they still read HYPR-RX.
     public static bool ApplyProfile(int profile)
     {
         RadeonState s = Read();
-        if (s == null || profile < 1 || profile > 2) return false;
+        if (s == null || profile < 0 || profile > 2) return false;
+        int now = ProfileOf(s);
+        if (profile == now) return true;
+        if (profile == 0) return RestoreCustom(s, now);
+        if (now == 0) RememberCustom(s);
         bool ok = true;
         if (profile == 1)
         {
@@ -580,6 +589,84 @@ static class Radeon
         }
         if (s.SuperResolution.Supported) ok &= Set(RadeonSwitch.SuperResolution, true);
         if (s.FluidMotion.Supported) ok &= Set(RadeonSwitch.FluidMotion, true);
+        return ok;
+    }
+
+    // The switches a bundle moves, in the order Custom puts them back. GPU
+    // scaling is among them because Super Resolution turns it on; Chill is
+    // last because Boost and Anti-Lag going on turn it off.
+    static readonly RadeonSwitch[] BUNDLE =
+    {
+        RadeonSwitch.SuperResolution, RadeonSwitch.FluidMotion, RadeonSwitch.AntiLag,
+        RadeonSwitch.Boost, RadeonSwitch.GpuScaling, RadeonSwitch.Chill
+    };
+
+    static RadeonSetting Of(RadeonState s, RadeonSwitch which)
+    {
+        switch (which)
+        {
+            case RadeonSwitch.SuperResolution: return s.SuperResolution;
+            case RadeonSwitch.FluidMotion: return s.FluidMotion;
+            case RadeonSwitch.AntiLag: return s.AntiLag;
+            case RadeonSwitch.Boost: return s.Boost;
+            case RadeonSwitch.GpuScaling: return s.GpuScaling;
+            default: return s.Chill;
+        }
+    }
+
+    // Kept beside the other settings so it survives a restart: one
+    // "Switch=0|1" line per switch.
+    static string CustomFile() { return System.IO.Path.Combine(Settings.Folder(), "radeon-custom.txt"); }
+
+    static void RememberCustom(RadeonState s)
+    {
+        string text = "";
+        foreach (RadeonSwitch w in BUNDLE)
+            if (Of(s, w).Supported) text += w + "=" + (Of(s, w).On ? 1 : 0) + Environment.NewLine;
+        try { System.IO.File.WriteAllText(CustomFile(), text); } catch { }
+    }
+
+    // What Custom puts back: the switches written down when the bundle went
+    // on, or with nothing written down, the bundle's own switches off.
+    static Dictionary<RadeonSwitch, bool> CustomSwitches(int from)
+    {
+        Dictionary<RadeonSwitch, bool> want = new Dictionary<RadeonSwitch, bool>();
+        try
+        {
+            foreach (string line in System.IO.File.ReadAllLines(CustomFile()))
+            {
+                string[] kv = line.Split('=');
+                RadeonSwitch w;
+                if (kv.Length == 2 && Enum.TryParse(kv[0].Trim(), out w) && Array.IndexOf(BUNDLE, w) >= 0)
+                    want[w] = kv[1].Trim() == "1";
+            }
+        }
+        catch { }
+        if (want.Count > 0) return want;
+
+        want[RadeonSwitch.SuperResolution] = false;
+        want[RadeonSwitch.FluidMotion] = false;
+        if (from == 1) { want[RadeonSwitch.AntiLag] = false; want[RadeonSwitch.Boost] = false; }
+        else want[RadeonSwitch.Chill] = false;
+        return want;
+    }
+
+    // Off first, then on, each in BUNDLE's order.
+    static bool RestoreCustom(RadeonState s, int from)
+    {
+        Dictionary<RadeonSwitch, bool> want = CustomSwitches(from);
+        bool ok = true;
+        foreach (bool on in new[] { false, true })
+        {
+            foreach (RadeonSwitch w in BUNDLE)
+            {
+                bool wanted;
+                RadeonSetting now = Of(s, w);
+                if (want.TryGetValue(w, out wanted) && wanted == on && now.Supported && now.On != on)
+                    ok &= Set(w, on);
+            }
+            s = Read() ?? s;
+        }
         return ok;
     }
 

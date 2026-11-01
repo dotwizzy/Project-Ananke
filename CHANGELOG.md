@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Radeon, back to Custom**: choosing Custom after HYPR-RX or HYPR-RX Eco
+  puts the switches back as they were before the bundle went on, as
+  Adrenalin does. Before, Custom changed nothing, so it could not be chosen
+  again once a bundle was on. With nothing remembered, it switches the
+  bundle off.
 - **Keyboard effects, one of each**: the 37 ready-made variants ("Rainbow
   wave, fast", "Rainbow wave, slow"...) are now the 13 effects the keyboard
   has. Each has **Speed, Direction and Colours** selectors below the list,
