@@ -123,6 +123,67 @@ static class KeepAwake
     }
 }
 
+// Whether something is full screen on the main display: a game, a video, a
+// presentation. Two opinions, either is enough:
+//   - Windows' own, SHQueryUserNotificationState, the call Windows uses to
+//     hold back its notifications: busy (a full-screen app), running
+//     Direct3D full screen, or presentation mode;
+//   - the foreground window covering its whole monitor, taskbar included,
+//     without a title bar and not maximised,
+//     for borderless games the first may not count. The desktop and the
+//     taskbar cover it too and are not full-screen apps, nor is Ananke.
+static class FullScreen
+{
+    [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int max);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO info);
+
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int Size; public RECT Monitor, Work; public uint Flags; }
+
+    const int QUNS_BUSY = 2, QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4;
+    const uint MONITOR_DEFAULTTONEAREST = 2;
+    const int GWL_STYLE = -16, WS_CAPTION = 0x00C00000;
+
+    static readonly string[] SHELL = { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd" };
+
+    public static bool Active()
+    {
+        try
+        {
+            int state;
+            if (SHQueryUserNotificationState(out state) == 0 &&
+                (state == QUNS_BUSY || state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE))
+                return true;
+
+            IntPtr w = GetForegroundWindow();
+            if (w == IntPtr.Zero) return false;
+            uint pid;
+            GetWindowThreadProcessId(w, out pid);
+            if (pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id) return false;
+            System.Text.StringBuilder cls = new System.Text.StringBuilder(64);
+            GetClassName(w, cls, cls.Capacity);
+            if (Array.IndexOf(SHELL, cls.ToString()) >= 0) return false;
+            // A maximised window with a title bar is not full screen, even
+            // when an auto-hiding taskbar lets it cover the whole monitor
+            // (measured here: VS Code, maximised, read as a game).
+            if (IsZoomed(w) || (GetWindowLong(w, GWL_STYLE) & WS_CAPTION) == WS_CAPTION) return false;
+
+            RECT r;
+            MONITORINFO m = new MONITORINFO { Size = Marshal.SizeOf(typeof(MONITORINFO)) };
+            if (!GetWindowRect(w, out r) || !GetMonitorInfo(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), ref m)) return false;
+            return r.Left <= m.Monitor.Left && r.Top <= m.Monitor.Top && r.Right >= m.Monitor.Right && r.Bottom >= m.Monitor.Bottom;
+        }
+        catch { return false; }
+    }
+}
+
 // Physical disks and their health, from the storage management classes
 // Windows itself uses. The reliability counters (temperature, wear, hours)
 // need elevation; without it they stay at -1.
