@@ -2,7 +2,8 @@
 //
 // The keyboard holds six profiles and no more. That is a hardware limit and
 // nothing here changes it. What this adds is a library above those six slots:
-// a long list of ready-made effects to drop into any slot, and a plain-text
+// every effect the keyboard knows, with its speed, direction and colours, to
+// drop into any slot, and a plain-text
 // file format so a profile can be saved, shared and put back.
 //
 // Why a format at all: there is no community swapping Lenovo Spectrum
@@ -60,6 +61,37 @@ class LightingProfile
     }
 }
 
+// One effect as the page offers it: what it is called and which settings
+// it takes. Directions is null for an effect that does not travel; Preset is
+// the colour preset it starts with, or -1 for one that brings its own.
+class EffectKind
+{
+    public readonly int Effect;
+    public readonly string Name;
+    public readonly bool HasSpeed;
+    public readonly int[] Directions;
+    public readonly int Direction;
+    public readonly int Preset;
+
+    public EffectKind(int effect, string name, bool hasSpeed, int[] directions, int direction, int preset)
+    {
+        Effect = effect; Name = name; HasSpeed = hasSpeed;
+        Directions = directions; Direction = direction; Preset = preset;
+    }
+}
+
+class ColourPreset
+{
+    public readonly string Name;
+    public readonly int[] Colours;   // null: random
+
+    public ColourPreset(string name, params int[] colours)
+    {
+        Name = name;
+        Colours = colours != null && colours.Length > 0 ? colours : null;
+    }
+}
+
 static class LightingLibrary
 {
     // Colours worth having by name rather than by number. The first is the
@@ -79,128 +111,70 @@ static class LightingLibrary
     const int UP = SpectrumKeyboard.DIR_BOTTOM_TO_TOP;
     const int DOWN = SpectrumKeyboard.DIR_TOP_TO_BOTTOM;
 
-    static LightingProfile[] builtin;
-
-    public static LightingProfile[] Builtin()
+    // Colours worth offering, by name. A preset with no colours is the
+    // keyboard's own random choice.
+    public static readonly ColourPreset[] Presets =
     {
-        if (builtin != null) return builtin;
+        new ColourPreset("Random", null),
+        new ColourPreset("Legion blue", LEGION_BLUE),
+        new ColourPreset("Ananke purple", ANANKE_PURPLE),
+        new ColourPreset("Red", RED),
+        new ColourPreset("Amber", AMBER),
+        new ColourPreset("Green", GREEN),
+        new ColourPreset("White", WHITE),
+        new ColourPreset("Ice", ICE),
+        new ColourPreset("Cyan", CYAN),
+        new ColourPreset("Sunset", RED, ORANGE, AMBER),
+        new ColourPreset("Ocean", BLUE, CYAN, ICE),
+        new ColourPreset("Forest", GREEN, LIME, CYAN),
+        new ColourPreset("Synthwave", MAGENTA, VIOLET, CYAN),
+    };
 
-        List<LightingProfile> all = new List<LightingProfile>();
+    static readonly int[] WAVE = { RTL, LTR, UP, DOWN };
 
-        // ------------------------------------------------------- rainbows
-        // The rainbow effects carry their own colours. Handing them a colour
-        // list as well is how you end up with one colour instead of all of
-        // them, so their mode is None on purpose.
-        all.Add(New("Rainbow", "Rainbow wave, left to right",
-                    SpectrumKeyboard.EFFECT_RAINBOW_WAVE, MEDIUM, LTR, NONE, null));
-        all.Add(New("Rainbow", "Rainbow wave, right to left",
-                    SpectrumKeyboard.EFFECT_RAINBOW_WAVE, MEDIUM, RTL, NONE, null));
-        all.Add(New("Rainbow", "Rainbow wave, rising",
-                    SpectrumKeyboard.EFFECT_RAINBOW_WAVE, MEDIUM, UP, NONE, null));
-        all.Add(New("Rainbow", "Rainbow wave, falling",
-                    SpectrumKeyboard.EFFECT_RAINBOW_WAVE, MEDIUM, DOWN, NONE, null));
-        all.Add(New("Rainbow", "Rainbow wave, slow",
-                    SpectrumKeyboard.EFFECT_RAINBOW_WAVE, SLOW, LTR, NONE, null));
-        all.Add(New("Rainbow", "Rainbow wave, fast",
-                    SpectrumKeyboard.EFFECT_RAINBOW_WAVE, FAST, LTR, NONE, null));
-        all.Add(New("Rainbow", "Screw rainbow",
-                    SpectrumKeyboard.EFFECT_SCREW_RAINBOW, MEDIUM, LTR, NONE, null));
-        all.Add(New("Rainbow", "Screw rainbow, fast",
-                    SpectrumKeyboard.EFFECT_SCREW_RAINBOW, FAST, LTR, NONE, null));
-
-        // ---------------------------------------------------------- waves
-        all.Add(New("Waves", "Colour wave, random", SpectrumKeyboard.EFFECT_COLOUR_WAVE,
-                    MEDIUM, LTR, RANDOM, null));
-        all.Add(New("Waves", "Colour wave, Legion blue", SpectrumKeyboard.EFFECT_COLOUR_WAVE,
-                    MEDIUM, LTR, LIST, new int[] { LEGION_BLUE }));
-        all.Add(New("Waves", "Colour wave, Ananke purple", SpectrumKeyboard.EFFECT_COLOUR_WAVE,
-                    MEDIUM, LTR, LIST, new int[] { ANANKE_PURPLE }));
-        all.Add(New("Waves", "Colour wave, sunset", SpectrumKeyboard.EFFECT_COLOUR_WAVE,
-                    MEDIUM, LTR, LIST, new int[] { RED, ORANGE, AMBER }));
-        all.Add(New("Waves", "Colour wave, ocean", SpectrumKeyboard.EFFECT_COLOUR_WAVE,
-                    MEDIUM, LTR, LIST, new int[] { BLUE, CYAN, ICE }));
-        all.Add(New("Waves", "Colour wave, forest", SpectrumKeyboard.EFFECT_COLOUR_WAVE,
-                    MEDIUM, LTR, LIST, new int[] { GREEN, LIME, CYAN }));
-        all.Add(New("Waves", "Colour wave, synthwave", SpectrumKeyboard.EFFECT_COLOUR_WAVE,
-                    MEDIUM, LTR, LIST, new int[] { MAGENTA, VIOLET, CYAN }));
-
-        // --------------------------------------------------------- pulses
-        all.Add(New("Breathing", "Pulse, Legion blue", SpectrumKeyboard.EFFECT_COLOUR_PULSE,
-                    MEDIUM, LTR, LIST, new int[] { LEGION_BLUE }));
-        all.Add(New("Breathing", "Pulse, Ananke purple", SpectrumKeyboard.EFFECT_COLOUR_PULSE,
-                    MEDIUM, LTR, LIST, new int[] { ANANKE_PURPLE }));
-        all.Add(New("Breathing", "Pulse, red", SpectrumKeyboard.EFFECT_COLOUR_PULSE,
-                    MEDIUM, LTR, LIST, new int[] { RED }));
-        all.Add(New("Breathing", "Pulse, green", SpectrumKeyboard.EFFECT_COLOUR_PULSE,
-                    MEDIUM, LTR, LIST, new int[] { GREEN }));
-        all.Add(New("Breathing", "Pulse, amber", SpectrumKeyboard.EFFECT_COLOUR_PULSE,
-                    SLOW, LTR, LIST, new int[] { AMBER }));
-        all.Add(New("Breathing", "Pulse, random", SpectrumKeyboard.EFFECT_COLOUR_PULSE,
-                    MEDIUM, LTR, RANDOM, null));
-        all.Add(New("Breathing", "Smooth, random", SpectrumKeyboard.EFFECT_SMOOTH,
-                    MEDIUM, LTR, RANDOM, null));
-        all.Add(New("Breathing", "Colour change, slow", SpectrumKeyboard.EFFECT_COLOUR_CHANGE,
-                    SLOW, LTR, RANDOM, null));
-        all.Add(New("Breathing", "Colour change, three colours",
-                    SpectrumKeyboard.EFFECT_COLOUR_CHANGE, MEDIUM, LTR, LIST,
-                    new int[] { VIOLET, CYAN, PINK }));
-
-        // --------------------------------------------------------- static
-        all.Add(New("Static", "Always on, white", SpectrumKeyboard.EFFECT_ALWAYS_ON,
-                    0, LTR, LIST, new int[] { WHITE }));
-        all.Add(New("Static", "Always on, Legion blue", SpectrumKeyboard.EFFECT_ALWAYS_ON,
-                    0, LTR, LIST, new int[] { LEGION_BLUE }));
-        all.Add(New("Static", "Always on, Ananke purple", SpectrumKeyboard.EFFECT_ALWAYS_ON,
-                    0, LTR, LIST, new int[] { ANANKE_PURPLE }));
-        all.Add(New("Static", "Always on, red", SpectrumKeyboard.EFFECT_ALWAYS_ON,
-                    0, LTR, LIST, new int[] { RED }));
-        all.Add(New("Static", "Always on, amber", SpectrumKeyboard.EFFECT_ALWAYS_ON,
-                    0, LTR, LIST, new int[] { AMBER }));
-        all.Add(New("Static", "Always on, green", SpectrumKeyboard.EFFECT_ALWAYS_ON,
-                    0, LTR, LIST, new int[] { GREEN }));
-        all.Add(New("Static", "Always on, ice", SpectrumKeyboard.EFFECT_ALWAYS_ON,
-                    0, LTR, LIST, new int[] { ICE }));
-
-        // ------------------------------------------------------- reactive
-        all.Add(New("Reactive", "Type lighting", SpectrumKeyboard.EFFECT_TYPE_LIGHTING,
-                    MEDIUM, LTR, LIST, new int[] { ANANKE_PURPLE }));
-        all.Add(New("Reactive", "Ripple", SpectrumKeyboard.EFFECT_RIPPLE,
-                    MEDIUM, LTR, LIST, new int[] { CYAN }));
-        all.Add(New("Reactive", "Rain", SpectrumKeyboard.EFFECT_RAIN,
-                    MEDIUM, DOWN, LIST, new int[] { ICE }));
-        all.Add(New("Reactive", "Audio bounce", SpectrumKeyboard.EFFECT_AUDIO_BOUNCE,
-                    0, LTR, NONE, null));
-        all.Add(New("Reactive", "Audio ripple", SpectrumKeyboard.EFFECT_AUDIO_RIPPLE,
-                    0, LTR, NONE, null));
-
-        // ------------------------------------------------------------ off
-        all.Add(New("Off", "Off", SpectrumKeyboard.EFFECT_OFF, 0, LTR, NONE, null));
-
-        builtin = all.ToArray();
-        return builtin;
-    }
-
-    static LightingProfile New(string group, string name, int effect, int speed,
-                               int direction, int mode, int[] colours)
+    // Every effect the keyboard knows, once, with what it takes. Speed,
+    // direction and colours are chosen beside the list rather than baked into
+    // a name each, so "Rainbow wave, fast" and "Rainbow wave, slow" are one
+    // effect with a speed.
+    //
+    // The rainbow effects carry their own colours. Handing them a colour list
+    // as well is how you end up with one colour instead of all of them, so
+    // they take none. Screw rainbow turns rather than travels; which way is a
+    // byte the keyboard has never been seen to use, so it is not offered.
+    public static readonly EffectKind[] Kinds =
     {
-        return new LightingProfile(group, name, effect, speed, direction, mode, colours);
-    }
+        new EffectKind(SpectrumKeyboard.EFFECT_RAINBOW_WAVE, "Rainbow wave", true, WAVE, LTR, -1),
+        new EffectKind(SpectrumKeyboard.EFFECT_SCREW_RAINBOW, "Screw rainbow", true, null, LTR, -1),
+        new EffectKind(SpectrumKeyboard.EFFECT_COLOUR_WAVE, "Colour wave", true, WAVE, LTR, 12),
+        new EffectKind(SpectrumKeyboard.EFFECT_COLOUR_PULSE, "Colour pulse", true, null, LTR, 1),
+        new EffectKind(SpectrumKeyboard.EFFECT_COLOUR_CHANGE, "Colour change", true, null, LTR, 0),
+        new EffectKind(SpectrumKeyboard.EFFECT_SMOOTH, "Smooth", true, null, LTR, 0),
+        new EffectKind(SpectrumKeyboard.EFFECT_ALWAYS_ON, "Always on", false, null, LTR, 1),
+        new EffectKind(SpectrumKeyboard.EFFECT_RIPPLE, "Ripple", true, null, LTR, 8),
+        new EffectKind(SpectrumKeyboard.EFFECT_RAIN, "Rain", true, null, DOWN, 7),
+        new EffectKind(SpectrumKeyboard.EFFECT_TYPE_LIGHTING, "Type lighting", true, null, LTR, 2),
+        new EffectKind(SpectrumKeyboard.EFFECT_AUDIO_BOUNCE, "Audio bounce", false, null, LTR, -1),
+        new EffectKind(SpectrumKeyboard.EFFECT_AUDIO_RIPPLE, "Audio ripple", false, null, LTR, -1),
+        new EffectKind(SpectrumKeyboard.EFFECT_OFF, "Off", false, null, LTR, -1),
+    };
 
-    // The groups, in the order they should be shown.
-    public static string[] Groups()
+    // The profile to write for one effect with the settings chosen for it.
+    // Settings the effect does not take are left at what the keyboard
+    // expects for it.
+    public static LightingProfile Make(EffectKind kind, int speed, int direction, int preset)
     {
-        List<string> groups = new List<string>();
-        foreach (LightingProfile p in Builtin())
-            if (!groups.Contains(p.Group)) groups.Add(p.Group);
-        return groups.ToArray();
-    }
-
-    public static LightingProfile[] InGroup(string group)
-    {
-        List<LightingProfile> some = new List<LightingProfile>();
-        foreach (LightingProfile p in Builtin())
-            if (p.Group == group) some.Add(p);
-        return some.ToArray();
+        int mode = NONE;
+        int[] colours = null;
+        if (kind.Preset >= 0)
+        {
+            ColourPreset p = Presets[preset >= 0 && preset < Presets.Length ? preset : kind.Preset];
+            mode = p.Colours == null ? RANDOM : LIST;
+            colours = p.Colours;
+        }
+        return new LightingProfile("", kind.Name, kind.Effect,
+                                   kind.HasSpeed ? Math.Max(SLOW, Math.Min(FAST, speed)) : 0,
+                                   kind.Directions != null && Array.IndexOf(kind.Directions, direction) >= 0 ? direction : kind.Direction,
+                                   mode, colours);
     }
 
     // -------------------------------------------------------------- files
