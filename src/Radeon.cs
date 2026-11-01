@@ -561,35 +561,56 @@ static class Radeon
     }
 
     // Applies HYPR-RX (1) or HYPR-RX Eco (2), or goes back to Custom (0), and
-    // says whether every switch it asked for took.
+    // says whether the state now reads that profile.
     //
     // Custom works the way Adrenalin's does: leaving it for a bundle writes
     // the switches down, and choosing it again puts them back. Without this
     // Custom could not be chosen at all once a bundle was on - the selection
-    // follows the switches, and they still read HYPR-RX.
+    // follows the switches, and they still read HYPR-RX. A bundle that does
+    // not fully take is undone, so a half-applied state is never what Custom
+    // remembers next time.
     public static bool ApplyProfile(int profile)
     {
+        bool remembered;
+        return ApplyProfile(profile, out remembered);
+    }
+
+    // remembered: for Custom, whether the switches came from what was written
+    // down, rather than the bundle simply being switched off.
+    public static bool ApplyProfile(int profile, out bool remembered)
+    {
+        remembered = false;
         RadeonState s = Read();
         if (s == null || profile < 0 || profile > 2) return false;
         int now = ProfileOf(s);
-        if (profile == now) return true;
-        if (profile == 0) return RestoreCustom(s, now);
-        if (now == 0) RememberCustom(s);
-        bool ok = true;
+        if (profile == 0) return now == 0 || RestoreCustom(s, now, out remembered);
+
+        bool saved = now == 0 && RememberCustom(s);
         if (profile == 1)
         {
-            if (s.AntiLag.Supported) ok &= Set(RadeonSwitch.AntiLag, true);
-            if (s.Boost.Supported) ok &= Set(RadeonSwitch.Boost, true);
+            if (s.AntiLag.Supported) Set(RadeonSwitch.AntiLag, true);
+            if (s.Boost.Supported) Set(RadeonSwitch.Boost, true);
         }
         else
         {
-            if (s.Boost.On) ok &= Set(RadeonSwitch.Boost, false);
-            if (s.AntiLag.On) ok &= Set(RadeonSwitch.AntiLag, false);
-            if (s.Chill.Supported) ok &= Set(RadeonSwitch.Chill, true);
+            if (s.Boost.On) Set(RadeonSwitch.Boost, false);
+            if (s.AntiLag.On) Set(RadeonSwitch.AntiLag, false);
+            if (s.Chill.Supported) Set(RadeonSwitch.Chill, true);
         }
-        if (s.SuperResolution.Supported) ok &= Set(RadeonSwitch.SuperResolution, true);
-        if (s.FluidMotion.Supported) ok &= Set(RadeonSwitch.FluidMotion, true);
-        return ok;
+        if (s.SuperResolution.Supported) Set(RadeonSwitch.SuperResolution, true);
+        if (s.FluidMotion.Supported) Set(RadeonSwitch.FluidMotion, true);
+
+        RadeonState after = Read();
+        if (after != null && ProfileOf(after) == profile) return true;
+        if (saved) RestoreCustom(after ?? s, ProfileOf(after ?? s), out remembered);
+        return false;
+    }
+
+    // Forgets what Custom would put back. Called when the switches are seen
+    // reading Custom: from then on, what was written down is out of date.
+    public static void ForgetCustom()
+    {
+        try { if (System.IO.File.Exists(CustomFile())) System.IO.File.Delete(CustomFile()); } catch { }
     }
 
     // The switches a bundle moves, in the order Custom puts them back. GPU
@@ -610,7 +631,8 @@ static class Radeon
             case RadeonSwitch.AntiLag: return s.AntiLag;
             case RadeonSwitch.Boost: return s.Boost;
             case RadeonSwitch.GpuScaling: return s.GpuScaling;
-            default: return s.Chill;
+            case RadeonSwitch.Chill: return s.Chill;
+            default: throw new ArgumentException("not a bundle switch: " + which);
         }
     }
 
@@ -618,31 +640,38 @@ static class Radeon
     // "Switch=0|1" line per switch.
     static string CustomFile() { return System.IO.Path.Combine(Settings.Folder(), "radeon-custom.txt"); }
 
-    static void RememberCustom(RadeonState s)
+    // Says whether it was written. A write that fails also removes the old
+    // copy, so Custom falls back to switching the bundle off rather than
+    // putting back something older.
+    static bool RememberCustom(RadeonState s)
     {
         string text = "";
         foreach (RadeonSwitch w in BUNDLE)
             if (Of(s, w).Supported) text += w + "=" + (Of(s, w).On ? 1 : 0) + Environment.NewLine;
-        try { System.IO.File.WriteAllText(CustomFile(), text); } catch { }
+        try { System.IO.File.WriteAllText(CustomFile(), text); return true; }
+        catch { ForgetCustom(); return false; }
     }
 
     // What Custom puts back: the switches written down when the bundle went
-    // on, or with nothing written down, the bundle's own switches off.
-    static Dictionary<RadeonSwitch, bool> CustomSwitches(int from)
+    // on, or with nothing written down, the bundle's own switches off. GPU
+    // scaling is then left alone: how it was before is not known.
+    static Dictionary<RadeonSwitch, bool> CustomSwitches(int from, out bool remembered)
     {
         Dictionary<RadeonSwitch, bool> want = new Dictionary<RadeonSwitch, bool>();
         try
         {
-            foreach (string line in System.IO.File.ReadAllLines(CustomFile()))
-            {
-                string[] kv = line.Split('=');
-                RadeonSwitch w;
-                if (kv.Length == 2 && Enum.TryParse(kv[0].Trim(), out w) && Array.IndexOf(BUNDLE, w) >= 0)
-                    want[w] = kv[1].Trim() == "1";
-            }
+            if (System.IO.File.Exists(CustomFile()))
+                foreach (string line in System.IO.File.ReadAllLines(CustomFile()))
+                {
+                    string[] kv = line.Split('=');
+                    RadeonSwitch w;
+                    if (kv.Length == 2 && Enum.TryParse(kv[0].Trim(), out w) && Array.IndexOf(BUNDLE, w) >= 0)
+                        want[w] = kv[1].Trim() == "1";
+                }
         }
         catch { }
-        if (want.Count > 0) return want;
+        remembered = want.Count > 0;
+        if (remembered) return want;
 
         want[RadeonSwitch.SuperResolution] = false;
         want[RadeonSwitch.FluidMotion] = false;
@@ -651,11 +680,11 @@ static class Radeon
         return want;
     }
 
-    // Off first, then on, each in BUNDLE's order.
-    static bool RestoreCustom(RadeonState s, int from)
+    // Off first, then on, each in BUNDLE's order. Done when the state reads
+    // Custom; what was written down is used once and forgotten.
+    static bool RestoreCustom(RadeonState s, int from, out bool remembered)
     {
-        Dictionary<RadeonSwitch, bool> want = CustomSwitches(from);
-        bool ok = true;
+        Dictionary<RadeonSwitch, bool> want = CustomSwitches(from, out remembered);
         foreach (bool on in new[] { false, true })
         {
             foreach (RadeonSwitch w in BUNDLE)
@@ -663,11 +692,12 @@ static class Radeon
                 bool wanted;
                 RadeonSetting now = Of(s, w);
                 if (want.TryGetValue(w, out wanted) && wanted == on && now.Supported && now.On != on)
-                    ok &= Set(w, on);
+                    Set(w, on);
             }
             s = Read() ?? s;
         }
-        return ok;
+        ForgetCustom();
+        return ProfileOf(s) == 0;
     }
 
     // ----------------------------------------------------------------- UMD

@@ -476,7 +476,11 @@ class RadeonPage : Surface
         selBoost.Items = labels;
         Pick(selBoost, s.Boost.On ? Array.IndexOf(boostChoices, s.Boost.Value) : -1, s.Boost.On);
         Pick(selVsync, s.Vsync.Supported ? s.Vsync.Value : -1, s.Vsync.Supported);
-        Pick(selProfile, Radeon.ProfileOf(s), s.SuperResolution.Supported);
+        int profile = Radeon.ProfileOf(s);
+        Pick(selProfile, profile, s.SuperResolution.Supported);
+        // Switches that read Custom are the user's now: what was written down
+        // before a bundle went on no longer describes them.
+        if (profile == 0) Radeon.ForgetCustom();
 
         Row(rowVari, s.VariBright, "Dims the backlight to the picture to save battery", noScreen);
         Pick(selVari, s.VariBright.On ? s.VariBright.Value : -1, s.VariBright.On);
@@ -620,13 +624,17 @@ class RadeonPage : Surface
     {
         RadeonState before = Radeon.Read() ?? state;
         int was = Radeon.ProfileOf(before);
-        if (profile == was) { ShowState(); return; }
-        bool ok = Radeon.ApplyProfile(profile);
+        if (profile == 0 && was == 0) { ShowState(); return; }
+        bool remembered;
+        bool ok = Radeon.ApplyProfile(profile, out remembered);
         state = Radeon.Read();
         ShowState();
-        string done = profile == 0 ? "Custom: the switches as they were before " + Radeon.PROFILE_NAMES[was]
-                                   : Radeon.PROFILE_NAMES[profile] + " on";
-        say((ok ? done : Radeon.PROFILE_NAMES[profile] + ": part of it did not take") + Moved(before, state, null));
+        string done = profile != 0 ? Radeon.PROFILE_NAMES[profile] + " on"
+                    : remembered ? "Custom: your switches from before are back"
+                    : "Custom: " + Radeon.PROFILE_NAMES[was] + " switched off";
+        string failed = profile != 0 ? Radeon.PROFILE_NAMES[profile] + " did not fully take"
+                      : "Custom: some switches did not go back";
+        say((ok ? done : failed) + Moved(before, state, null));
     }
 
     void ChangeNumber(RadeonNumber which, int value, string message)
