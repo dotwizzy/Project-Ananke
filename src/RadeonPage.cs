@@ -118,8 +118,8 @@ class RadeonPage : Surface
                           "they apply in iGPU-only mode and to games Windows puts on the power-saving GPU.", out note);
 
         cardTuning = MainWindow.NewCard("Settings");
-        // Adrenalin's profiles: Custom is the switches as they are; the
-        // other two switch on their bundle (see Radeon.ApplyProfile). The
+        // Adrenalin's profiles: the bundles switch their switches on, Custom
+        // puts back the ones from before (see Radeon.ApplyProfile). The
         // selection follows the switches, so it reads Custom again as soon
         // as one of the bundle goes off.
         labProfile = Label("Profile");
@@ -616,21 +616,17 @@ class RadeonPage : Surface
         say(ok ? name + (on ? " on" : " off") + Moved(before, state, name) : name + ": the driver did not take it");
     }
 
-    // Custom changes nothing: it is the name for the switches as they are.
     void ChangeProfile(int profile)
     {
-        if (profile == 0)
-        {
-            ShowState();
-            say("Custom: the switches below, as they are");
-            return;
-        }
         RadeonState before = Radeon.Read() ?? state;
+        int was = Radeon.ProfileOf(before);
+        if (profile == was) { ShowState(); return; }
         bool ok = Radeon.ApplyProfile(profile);
         state = Radeon.Read();
         ShowState();
-        say((ok ? Radeon.PROFILE_NAMES[profile] + " on" : Radeon.PROFILE_NAMES[profile] + ": part of it did not take")
-            + Moved(before, state, null));
+        string done = profile == 0 ? "Custom: the switches as they were before " + Radeon.PROFILE_NAMES[was]
+                                   : Radeon.PROFILE_NAMES[profile] + " on";
+        say((ok ? done : Radeon.PROFILE_NAMES[profile] + ": part of it did not take") + Moved(before, state, null));
     }
 
     void ChangeNumber(RadeonNumber which, int value, string message)
