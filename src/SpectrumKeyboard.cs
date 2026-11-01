@@ -431,29 +431,38 @@ static class SpectrumKeyboard
         return false;
     }
 
-    // The zone list a profile already holds, which is the list to give back.
+    // The zone list a profile already holds, which is the list to give back:
+    // the keys of every effect in it, read the way Parse reads them. A
+    // profile can hold several effects, each on its own keys, and writing
+    // one effect with only the first one's keys would leave the rest dark.
     public static ushort[] Zones(int profile)
     {
-        byte[] response = Raw(OP_EFFECT, profile);
-        if (response == null) return null;
+        byte[] b = Raw(OP_EFFECT, profile);
+        if (b == null) return null;
+        List<ushort> keys = new List<ushort>();
         try
         {
-            int i = 7;
-            i++;                    // effect number
-            i += 13;                // the effect header
-            int colours = response[i++];
-            i += colours * 3;
-            int count = response[i++];
-            if (count < 1 || count > 200 || i + count * 2 > response.Length) return null;
-            ushort[] keys = new ushort[count];
-            for (int k = 0; k < count; k++)
+            int i = 7, lastNumber = 1;
+            while (i < b.Length - 2)
             {
-                keys[k] = (ushort)(response[i] | (response[i + 1] << 8));
-                i += 2;
+                int number = b[i++];
+                if (number < lastNumber) break;
+                lastNumber = number;
+                i += 13;                // the effect header
+                int colours = b[i++];
+                if (colours > 64) break;
+                i += colours * 3;
+                int count = b[i++];
+                if (count < 1 || count > 200 || i + count * 2 > b.Length || keys.Count + count > 250) break;
+                for (int k = 0; k < count; k++, i += 2)
+                {
+                    ushort key = (ushort)(b[i] | (b[i + 1] << 8));
+                    if (!keys.Contains(key)) keys.Add(key);
+                }
             }
-            return keys;
         }
-        catch { return null; }
+        catch { }
+        return keys.Count > 0 ? keys.ToArray() : null;
     }
 
     static byte[] BuildEffect(int profile, int effectType, int speed, int direction,

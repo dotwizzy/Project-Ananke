@@ -17,6 +17,28 @@
   read back unchanged.
 - Effect names: "Off" no longer reads "effect 255", and effect 12 is "Type
   lighting" everywhere (the name table called it "Audio equaliser").
+- Fixes from a review of the whole program:
+  - The quick panel no longer opens over a full-screen game when quiet is
+    on, and a profile change from the firmware or an automation rule shows
+    it without taking the focus, which could minimise the game.
+  - Importing keyboard lighting writes each profile into the slot it came
+    from: a slot that could not be read at export time no longer shifts
+    the following ones down by one.
+  - App rules added in Notepad are no longer erased by the next switch on
+    the System page, and automation picks them up as soon as the file is
+    saved.
+  - When a game with its own profile closes, the profile from before it
+    comes back, even when the power rules are set to "Leave it".
+  - Full speed on battery says the Custom profile needs the charger,
+    instead of claiming it is on while the fans ignore it.
+  - Cycling profiles from the tile or the quick panel skips the ones the
+    machine refuses right now, so it no longer gets stuck on battery.
+  - CPU load no longer jumps between 0 and 100% when the window and the
+    overlay read it together.
+  - Writing an effect to a slot that holds several effects keeps every
+    key lit, not only the first effect's.
+  - The System page no longer re-reads disk health on every switch, and
+    the tray menu opens without waiting for the Task Scheduler.
 - **Rounder, more readable buttons**: the segmented selectors are separate
   pills with a tick on the chosen one, the choice chips are filled pills
   instead of thin outlines, the keys of the keyboard map are rounder with
