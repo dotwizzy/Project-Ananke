@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Rounder, more readable buttons**: the segmented selectors are separate
+  pills with a tick on the chosen one, the choice chips are filled pills
+  instead of thin outlines, the keys of the keyboard map are rounder with
+  larger legends.
+- **Quiet in full screen** (System page, on by default): no popups - Caps
+  Lock, Num Lock, Fn keys, messages - while a game or video is full screen.
+  Windows' own full-screen state decides, plus borderless windows covering
+  the monitor; a maximised window does not count, even with the taskbar
+  hidden.
 - **Radeon page**: every global setting of AMD Software (Adrenalin), and
   **none of it needs Adrenalin installed** - only the AMD driver, whose own
   libraries do the work: ADLX (`amdadlx64.dll`, the one Adrenalin uses) and,
