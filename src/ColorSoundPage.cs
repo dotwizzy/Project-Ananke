@@ -25,7 +25,7 @@ class ColourSoundPage : Surface
     int mode = -1;
     string otherProfile = "";
     SoundState sound;
-    bool loading, fetching, installing;
+    bool loading, fetching, installing, busyProfile;
 
     // Colour.
     Surface cardColour, descBox, noteBox;
@@ -46,7 +46,7 @@ class ColourSoundPage : Surface
     Surface cardSound;
     Badge badgeSound;
     PText labDevice;
-    ButtonGroup selPreset;
+    ButtonGroup selPreset, selProfile;
     EqualiserView eq;
     ListRow rowHeadroom, rowDuck, rowEngine;
 
@@ -118,7 +118,9 @@ class ColourSoundPage : Surface
         cardSound = MainWindow.NewCard("Sound");
         badgeSound = new Badge();
         labDevice = Line(13, "");
-        selPreset = new ButtonGroup { Items = Sound.PRESETS, Selected = -1, FontSize = 14 };
+        selProfile = new ButtonGroup { Items = Sound.PROFILE_NAMES, Selected = -1, FontSize = 14 };
+        selProfile.Chosen += delegate(object s, int i) { ChangeProfile(i); };
+        selPreset = new ButtonGroup { Items = new string[] { "Equaliser off", "Custom" }, Selected = -1, FontSize = 14 };
         selPreset.Chosen += delegate(object s, int i) { ChangePreset(i); };
         eq = new EqualiserView();
         eq.Moving += delegate
@@ -134,7 +136,7 @@ class ColourSoundPage : Surface
         rowDuck.Toggled += delegate(object s, bool on) { SwitchDucking(on); };
         rowEngine = new ListRow { Title = "Equalizer APO", Subtitle = "--", Trailing = RowTrailing.Button, TrailingText = "Install", Position = RowPosition.Last, Raised = true };
         rowEngine.Activated += delegate { Engine(); };
-        MainWindow.Add(cardSound, badgeSound, labDevice, selPreset, eq, rowHeadroom, rowDuck, rowEngine);
+        MainWindow.Add(cardSound, badgeSound, labDevice, selProfile, selPreset, eq, rowHeadroom, rowDuck, rowEngine);
     }
 
     static PText Line(float size, string text)
@@ -178,8 +180,9 @@ class ColourSoundPage : Surface
         MainWindow.Put(cardSound, rx, y, rw, sh, z);
         MainWindow.Put(badgeSound, pad + S(90), S(16), sw - S(90), S(30), z);
         MainWindow.Put(labDevice, pad, S(52), sw, S(20), z);
-        MainWindow.Put(selPreset, pad, S(80), sw, S(44), z);
-        MainWindow.Put(eq, pad, S(134), sw, S(294), z);
+        MainWindow.Put(selProfile, pad, S(78), sw, S(42), z);
+        MainWindow.Put(selPreset, pad, S(128), sw, S(42), z);
+        MainWindow.Put(eq, pad, S(178), sw, S(250), z);
         ListRow[] rows = { rowHeadroom, rowDuck, rowEngine };
         for (int i = 0; i < rows.Length; i++)
             MainWindow.Put(rows[i], S(12), S(440) + i * S(58), rw - S(24), S(56), z);
@@ -314,6 +317,8 @@ class ColourSoundPage : Surface
         else if (!s.EngineOnDevice) badgeSound.Show("Not on these speakers", BadgeKind.Warn);
         else badgeSound.Show("Equalizer APO on", BadgeKind.Good);
 
+        selProfile.Selected = s.Nahimic;
+        Enable(selProfile, s.Nahimic >= 0 && !busyProfile);
         selPreset.Selected = Array.IndexOf(Sound.PRESETS, s.Preset);
         Enable(selPreset, s.EngineInstalled);
         if (!eq.Dragging) eq.Gains = (double[])s.Gains.Clone();
@@ -406,6 +411,20 @@ class ColourSoundPage : Surface
         string error = PanelColour.ResetHdr();
         say(error ?? "HDR calibration removed");
         Load();
+    }
+
+    // The service restarts to read the profile: a few seconds, off the thread.
+    void ChangeProfile(int i)
+    {
+        if (busyProfile || i < 0 || i >= Sound.PROFILE_NAMES.Length) return;
+        busyProfile = true;
+        ShowSound();
+        Later(delegate { return Sound.SetNahimicProfile(i); }, delegate(string error)
+        {
+            busyProfile = false;
+            say(error ?? "Sound: " + Sound.PROFILE_NAMES[i]);
+            Load();
+        });
     }
 
     void ChangePreset(int i)

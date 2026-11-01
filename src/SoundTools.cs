@@ -34,6 +34,7 @@ class SoundState
     public double[] Gains = new double[Sound.BANDS.Length];
     public double[] Custom = new double[Sound.BANDS.Length];
     public bool Ducking;           // other sounds lowered during calls
+    public int Nahimic = -1;       // index in Sound.PROFILE_NAMES, -1 none
 }
 
 static class Sound
@@ -133,6 +134,7 @@ static class Sound
         s.EngineOnDevice = s.EngineInstalled && EngineOn(s.DeviceGuid);
         ReadEqualiser(s);
         s.Ducking = Ducking();
+        s.Nahimic = NahimicProfile();
         return s;
     }
 
@@ -278,6 +280,62 @@ static class Sound
         {
             using (Process p = Process.Start(Path.Combine(engine, "DeviceSelector.exe"))) p.WaitForExit();
             return null;
+        }
+        catch (Exception e) { return e.Message; }
+    }
+
+    // -------------------------------------------------------------- Nahimic
+
+    // Lenovo's own effects for these speakers, tuned for them: four official
+    // profiles. Nahimic keeps the choice per app in the registry, as its app
+    // does; Ananke sets one profile for every app (UseGlobalProfile) and
+    // restarts the service, which reads it at start. Checked by ear on the
+    // 83M0: every profile sounds different. Speaker correction and protection
+    // live in the device settings and are never touched.
+    const string NAHIMIC = @"SOFTWARE\Nahimic\NahimicAPO4\A-Volute.Nahimic\NahimicSettings\Applications";
+    public static readonly string[] PROFILE_NAMES = { "Music", "Movie", "Gaming", "Calls" };
+    static readonly string[] PROFILE_IDS =
+    {
+        "{77F15D10-D6B9-11E7-8F1A-0800200C9A66}", "{77F15D11-D6B9-11E7-8F1A-0800200C9A66}",
+        "{77F18421-D6B9-11E7-8F1A-0800200C9A66}", "{77F18420-D6B9-11E7-8F1A-0800200C9A66}",
+    };
+
+    // The profile in use, -1 without Nahimic or with per-app choices.
+    static int NahimicProfile()
+    {
+        try
+        {
+            using (RegistryKey k = Registry.LocalMachine.OpenSubKey(NAHIMIC))
+            {
+                if (k == null) return -1;
+                string id = Convert.ToInt32(k.GetValue("UseGlobalProfile", 0)) == 1 ? k.GetValue("GlobalProfileId") as string : null;
+                if (id == null) using (RegistryKey d = k.OpenSubKey("Default")) id = d != null ? d.GetValue("ProfileId") as string : null;
+                for (int i = 0; i < PROFILE_IDS.Length; i++)
+                    if (string.Equals(PROFILE_IDS[i], id, StringComparison.OrdinalIgnoreCase)) return i;
+                return -1;
+            }
+        }
+        catch { return -1; }
+    }
+
+    // Null when the service came back with the profile, else the reason.
+    public static string SetNahimicProfile(int i)
+    {
+        try
+        {
+            using (RegistryKey k = Registry.LocalMachine.OpenSubKey(NAHIMIC, true))
+            {
+                if (k == null) return "Nahimic is not installed";
+                k.SetValue("UseGlobalProfile", 1, RegistryValueKind.DWord);
+                k.SetValue("GlobalProfileId", PROFILE_IDS[i]);
+                using (RegistryKey d = k.OpenSubKey("Default", true)) if (d != null) d.SetValue("ProfileId", PROFILE_IDS[i]);
+            }
+            using (System.ServiceProcess.ServiceController c = new System.ServiceProcess.ServiceController("NahimicService"))
+            {
+                c.Stop(); c.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20));
+                c.Start(); c.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(20));
+            }
+            return NahimicProfile() == i ? null : "Nahimic did not take the profile";
         }
         catch (Exception e) { return e.Message; }
     }
