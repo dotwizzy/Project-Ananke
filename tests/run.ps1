@@ -14,6 +14,7 @@ if (-not (Test-Path $csc)) { throw "Compiler missing: $csc" }
          (Join-Path $root 'src\Theme.cs'),
          (Join-Path $root 'src\Pixel.cs'),
          (Join-Path $root 'src\Hardware.cs'),
+         (Join-Path $root 'src\Radeon.cs'),
          (Join-Path $root 'src\SpectrumKeyboard.cs'),
          (Join-Path $root 'src\LightingLibrary.cs'),
          (Join-Path $root 'src\ThermalGuard.cs'),

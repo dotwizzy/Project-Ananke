@@ -255,6 +255,99 @@ Speed is 0 to 3, direction 1 to 4, colour mode is none, random or a list.
 | `IsSupportGpuOC` | 5 |
 | `IsSupportGSync` | 2, status 0 |
 
+## Radeon (ADLX)
+
+Not the Lenovo firmware: AMD's own library, `amdadlx64.dll` 1.4.0.121 with
+driver 32.0.21030.13004. One GPU (Radeon 780M, `1002:1900`, integrated), one
+display (`LEN151WQXGA`, eDP, 2560×1600, 165 Hz). `tools\radeon.ps1`.
+
+| | supported | range | as found |
+|---|---|---|---|
+| Anti-Lag | yes (no Anti-Lag 2 level) | | off |
+| Chill | yes | 30–300 fps | off, 75–140 |
+| Boost | yes | 50–84 %, step 17 | off, 84 |
+| Image Sharpening | yes | 10–100 %, step 10 | off, 80 |
+| Frame rate target | yes | 15–1000 fps | off, 60 |
+| Wait for vertical refresh | yes | four modes | off unless the app asks |
+| Super Resolution | yes | sharpness 0–100 | off, 75 |
+| Fluid Motion Frames | yes | | off |
+| Shader cache reset | yes | | |
+| Enhanced Sync, desktop sharpening | no | | |
+| Vari-Bright | yes, five levels | | on, balanced |
+| Colour temperature | yes | 4000–10000 K, step 100 | 6500 |
+| Saturation, contrast | yes | 0–200 | 100, 100 |
+| Brightness | yes | −100–100 | 0 |
+| Hue | yes | −30–30 | **5** |
+| Virtual Super Resolution | yes | | off |
+| GPU scaling, scaling mode | yes | three modes | off, keep aspect |
+| Integer scaling | no, not even with GPU scaling on | | |
+| FreeSync, colour depth, pixel format, HDCP, custom resolutions | no | | |
+| Video Super Resolution | yes | | off |
+| Video upscale, SmartShift Max, SmartShift Eco | no | | |
+| Anti-aliasing | yes | three modes, three methods, levels 2/3/4/5/8/9 | use app, multisampling, level 0 |
+| Morphological AA | yes | | off |
+| Anisotropic filtering | yes | levels 2/4/8/16 | off |
+| Tessellation | yes | three modes, levels 1/2/4/6/8/16/32/64 | AMD optimised, 64 |
+
+The anti-aliasing level reads 0 ("none") until a level is chosen, even with
+the mode on override, and 0 cannot be written back - so `tools\radeon.ps1`
+does not exercise it on a machine where it was never set. The anisotropic
+level reads 0 while the switch is off and 2 once it is on. The anti-aliasing
+method and the tessellation level are taken whatever the mode.
+
+Readings, from `IADLXPerformanceMonitoringServices`: load, clock, memory
+clock, temperature, dedicated memory (384 of 512 MB at the desktop) and
+voltage are reported; hotspot, board power and fan are not. The **"GPU
+power" is not the graphics**: under a CPU-only load, the Radeon at 2%, it
+climbed from 13 to 23 W together with the CPU package meter, which read
+12 to 23 W. On this APU it is the package, and the page leaves it out.
+
+What the driver does on its own when one setting changes:
+
+- Boost on turns Chill off; Anti-Lag on turns Chill off. Chill and the
+  frame rate target stay on together; so do Boost and Anti-Lag, and Super
+  Resolution and Fluid Motion Frames.
+- Super Resolution on turns GPU scaling on. Switching it off leaves GPU
+  scaling on.
+- Chill's limits, Boost's resolution, the sharpening strength and the frame
+  rate target answer `ADLX_FAIL` while their switch is off, take the value
+  once it is on, and keep it after it goes off again. Super Resolution takes
+  its sharpness either way; the scaling mode is taken with GPU scaling off.
+
+A full read costs 38 ms with the library closed and under 1 ms with it open.
+
+**Without AMD Software.** With the application uninstalled and the driver
+kept (`amdadlx64.dll` stays in System32), ADLX opens and every setting above
+keeps working except two: Super Resolution answers `ADLX_FAIL` even to
+`IsSupported`, and Fluid Motion Frames reports itself supported but refuses
+to switch on, as administrator too. Both worked earlier the same day with AMD
+Software running (`AMDRSServ`, `RadeonSoftware`, `cncmd` among its
+processes). `amdadlx64.dll` says why for the first: "RSR command failed
+because Radeon Settings is not running".
+
+ADL, the older library the driver also ships (`atiadlxx.dll`), exports both
+as driver settings, outside its public headers:
+
+| | Get writes | as found | Set, as a normal user |
+|---|---|---|---|
+| `ADL2_DriverFrameGenerationSupport_Get` | 1 int | 1 | |
+| `ADL2_DriverFrameGeneration_Settings_Get/Set` | 1 int | 0 | takes; `DrvFrameGenEnabled` follows (`00 00 00 00` ↔ `01 00 00 00`) |
+| `ADL2_DriverUpscaleSupport_Get` | 1 int | 1 | |
+| `ADL2_DriverUpscale_Settings_Get/Set` | 2 ints, `ADL_DRIVERUPSCALE_SETTINGS` | 0, 0 | takes; `Gmx_RSREnabled` follows (0 ↔ 1) |
+| `ADL2_Display_RSR_Sharpening_*` | | | `-1`, with or without a display index |
+
+Sizes were read by handing each Get buffers full of `0xCC`, a method checked
+first on the documented `ADL2_DELAG_Settings_Get` (six ints, as documented).
+Super Resolution through ADL does not turn GPU scaling on the way ADLX did;
+Ananke does that itself. Its sharpness is nowhere in the driver's key: only
+AMD Software kept it.
+
+Three older options are only in the driver's registry, under `0001\UMD`, as
+ASCII digits with a trailing NUL: `TFQ` = `31 00` (texture filtering quality,
+`TFQ_DEF` = 1), `SurfaceFormatReplacements` = `30 00`,
+`EnableTripleBuffering` = `30 00`; their `_NA` flags clear. Written and put
+back as administrator, byte for byte.
+
 ## Keys
 
 `IsSupportDisableWinKey` 1, `GetWinKeyStatus` readable, `SetWinKeyStatus`

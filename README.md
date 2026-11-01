@@ -120,6 +120,28 @@ brightness.
 An **in-game overlay** with temperatures, clocks, fans and limits.
 
 </td></tr>
+<tr><td colspan="2" valign="top">
+
+### 🔴 Radeon
+Every global setting of **AMD Software (Adrenalin)**, and **Adrenalin does
+not have to be installed**: the AMD driver's own libraries do the work. Its
+per-game profiles are left out on purpose.
+
+**Games**: HYPR-RX and HYPR-RX Eco, Fluid Motion Frames, Super Resolution,
+Anti-Lag, Chill and its limits, Boost, Image Sharpening, a frame rate target,
+vertical sync, shader cache reset. **Screen**: Vari-Bright and its five
+levels, colour temperature, saturation, contrast, brightness and hue, Virtual
+Super Resolution, GPU scaling and its mode, Video Super Resolution.
+**Advanced**: anti-aliasing, morphological AA, anisotropic filtering, texture
+filtering quality, tessellation, surface format optimization and OpenGL
+triple buffering for older games. Above it all, the Radeon's temperature,
+load, clock and memory, live.
+
+Every change is read back, and when the driver moves another setting with it
+(Boost turns Chill off, Super Resolution turns GPU scaling on) the message
+says so.
+
+</td></tr>
 </table>
 
 The interface follows **Windows' accent colour and light or dark mode** with a
@@ -185,7 +207,7 @@ cooling, never a cap on safety.
 | `Fn`+`F10` | Touchpad lock, with a popup (with *Fn keys by Ananke* on) |
 | `Fn`+`F11` | Windows' display menu, the one `Win`+`P` opens (with *Fn keys by Ananke* on) |
 | `Fn`+`Space` | Cycles the keyboard's six lighting profiles |
-| `1` to `7` | Switch page |
+| `1` to `8` | Switch page |
 
 `Fn`+`Q` and `Fn`+`Space` are not keys as far as Windows is concerned — the
 embedded controller handles them and they send no scancode. Every laptop event
@@ -295,6 +317,17 @@ And a self test that prints every reading in one place:
 .\build.ps1 -SelfTest
 ```
 
+The Radeon page has its own tool. Alone it only reads; `-Write` changes every
+Radeon setting, reads it back, lists any other setting the driver moved with
+it and restores everything — 77 checks, all passing here without Adrenalin
+installed, run as administrator (without elevation the three settings kept
+in the driver's registry are skipped). `-Display` adds the three settings
+that change the display mode and blank the screen for a moment:
+
+```powershell
+.\tools\radeon.ps1 -Write
+```
+
 ---
 
 ## 🔨 Building
@@ -316,7 +349,7 @@ download and why CI needs nothing but a Windows runner.
 ```
 src\          hardware layer, keyboard, theme, drawn controls, windows
 installer\    the setup program, built by the same script
-tools\        probe, verify, lighting, self test, screenshots
+tools\        probe, verify, radeon, lighting, self test, screenshots
 docs\         measurements, lighting templates
 ```
 
