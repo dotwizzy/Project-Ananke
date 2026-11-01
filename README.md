@@ -152,6 +152,24 @@ Every change is read back, and when the driver moves another setting with it
 says so.
 
 </td></tr>
+<tr><td colspan="2" valign="top">
+
+### 🎨 Colour & sound
+**Colour calibrated at the factory**: Lenovo measured this very panel before
+it shipped and keeps the result online. Ananke downloads it once (Lenovo gets
+the model and serial number, nothing else) and offers its modes: sRGB,
+Display P3, DCI-P3, Adobe RGB, Rec. 709 and the panel's full gamut, each with
+its measured error. On the 83M0 sRGB averages ΔE 0.18. **HDR** and **Auto
+HDR** switches, the panel's own peak, full-screen and black luminance, and
+Windows' HDR Calibration one click away.
+
+**Equaliser**: ten bands for the speakers, with Speakers, Bass and Voice
+presets, and the volume lowered by exactly the loudest boost so nothing clips.
+The engine is **Equalizer APO**, which Ananke installs and drives; its filters
+apply to the speakers only. A switch stops Windows turning everything down by
+80% during calls.
+
+</td></tr>
 </table>
 
 The interface follows **Windows' accent colour and light or dark mode** with a
@@ -196,6 +214,13 @@ battery health, conservation and rapid charge, the RTX at a glance.
 <b>Radeon</b>: HYPR-RX, Fluid Motion Frames, Super Resolution, Anti-Lag,
 Chill, Boost and the rest of AMD Software's global settings, with Adrenalin
 uninstalled.
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+<img src="docs/screenshots/colour.png" alt="Colour and sound page: factory colour modes, HDR and a ten-band equaliser">
+<b>Colour &amp; sound</b>: Lenovo's factory colour calibration, HDR and Auto
+HDR, and a ten-band equaliser for the speakers.
 </td>
 </tr>
 <tr>

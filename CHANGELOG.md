@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Colour & sound**, a new page between Display & battery and Radeon (keys
+  1 to 9 now reach every page):
+  - **Colour**: Lenovo's factory calibration of this very panel, downloaded
+    once from Lenovo by model and serial number. Seven modes (sRGB, Display
+    P3, DCI-P3, Adobe RGB, Rec. 709, Vivid, Off), each with its measured
+    error; Windows applies them on the GPU.
+  - **HDR**: HDR and Auto HDR switches, the panel's own luminance, Windows'
+    HDR Calibration app and a reset for the profile it leaves.
+  - **Sound**: a ten-band equaliser for the speakers with Speakers, Bass and
+    Voice presets and automatic headroom. Equalizer APO is the engine: Ananke
+    installs it, opens its device list and writes its filters, tied to the
+    speakers. A switch for Windows lowering other sounds by 80% during calls.
 - **Radeon, back to Custom**: choosing Custom after HYPR-RX or HYPR-RX Eco
   puts the switches back as they were before the bundle went on, as
   Adrenalin does. Before, Custom changed nothing, so it could not be chosen
