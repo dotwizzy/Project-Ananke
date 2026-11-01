@@ -16,6 +16,10 @@ One executable. No service, no driver, no runtime to install.
 <img src="https://img.shields.io/badge/no_dependencies-4ADE80?style=for-the-badge" alt="no dependencies">
 <img src="https://img.shields.io/badge/no_driver-EC4899?style=for-the-badge" alt="no driver">
 
+<br><br>
+
+<img src="docs/screenshots/overview.png" width="880" alt="Ananke's overview page: the Balanced profile, CPU and GPU temperatures, fan speed and quick switches">
+
 </div>
 
 ---
@@ -112,6 +116,9 @@ The **Windows power mode**, optionally following the Lenovo profile.
 profile per game while it runs. What **starts with Windows**, and which apps
 are **keeping the RTX awake** in hybrid mode.
 
+**Quiet in full screen**: no Caps Lock, Fn key or message popups over a game
+or a video.
+
 </td><td width="50%" valign="top">
 
 ### 🎛️ Tray panel & HUD
@@ -148,6 +155,61 @@ says so.
 
 The interface follows **Windows' accent colour and light or dark mode** with a
 tonal palette built from the accent, and switches with it live.
+
+---
+
+## 📸 A look around
+
+Real screenshots from the Legion 5 15AHP10, with live readings and the
+Windows accent colour of that machine, at the 2560 × 1555 the app draws on
+its 2560 × 1600 panel.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/screenshots/performance.png" alt="Performance page: five profiles, CPU and GPU limits">
+<b>Performance</b>: the five profiles, and the custom profile's CPU and GPU
+limits within the ranges the firmware lists.
+</td>
+<td width="50%" valign="top">
+<img src="docs/screenshots/fans.png" alt="Fans page: a ten-point fan curve">
+<b>Fans</b>: a real ten-point curve for the CPU, GPU and board, full speed
+and dust cleaning.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/screenshots/keyboard.png" alt="Keyboard page: effect tiles with speed, direction and colour selectors">
+<b>Keyboard</b>: every effect with its speed, direction and colours, a
+preview that plays under the pointer, and the six hardware slots.
+</td>
+<td width="50%" valign="top">
+<img src="docs/screenshots/display.png" alt="Display and battery page">
+<b>Display &amp; battery</b>: graphics mode, refresh rate, brightness,
+battery health, conservation and rapid charge, the RTX at a glance.
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+<img src="docs/screenshots/radeon.png" alt="Radeon page: AMD Adrenalin settings without Adrenalin installed">
+<b>Radeon</b>: HYPR-RX, Fluid Motion Frames, Super Resolution, Anti-Lag,
+Chill, Boost and the rest of AMD Software's global settings, with Adrenalin
+uninstalled.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/screenshots/system.png" alt="System page: power mode, automation, disks">
+<b>System</b>: Windows power mode, keep awake, the in-game overlay, quiet in
+full screen, automation and disk health.
+</td>
+<td width="50%" valign="top">
+<img src="docs/screenshots/apps.png" alt="Apps page: startup apps and apps keeping the RTX awake">
+<b>Apps</b>: what starts with Windows, and which programs keep the RTX awake
+in hybrid mode.
+</td>
+</tr>
+</table>
 
 ---
 
