@@ -104,7 +104,7 @@ class MainWindow : Form
     // System.
     Surface cardPowerMode, cardAuto, cardDisks;
     ButtonGroup selWinMode;
-    ListRow rowKeepAwake, rowOverlay, rowSyncWinMode, rowAutoOn, rowAutoRefresh, rowAutoApps;
+    ListRow rowKeepAwake, rowOverlay, rowQuiet, rowSyncWinMode, rowAutoOn, rowAutoRefresh, rowAutoApps;
     ListRow rowMic, rowFnKeys;
     PText labAutoBattery, labAutoMains;
     Chips selAutoBattery, selAutoMains;
@@ -497,7 +497,7 @@ class MainWindow : Form
         cardCurve = NewCard("Fan curve");
         string[] sensors = new string[pairs.Length];
         for (int i = 0; i < pairs.Length; i++) sensors[i] = pairs[i].Name;
-        selSensor = new ButtonGroup { Items = sensors, Selected = pairs.Length > 0 ? 0 : -1, FontSize = 13, Gap = 2 };
+        selSensor = new ButtonGroup { Items = sensors, Selected = pairs.Length > 0 ? 0 : -1, FontSize = 13 };
         selSensor.Chosen += delegate(object s, int i) { selSensor.Selected = i; selSensor.Invalidate(); LoadCurve(); };
 
         curve = new FanCurveEditor();
@@ -572,7 +572,7 @@ class MainWindow : Form
 
         string[] slots = new string[SpectrumKeyboard.PROFILE_COUNT];
         for (int i = 0; i < slots.Length; i++) slots[i] = (i + 1).ToString();
-        selKeyboardSlots = new ButtonGroup { Items = slots, Selected = 0, Gap = 2 };
+        selKeyboardSlots = new ButtonGroup { Items = slots, Selected = 0 };
         selKeyboardSlots.Chosen += delegate(object s, int i)
         {
             selKeyboardSlots.Selected = i;
@@ -691,7 +691,7 @@ class MainWindow : Form
         };
         Add(cardPowerMode, selWinMode, rowSyncWinMode);
 
-        rowOverlay = new ListRow { Title = "In-game overlay", Subtitle = "Temperatures, clocks and fans over the game", Trailing = RowTrailing.Switch, Glyph = "graph", Position = RowPosition.Last };
+        rowOverlay = new ListRow { Title = "In-game overlay", Subtitle = "Temperatures, clocks and fans over the game", Trailing = RowTrailing.Switch, Glyph = "graph", Position = RowPosition.Middle };
         rowOverlay.Toggled += delegate(object s, bool on) { if (on != (HudOverlay.Instance != null && HudOverlay.Instance.Visible)) ToggleOverlay(); };
 
         rowKeepAwake = new ListRow { Title = "Keep awake", Subtitle = "No sleep, and the screen stays on", Trailing = RowTrailing.Switch, Glyph = "cup", Position = RowPosition.First };
@@ -729,7 +729,9 @@ class MainWindow : Form
         rowAutoApps.Activated += delegate { EditAppRules(); };
         Add(cardAuto, rowAutoOn, labAutoBattery, selAutoBattery, labAutoMains, selAutoMains, rowAutoRefresh, rowAutoApps);
 
-        Add(p, cardPowerMode, rowKeepAwake, rowOverlay, cardDisks, cardAuto);
+        rowQuiet = new ListRow { Title = "Quiet in full screen", Subtitle = "No popups over games and full-screen apps", Trailing = RowTrailing.Switch, Glyph = "monitor", Position = RowPosition.Last };
+        rowQuiet.Toggled += delegate(object s, bool on) { rules.QuietInFullScreen = on; SaveRules(); };
+        Add(p, cardPowerMode, rowKeepAwake, rowOverlay, rowQuiet, cardDisks, cardAuto);
         return p;
     }
 
@@ -945,10 +947,11 @@ class MainWindow : Form
         Put(cardPowerMode, x0, y, cw, S(208), z);
         Put(selWinMode, pad, S(62), cw - 2 * pad, S(48), z);
         Put(rowSyncWinMode, S(4), S(124), cw - S(8), S(72), z);
-        Put(rowKeepAwake, x0, y + S(220), cw, S(76), z);
-        Put(rowOverlay, x0, y + S(298), cw, S(76), z);
+        Put(rowKeepAwake, x0, y + S(220), cw, S(70), z);
+        Put(rowOverlay, x0, y + S(292), cw, S(70), z);
+        Put(rowQuiet, x0, y + S(364), cw, S(70), z);
 
-        int dy = y + S(386);
+        int dy = y + S(446);
         Put(cardDisks, x0, dy, cw, H - S(28) - dy, z);
         for (int i = 0; i < diskRows.Count; i++)
             Put(diskRows[i], S(12), S(60) + i * S(70), cw - S(24), S(68), z);
@@ -1162,6 +1165,7 @@ class MainWindow : Form
         rowAutoApps.Set(rules.Apps.Count == 0 ? "None yet: a profile while a game runs"
                         : rules.Apps.Count + (rules.Apps.Count == 1 ? " app" : " apps") + " with their own profile", false, "Edit");
         rowKeepAwake.Set(rowKeepAwake.Subtitle, KeepAwake.On, "");
+        rowQuiet.Set(rowQuiet.Subtitle, rules.QuietInFullScreen, "");
 
         foreach (ListRow r in diskRows) { cardDisks.Controls.Remove(r); r.Dispose(); }
         diskRows.Clear();
@@ -1467,10 +1471,14 @@ class MainWindow : Form
     // Says on screen what just changed. Made on first use and kept: it
     // appears and disappears constantly and building a window each time would
     // be a window built for every keypress.
+    // Nothing over a full-screen game or video, if the System page says so.
+    bool Quiet() { return rules != null && rules.QuietInFullScreen && FullScreen.Active(); }
+
     void Osd(string text)
     {
         try
         {
+            if (Quiet()) return;
             if (toast == null) toast = new Toast();
             toast.Say(text);
         }
@@ -1487,6 +1495,7 @@ class MainWindow : Form
     {
         try
         {
+            if (Quiet()) return;
             if (toast == null) toast = new Toast();
             toast.ShowSwitch(glyph, title, state, on, level);
         }

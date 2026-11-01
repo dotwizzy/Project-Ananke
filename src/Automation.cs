@@ -24,6 +24,10 @@ class AutomationRules
     public int ProfileOnMains = -1, ProfileOnBattery = -1;      // UI numbering, -1 leaves it alone
     public int RefreshOnMains = -1, RefreshOnBattery = -1;      // 1 highest, 0 lowest, -1 leaves it
     public bool SyncWindowsPowerMode;
+    // No popups (Caps Lock, Fn keys, messages) while something is full
+    // screen: a game that uses Caps Lock for an action would otherwise get
+    // one at every press. On unless switched off.
+    public bool QuietInFullScreen = true;
     public List<KeyValuePair<string, int>> Apps = new List<KeyValuePair<string, int>>();
 
     public struct Target
@@ -88,6 +92,7 @@ class AutomationRules
         s.AppendLine("refresh.mains=" + RefreshOnMains);
         s.AppendLine("refresh.battery=" + RefreshOnBattery);
         s.AppendLine("windows.powermode=" + (SyncWindowsPowerMode ? 1 : 0));
+        s.AppendLine("popups.fullscreen=" + (QuietInFullScreen ? "quiet" : "show"));
         foreach (KeyValuePair<string, int> app in Apps)
             s.AppendLine("app=" + app.Key + ":" + app.Value);
         return s.ToString();
@@ -115,6 +120,7 @@ class AutomationRules
                 case "refresh.mains": if (isInt) r.RefreshOnMains = Clamp(n, 1); break;
                 case "refresh.battery": if (isInt) r.RefreshOnBattery = Clamp(n, 1); break;
                 case "windows.powermode": if (isInt) r.SyncWindowsPowerMode = n != 0; break;
+                case "popups.fullscreen": r.QuietInFullScreen = !value.Equals("show", StringComparison.OrdinalIgnoreCase); break;
                 case "app":
                     int colon = value.LastIndexOf(':');
                     int p;

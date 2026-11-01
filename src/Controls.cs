@@ -1218,7 +1218,7 @@ class VisualKeyboardMap : Control
                 }
 
                 // Draw Keycap
-                using (GraphicsPath kp = Theme.Rounded(Rectangle.Round(kr), Math.Max(3, (int)(4 * Zoom))))
+                using (GraphicsPath kp = Theme.Rounded(Rectangle.Round(kr), Math.Max(5, (int)(8 * Zoom))))
                 using (SolidBrush kb = new SolidBrush(keyColor))
                 using (Pen kpPen = new Pen(Color.FromArgb(40, 0, 0, 0), 1f))
                 {
@@ -1236,7 +1236,7 @@ class VisualKeyboardMap : Control
                 {
                     // Shrunk to the key rather than cut: at small sizes "Home"
                     // came out as "Hom".
-                    float size = Math.Max(5f, rowH * 0.36f);
+                    float size = Math.Max(5f, rowH * 0.42f);
                     Font kf = Px.B(size);
                     float room = kw - 4f * Zoom;
                     float need = g.MeasureString(kd.Label, kf).Width;

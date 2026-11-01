@@ -481,15 +481,17 @@ class Tile : PixelControl
     }
 }
 
-// A connected button group: the chosen segment widens and becomes a pill,
-// the others keep small inner corners and round only the outer ends.
+// A row of separate pill buttons, one of them chosen: the chosen one filled
+// with the accent and ticked, the others on the tile colour. Separate pills
+// with a gap read as buttons; the old joined segments read as a bar.
 class ButtonGroup : PixelControl
 {
     public string[] Items = new string[0];
     public int Selected = -1;
-    public float Gap = 3;
+    public float Gap = 8;
     public float FontSize = 15;
     public event EventHandler<int> Chosen;
+    int hot = -1;
 
     public ButtonGroup() { Cursor = Cursors.Hand; }
 
@@ -499,17 +501,28 @@ class ButtonGroup : PixelControl
         RectangleF[] cells = new RectangleF[n];
         if (n == 0) return cells;
         float weightSum = 0;
-        for (int i = 0; i < n; i++) weightSum += i == Selected ? 1.3f : 1f;
+        for (int i = 0; i < n; i++) weightSum += i == Selected ? 1.15f : 1f;
         float room = Width - Z(Gap) * (n - 1);
         float x = 0;
         for (int i = 0; i < n; i++)
         {
-            float w = room * (i == Selected ? 1.3f : 1f) / weightSum;
+            float w = room * (i == Selected ? 1.15f : 1f) / weightSum;
             cells[i] = new RectangleF(x, 0, w, Height);
             x += w + Z(Gap);
         }
         return cells;
     }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        RectangleF[] cells = Cells();
+        int h = -1;
+        for (int i = 0; i < cells.Length; i++) if (cells[i].Contains(e.Location)) h = i;
+        if (h != hot) { hot = h; Invalidate(); }
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { hot = -1; base.OnMouseLeave(e); }
 
     protected override void OnMouseClick(MouseEventArgs e)
     {
@@ -527,29 +540,39 @@ class ButtonGroup : PixelControl
     {
         Graphics g = PixelUi.Prepare(e, this);
         RectangleF[] cells = Cells();
-        float outer = Height / 2f, inner = Z(6);
         for (int i = 0; i < cells.Length; i++)
         {
+            RectangleF c = cells[i];
             bool sel = i == Selected;
-            float l = sel || i == 0 ? outer : inner;
-            float rr = sel || i == cells.Length - 1 ? outer : inner;
-            Color fill = !Enabled ? Theme.Divider : sel ? Theme.Purple : Theme.Tile;
-            using (GraphicsPath p = PixelUi.Rounded(cells[i], l, rr, rr, l))
-            using (SolidBrush b = new SolidBrush(fill))
-                g.FillPath(b, p);
-            using (Font f = sel ? PFont.TextSemibold(Z(FontSize)) : PFont.Text(Z(FontSize)))
-                PixelUi.Text(g, Items[i], f, !Enabled ? Theme.Faint : sel ? Theme.OnPrimary : Theme.Text, cells[i], PixelUi.Center());
+            Color fill = !Enabled ? Theme.Divider : sel ? Theme.Purple : i == hot ? Theme.Track : Theme.Tile;
+            PixelUi.Fill(g, c, c.Height / 2f, fill);
+            Color ink = !Enabled ? Theme.Faint : sel ? Theme.OnPrimary : Theme.Text;
+            using (Font f = PFont.TextSemibold(Z(FontSize)))
+            {
+                float tw = g.MeasureString(Items[i], f).Width, iw = Z(16), gap = Z(6);
+                bool tick = sel && tw + iw + gap + Z(20) < c.Width;
+                if (tick)
+                {
+                    float x = c.X + (c.Width - tw - iw - gap) / 2;
+                    Icons.Draw(g, "check", new RectangleF(x, c.Y + (c.Height - iw) / 2, iw, iw), ink);
+                    PixelUi.Text(g, Items[i], f, ink, new RectangleF(x + iw + gap, c.Y, tw + Z(4), c.Height), PixelUi.Left(true));
+                }
+                else PixelUi.Text(g, Items[i], f, ink, c, PixelUi.Center());
+            }
         }
     }
 }
 
-// Filter chips: outlined, the chosen one tonal with a check.
+// Choice chips as filled pills: the chosen one in the accent with a tick,
+// the others on the tile colour. The old outlined chips were thin lines on
+// the card and hard to read at a glance.
 class Chips : PixelControl
 {
     public string[] Items = new string[0];
     public int Selected = -1;
     public float ChipHeight = 36;
     public event EventHandler<int> Chosen;
+    int hot = -1;
 
     public Chips() { Cursor = Cursors.Hand; }
 
@@ -557,16 +580,30 @@ class Chips : PixelControl
     {
         List<RectangleF> list = new List<RectangleF>();
         float x = 0, y = 0, h = Z(ChipHeight);
-        using (Font f = PFont.Text(Z(14)))
+        using (Font f = PFont.TextSemibold(Z(14)))
             for (int i = 0; i < Items.Length; i++)
             {
-                float w = g.MeasureString(Items[i], f).Width + Z(26) + (i == Selected ? Z(22) : 0);
+                float w = g.MeasureString(Items[i], f).Width + Z(30) + (i == Selected ? Z(22) : 0);
                 if (x > 0 && x + w > Width) { x = 0; y += h + Z(8); }
                 list.Add(new RectangleF(x, y, w, h));
                 x += w + Z(8);
             }
         return list;
     }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        int h = -1;
+        using (Graphics g = CreateGraphics())
+        {
+            List<RectangleF> cells = Cells(g);
+            for (int i = 0; i < cells.Count; i++) if (cells[i].Contains(e.Location)) h = i;
+        }
+        if (h != hot) { hot = h; Invalidate(); }
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { hot = -1; base.OnMouseLeave(e); }
 
     protected override void OnMouseClick(MouseEventArgs e)
     {
@@ -587,19 +624,16 @@ class Chips : PixelControl
         {
             RectangleF c = cells[i];
             bool sel = i == Selected;
-            if (sel) PixelUi.Fill(g, c, Z(10), Theme.SecondaryContainer);
-            else
-                using (GraphicsPath p = PixelUi.Rounded(new RectangleF(c.X + 0.5f, c.Y + 0.5f, c.Width - 1, c.Height - 1), Z(10)))
-                using (Pen pen = new Pen(Theme.Outline, 1f))
-                    g.DrawPath(pen, p);
-            Color ink = !Enabled ? Theme.Faint : sel ? Theme.OnSecondaryContainer : Theme.Text;
-            float tx = c.X + Z(13);
+            Color fill = !Enabled ? Theme.Divider : sel ? Theme.Purple : i == hot ? Theme.Track : Theme.Tile;
+            PixelUi.Fill(g, c, c.Height / 2f, fill);
+            Color ink = !Enabled ? Theme.Faint : sel ? Theme.OnPrimary : Theme.Text;
+            float tx = c.X + Z(15);
             if (sel)
             {
                 Icons.Draw(g, "check", new RectangleF(tx - Z(2), c.Y + (c.Height - Z(16)) / 2, Z(16), Z(16)), ink);
                 tx += Z(22);
             }
-            using (Font f = PFont.Text(Z(14)))
+            using (Font f = PFont.TextSemibold(Z(14)))
                 PixelUi.Text(g, Items[i], f, ink, new RectangleF(tx, c.Y, c.Right - tx - Z(8), c.Height), PixelUi.Left(true));
         }
     }
