@@ -809,3 +809,25 @@ Verifiche: 11 CTest, 22 test Python, dodici transizioni tema, 24 rendering
 demo e live a due dimensioni, prova live in sola lettura di SystemHealth.
 RPM 27 costruito con %check (11 CTest), digest OK, installato con DNF tramite
 pkexec; `rpm -V` passato, servizi attivi, app normale riavviata sulla 27.
+
+## Equalizzatore personalizzabile — release 28
+
+Colour & sound offre Flat, Music, Gaming, Voice e Custom. Con Custom attivo
+il grafico è modificabile: si trascina una banda tra −12 e +12 dB a passi di
+1 dB, la curva segue durante il trascinamento e al rilascio Ananke scrive e
+carica "Ananke Custom" in Easy Effects. Il guadagno in ingresso è il picco
+della curva arrotondato per eccesso al mezzo dB (`eqHeadroom`), come in
+Ananke Windows. I guadagni sono salvati nelle impostazioni di Ananke.
+
+Il file "Ananke Custom.json" viene sostituito solo se coincide ancora con
+l'ultimo contenuto scritto da Ananke (SHA-256 salvato); un file modificato o
+creato da altri viene lasciato intatto con un messaggio (`src/preset_store.cpp`,
+coperto dal test `equaliser` su cartelle temporanee).
+
+Attenuazione durante le chiamate: su questo sistema non avviene (nessun nodo
+di ruolo WirePlumber). L'utente ha giudicato la funzione inutile: non è stata
+aggiunta alla UI.
+
+Verifiche: 11 CTest, 22 test Python, dodici transizioni tema, rendering demo e
+live, anche con il preset Custom. Caricamento reale in Easy Effects da provare
+dall'app installata.

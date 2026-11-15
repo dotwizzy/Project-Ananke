@@ -557,3 +557,11 @@ consenso all'invio del seriale); 4) modulo kernel per curva ventole, Win
 key, overdrive, cTGP/PPAB, modalità grafica. Segnalato all'utente: runtime
 D3 della RTX disattivato dal driver.
 Release 27 installata e verificata con `rpm -V`.
+
+
+## Ultimo blocco chiuso: equalizzatore Custom — release 28
+
+Dettaglio in docs/STATUS.md. Prossimo punto: profili di fabbrica. Richiesta
+dell'utente: verificare l'esistenza di profili colore, audio ed eventualmente
+HDR per questo esemplare e, se esistono, renderli scegliibili con un
+selettore. L'invio del seriale a Lenovo richiede consenso esplicito.

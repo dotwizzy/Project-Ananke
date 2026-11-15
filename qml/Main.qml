@@ -623,8 +623,15 @@ ApplicationWindow {
  component EqView: Rectangle {
   id: eq
   property int preset: -1
-  readonly property var gains: preset >= 0 ? ((audioControl.presetGains || [])[preset] || []) : []
-  readonly property var curve: preset >= 0 && typeof audioControl.presetCurve === "function"
+  // Custom (index 4) is edited by dragging a band up or down; the curve
+  // follows while dragging and Easy Effects gets the preset on release.
+  property bool editable: false
+  property int dragging: -1
+  readonly property bool custom: preset === 4
+  readonly property var gains: custom ? (audioControl.customGains || [])
+                               : preset >= 0 ? ((audioControl.presetGains || [])[preset] || []) : []
+  readonly property var curve: custom && typeof audioControl.curveFor === "function" ? audioControl.curveFor(gains, 161)
+                               : preset >= 0 && typeof audioControl.presetCurve === "function"
                                ? audioControl.presetCurve(preset, 161) : []
   readonly property bool shown: gains.length === 10
   readonly property real limit: 12
@@ -689,7 +696,10 @@ ApplicationWindow {
      visible: eq.shown
      width: 20; height: 20; radius: 10; color: window.tile
      x: (parent.width - width) / 2; y: eq.yFor(parent.gain) - height / 2
-     Rectangle { anchors.centerIn: parent; width: 16; height: 16; radius: 8; color: eq.ink }
+     Rectangle {
+      anchors.centerIn: parent; width: 16; height: 16; radius: 8
+      color: eq.dragging === parent.parent.index ? Qt.darker(eq.ink, 1.2) : eq.ink
+     }
     }
     Txt {
      y: eq.plotY + eq.plotH + 8; width: parent.width; height: 18
@@ -709,6 +719,22 @@ ApplicationWindow {
    anchors.horizontalCenter: parent.horizontalCenter
    y: eq.yFor(0) - 30
    text: "No Ananke preset loaded in Easy Effects"
+  }
+  MouseArea {
+   x: eq.plotX; y: 0; width: eq.plotW; height: eq.plotY + eq.plotH + 8
+   enabled: eq.editable && eq.shown
+   cursorShape: enabled ? Qt.SizeVerCursor : Qt.ArrowCursor
+   function gainAt(py) {
+    const db = Math.round((eq.plotY + eq.plotH / 2 - py) / (eq.plotH / 2) * eq.limit)
+    return Math.max(-eq.limit, Math.min(eq.limit, db))
+   }
+   onPressed: mouse => {
+    eq.dragging = Math.max(0, Math.min(9, Math.floor(mouse.x / eq.band)))
+    audioControl.setCustomGain(eq.dragging, gainAt(mouse.y))
+   }
+   onPositionChanged: mouse => { if (eq.dragging >= 0) audioControl.setCustomGain(eq.dragging, gainAt(mouse.y)) }
+   onReleased: { if (eq.dragging >= 0) audioControl.applyCustom(); eq.dragging = -1 }
+   onCanceled: eq.dragging = -1
   }
  }
  component Meter: Item {
@@ -1799,13 +1825,16 @@ Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading
    }
   }
  }
- Flow {
-  x: 24; y: 190; width: parent.width-48; spacing: 8
+ Row {
+  id: presetRow
+  x: 24; y: 190; width: parent.width-48; spacing: 6
   Repeater {
-   model: ["Flat", "Music", "Gaming", "Voice"]
+   model: ["Flat", "Music", "Gaming", "Voice", "Custom"]
    Chip {
     required property int index
     required property string modelData
+    width: (presetRow.width - 4 * presetRow.spacing) / 5
+    fitText: true
     text: modelData
     available: !window.isDemo && audioControl.effectsAvailable && !audioControl.busy
     selected: audioControl.preset === index
@@ -1813,15 +1842,22 @@ Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading
    }
   }
  }
- EqView { x: 24; y: 242; width: parent.width-48; height: 196; preset: audioControl.preset }
+ EqView {
+  x: 24; y: 242; width: parent.width-48; height: 196; preset: audioControl.preset
+  editable: !window.isDemo && !audioControl.busy && audioControl.preset === 4
+ }
  Column {
   x: 12; y: 450; width: parent.width-24; spacing: 2
   Setting {
    width: parent.width; height: 58; raised: true; trailing: ""
    heading: "Headroom"
-   readonly property real peak: audioControl.preset >= 0 ? Number((audioControl.presetPeaks || [])[audioControl.preset] ?? -1) : -1
+   readonly property bool custom: audioControl.preset === 4
+   readonly property real peak: custom ? audioControl.peakFor(audioControl.customGains)
+                                : audioControl.preset >= 0 ? Number((audioControl.presetPeaks || [])[audioControl.preset] ?? -1) : -1
+   readonly property real room: custom ? audioControl.headroomFor(audioControl.customGains) : -audioControl.inputGain
    detail: audioControl.preset === 0 ? "Flat: nothing boosted, input unchanged"
-           : peak >= 0 ? "Input lowered " + (-audioControl.inputGain) + " dB, boosts peak at +" + peak.toFixed(1) + " dB"
+           : custom && room === 0 ? "No boost, input unchanged"
+           : peak >= 0 ? "Input lowered " + room + " dB · peak +" + peak.toFixed(1) + " dB, no clipping"
            : "No Ananke preset loaded"
   }
   ToggleRow {

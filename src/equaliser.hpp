@@ -34,4 +34,12 @@ double eqResponse(const std::array<int, 10>& gain, double frequency);
 // Highest point of the curve between 20 Hz and 20 kHz, never below zero.
 double eqPeak(const std::array<int, 10>& gain);
 
+// Band gains the custom preset accepts, as in Ananke Windows.
+inline constexpr int eqGainLimit = 12;
+inline constexpr const char* eqCustomName = "Ananke Custom";
+
+// How far the custom preset lowers its input so its loudest boost cannot
+// clip: the curve's peak rounded up to half a dB, as Ananke Windows does.
+double eqHeadroom(const std::array<int, 10>& gain);
+
 }  // namespace ananke

@@ -32,4 +32,8 @@ double eqPeak(const std::array<int, 10>& gain) {
     return top;
 }
 
+double eqHeadroom(const std::array<int, 10>& gain) {
+    return std::ceil(eqPeak(gain) * 2 - 1e-9) / 2;
+}
+
 }  // namespace ananke

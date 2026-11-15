@@ -1,5 +1,6 @@
 #include "audio_control.hpp"
 #include "equaliser.hpp"
+#include "preset_store.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -28,25 +29,59 @@ constexpr auto effects = "/usr/bin/easyeffects";
 constexpr auto readPreset = "get_last_loaded_preset:output\n";
 constexpr auto& presets = ananke::eqPresets;
 
-QByteArray presetDocument(int index) {
+constexpr int customIndex = int(ananke::eqPresets.size());
+using Gains = std::array<int, 10>;
+
+// An output chain with one ten-band equaliser, or an empty chain for Flat.
+QByteArray presetDocument(const Gains& gains, double inputGain, bool empty) {
     QJsonObject output{{"blocklist", QJsonArray{}}, {"plugins_order", QJsonArray{}}};
-    if (index != 0) {
+    if (!empty) {
         constexpr auto& frequencies = ananke::eqBands;
         QJsonObject bands;
         for (size_t band = 0; band < frequencies.size(); ++band) {
             bands.insert("band" + QString::number(band), QJsonObject{
-                {"frequency", frequencies[band]}, {"gain", presets[index].gain[band]},
-                {"q", 1.4}, {"type", "Bell"}, {"mode", "RLC (BT)"}, {"slope", "x1"},
+                {"frequency", frequencies[band]}, {"gain", gains[band]},
+                {"q", ananke::eqQuality}, {"type", "Bell"}, {"mode", "RLC (BT)"}, {"slope", "x1"},
             });
         }
         output["plugins_order"] = QJsonArray{"equalizer#0"};
         output["equalizer#0"] = QJsonObject{
-            {"input-gain", ananke::eqInputGain}, {"mode", "IIR"}, {"split-channels", false},
+            {"input-gain", inputGain}, {"mode", "IIR"}, {"split-channels", false},
             {"num-bands", int(frequencies.size())}, {"left", bands}, {"right", bands},
         };
     }
     return QJsonDocument(QJsonObject{{"output", output}}).toJson();
 }
+
+QByteArray presetDocument(int index, const Gains& custom) {
+    if (index == customIndex) {
+        const double room = ananke::eqHeadroom(custom);
+        return presetDocument(custom, room > 0 ? -room : 0.0, false);
+    }
+    return presetDocument(presets[index].gain, ananke::eqInputGain, index == 0);
+}
+
+std::optional<Gains> toGains(const QVariantList& list) {
+    if (list.size() != 10) return {};
+    Gains gains{};
+    for (int band = 0; band < 10; ++band) {
+        bool ok = false;
+        const int gain = list[band].toInt(&ok);
+        if (!ok || gain < -ananke::eqGainLimit || gain > ananke::eqGainLimit) return {};
+        gains[band] = gain;
+    }
+    return gains;
+}
+
+QVariantList fromGains(const Gains& gains) {
+    QVariantList list;
+    for (int gain : gains) list.append(gain);
+    return list;
+}
+
+QSettings anankeSettings() { return QSettings("Project Ananke", "Ananke Linux"); }
+
+
 
 // Easy Effects 8.x uses this local socket for its native preset commands.
 bool connectEffects(QLocalSocket& socket) {
@@ -66,6 +101,7 @@ std::optional<QByteArray> effectsRequest(QLocalSocket& socket, const QByteArray&
 int presetIndex(const QByteArray& name) {
     for (size_t index = 0; index < presets.size(); ++index)
         if (name == presets[index].name) return int(index);
+    if (name == ananke::eqCustomName) return customIndex;
     return -1;
 }
 
@@ -103,6 +139,7 @@ QVariantList availableOutputs() {
 }
 
 AudioControl::AudioControl(bool demo) : demo_(demo) {
+    if (const auto stored = toGains(anankeSettings().value("audio/customGains").toList())) custom_ = *stored;
     if (demo_) state_ = {"", 35, false, "Built-in speakers", true, "speakers",
                        {QVariantMap{{"name", "speakers"}, {"label", "Built-in speakers"}}}};
     // The demo shows a preset curve, as the Windows screenshots do.
@@ -110,7 +147,7 @@ AudioControl::AudioControl(bool demo) : demo_(demo) {
     connect(&watcher_, &QFutureWatcher<State>::finished, this, [this] {
         state_ = watcher_.result();
         if (!writing_ && effectsAvailable()) {
-            effectsWatcher_.setFuture(QtConcurrent::run(&AudioControl::queryEffects, -1));
+            effectsWatcher_.setFuture(QtConcurrent::run(&AudioControl::queryEffects, -1, custom_));
             return;
         }
         busy_ = false;
@@ -148,14 +185,49 @@ void AudioControl::openEffects() {
 }
 
 void AudioControl::applyPreset(int index) {
-    if (demo_ || busy_ || !effectsAvailable() || index < 0 || index >= int(presets.size())) return;
+    if (demo_ || busy_ || !effectsAvailable() || index < 0 || index > customIndex) return;
     busy_ = true;
     status_.clear();
-    effectsWatcher_.setFuture(QtConcurrent::run(&AudioControl::queryEffects, index));
+    effectsWatcher_.setFuture(QtConcurrent::run(&AudioControl::queryEffects, index, custom_));
     emit changed();
 }
 
-AudioControl::EffectsState AudioControl::queryEffects(int index) {
+void AudioControl::applyCustom() { applyPreset(customIndex); }
+
+void AudioControl::setCustomGain(int band, int gain) {
+    if (band < 0 || band >= 10) return;
+    gain = std::clamp(gain, -ananke::eqGainLimit, ananke::eqGainLimit);
+    if (custom_[band] == gain) return;
+    custom_[band] = gain;
+    anankeSettings().setValue("audio/customGains", fromGains(custom_));
+    emit changed();
+}
+
+QVariantList AudioControl::customGains() const { return fromGains(custom_); }
+
+QVariantList AudioControl::curveFor(const QVariantList& gains, int points) const {
+    QVariantList curve;
+    const auto parsed = toGains(gains);
+    if (!parsed || points < 2 || points > 2000) return curve;
+    const int columns = int(ananke::eqBands.size());
+    for (int k = 0; k < points; ++k) {
+        const double position = double(k) / (points - 1) * columns;
+        curve.append(ananke::eqResponse(*parsed, 31.25 * std::pow(2.0, position - 0.5)));
+    }
+    return curve;
+}
+
+double AudioControl::peakFor(const QVariantList& gains) const {
+    const auto parsed = toGains(gains);
+    return parsed ? ananke::eqPeak(*parsed) : -1;
+}
+
+double AudioControl::headroomFor(const QVariantList& gains) const {
+    const auto parsed = toGains(gains);
+    return parsed ? ananke::eqHeadroom(*parsed) : -1;
+}
+
+AudioControl::EffectsState AudioControl::queryEffects(int index, Gains custom) {
     QLocalSocket socket;
     if (!connectEffects(socket) && index >= 0) {
         if (!QProcess::startDetached(effects, {"--service-mode", "--hide-window"}))
@@ -186,10 +258,17 @@ AudioControl::EffectsState AudioControl::queryEffects(int index) {
 
     const auto directory = data + "/easyeffects/output";
     if (!QDir().mkpath(directory)) return {previous, tr("Could not create the Easy Effects preset folder")};
-    const QByteArray name = presets[index].name;
-    const auto document = presetDocument(index);
+    const QByteArray name = index == customIndex ? QByteArray(ananke::eqCustomName) : QByteArray(presets[index].name);
+    const auto document = presetDocument(index, custom);
     QFile file(directory + "/" + QString::fromUtf8(name) + ".json");
-    if (file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+    if (index == customIndex) {
+        const auto stored = ananke::storeCustomPreset(file.fileName(), document,
+                                                      anankeSettings().value("audio/customPresetDigest").toByteArray());
+        if (stored == ananke::PresetStore::ChangedOutside)
+            return {previous, tr("Ananke Custom was changed outside Ananke; rename it in Easy Effects to keep it")};
+        if (stored == ananke::PresetStore::Failed) return {previous, tr("Could not save the custom preset")};
+        anankeSettings().setValue("audio/customPresetDigest", ananke::presetDigest(document));
+    } else if (file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
         const bool written = file.write(document) == document.size() && file.flush();
         file.close();
         if (!written) {
@@ -275,6 +354,7 @@ QVariantList AudioControl::presetPeaks() const {
 int AudioControl::inputGain() const { return ananke::eqInputGain; }
 
 QVariantList AudioControl::presetCurve(int index, int points) const {
+    if (index == customIndex) return curveFor(fromGains(custom_), points);
     QVariantList curve;
     if (index < 0 || index >= int(presets.size()) || points < 2 || points > 2000) return curve;
     // Same horizontal scale as Ananke Windows: each band sits at the centre

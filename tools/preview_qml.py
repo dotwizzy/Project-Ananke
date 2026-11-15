@@ -280,19 +280,34 @@ class AudioPreview(QObject):
     @Property(str, constant=True)
     def outputName(self): return "speakers"
     @Property(int, constant=True)
-    def preset(self): return 1
+    def preset(self): return int(os.environ.get("ANANKE_PREVIEW_PRESET", "1"))
     @Property("QVariantList", constant=True)
     def presetGains(self): return [[0]*10, [0,1,2,1,0,0,0,1,1,0], [0,-1,-2,-1,0,0,1,2,1,0], [0,-2,-2,-1,0,1,2,1,0,0]]
     @Property("QVariantList", constant=True)
     def presetPeaks(self): return [0.0, 2.37, 2.33, 2.35]
     @Property(int, constant=True)
     def inputGain(self): return -3
+    @Property("QVariantList", constant=True)
+    def customGains(self): return [3, 2, 0, -1, 0, 0, 1, 3, 2, 0]
+    @Slot(int, int)
+    def setCustomGain(self, band, gain): pass
+    @Slot()
+    def applyCustom(self): pass
+    @Slot("QVariantList", int, result="QVariantList")
+    def curveFor(self, gains, points): return self._curve(list(gains), points)
+    @Slot("QVariantList", result=float)
+    def peakFor(self, gains): return max([0.0] + self._curve(list(gains), 241))
+    @Slot("QVariantList", result=float)
+    def headroomFor(self, gains):
+        import math
+        return math.ceil(self.peakFor(gains) * 2 - 1e-9) / 2
     @Slot(int, int, result="QVariantList")
     def presetCurve(self, index, points):
+        return self._curve(self.customGains if index == 4 else self.presetGains[index], points)
+    def _curve(self, gains, points):
         # Preview only: the same RBJ peaking sum as src/equaliser.cpp.
         import math
         bands = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
-        gains = self.presetGains[index]
         out = []
         for k in range(points):
             f = 31.25 * 2 ** (k / (points - 1) * 10 - 0.5)

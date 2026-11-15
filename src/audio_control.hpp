@@ -4,6 +4,8 @@
 #include <QObject>
 #include <QVariantList>
 
+#include <array>
+
 class AudioControl final : public QObject {
     Q_OBJECT
     Q_PROPERTY(int volume READ volume NOTIFY changed)
@@ -18,6 +20,7 @@ class AudioControl final : public QObject {
     Q_PROPERTY(QVariantList presetGains READ presetGains CONSTANT)
     Q_PROPERTY(QVariantList presetPeaks READ presetPeaks CONSTANT)
     Q_PROPERTY(int inputGain READ inputGain CONSTANT)
+    Q_PROPERTY(QVariantList customGains READ customGains NOTIFY changed)
 
 public:
     explicit AudioControl(bool demo);
@@ -35,6 +38,14 @@ public:
     int inputGain() const;
     // The preset's curve sampled across the ten band columns, in dB.
     Q_INVOKABLE QVariantList presetCurve(int index, int points) const;
+    QVariantList customGains() const;
+    // Draft edits to the custom preset, kept in Ananke's settings; nothing
+    // reaches Easy Effects until applyCustom().
+    Q_INVOKABLE void setCustomGain(int band, int gain);
+    Q_INVOKABLE void applyCustom();
+    Q_INVOKABLE QVariantList curveFor(const QVariantList& gains, int points) const;
+    Q_INVOKABLE double peakFor(const QVariantList& gains) const;
+    Q_INVOKABLE double headroomFor(const QVariantList& gains) const;
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void setVolume(int percent);
     Q_INVOKABLE void toggleMute();
@@ -60,7 +71,7 @@ private:
         int preset = -1;
         QString status;
     };
-    static EffectsState queryEffects(int index);
+    static EffectsState queryEffects(int index, std::array<int, 10> custom);
     static State query(Operation operation, int value, QString expectedId, QString outputName);
     void start(Operation operation, int value = 0, const QString& outputName = {});
     bool demo_;
@@ -70,5 +81,6 @@ private:
     QString status_;
     QFutureWatcher<State> watcher_;
     int preset_ = -1;
+    std::array<int, 10> custom_{};
     QFutureWatcher<EffectsState> effectsWatcher_;
 };
