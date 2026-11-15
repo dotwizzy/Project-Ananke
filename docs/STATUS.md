@@ -910,3 +910,19 @@ uscita predefinita, Easy Effects e moduli ripristinati.
 - 4 kHz a piena scala: picco A 0,00 dBFS, B −1,00 dBFS (limitatore).
 - Rumore bianco a piena scala: picco A 0,00, B −1,00 dBFS; RMS A −4,74,
   B −10,66 dBFS.
+
+## Confronto con il PSREF Lenovo Legion 5 15AHP10
+
+Fonte: https://psref.lenovo.com/syspool/Sys/PDF/Legion/Legion_5_15AHP10/Legion_5_15AHP10_Spec.pdf
+(consultato il 15 novembre 2026, testo estratto con pdftotext).
+
+- Display OLED 15,1" WQXGA 2560×1600, 165 Hz, 100% DCI-P3, 1000 nit di picco
+  HDR / 500 nit SDR tipici, DisplayHDR True Black 600, Dolby Vision, X-Rite
+  factory color calibration. Coerente con EDID (1015/508 nit), PanelInfo.xml
+  (DCI-P3, HDR) e i profili X-Rite scaricati. Il PSREF indica VRR solo per
+  il modello IPS: coerente con KDE che riporta VRR non disponibile.
+- Audio: "Realtek ALC3287 codec" (Linux lo vede come ALC257), "Stereo
+  speakers, 2W x2, audio by HARMAN, optimized with Nahimic Audio". Coerente
+  con il file di taratura Nahimic per questo modello.
+- Il PSREF non documenta i parametri della taratura né l'uso dei profili
+  su Linux.
