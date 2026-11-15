@@ -894,3 +894,19 @@ Requisito dell'utente: tutto in sicurezza, anche per l'hardware.
 
 Verifiche: 12 CTest (nuovo `speaker_tuning`), 22 test Python, dodici
 transizioni tema, rendering demo e live a due dimensioni.
+
+## Misura digitale della correzione altoparlanti — release 29
+
+Misura senza suono negli altoparlanti: uscita virtuale temporanea
+(module-null-sink) come predefinita, registrazione del suo monitor a 48 kHz
+float. A: senza Easy Effects (stato attuale). B: Easy Effects con "Ananke
+Flat + Lenovo speakers", uscita verificata sull'uscita virtuale. Al termine
+uscita predefinita, Easy Effects e moduli ripristinati.
+
+- Toni a −20 dBFS da 50 Hz a 16 kHz: A = 0,00 dB ovunque; B = curva FIR
+  Lenovo − 12 dB con scarto massimo 0,00 dB (es. 50 Hz −22,56, 400 Hz −5,79,
+  1 kHz −12,09, 4 kHz −0,50, 10 kHz −3,65 dB). Nessuna frequenza supera il
+  livello senza correzione.
+- 4 kHz a piena scala: picco A 0,00 dBFS, B −1,00 dBFS (limitatore).
+- Rumore bianco a piena scala: picco A 0,00, B −1,00 dBFS; RMS A −4,74,
+  B −10,66 dBFS.
