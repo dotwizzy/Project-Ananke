@@ -1049,3 +1049,38 @@ Misura digitale (stesso metodo, uscita virtuale, altoparlanti mutati):
   con ratio 2). Volume percepito più basso: conseguenza del makeup 0.
 - Picco a piena scala −1,00 dBFS in tutti i casi; RMS rumore: senza EE
   −4,80, Speakers/Music/Gaming −9,8, Movie/Calls −16,9 dBFS.
+
+## Correzione solo sugli altoparlanti, coda Spectrum, RTX — release 33
+
+Correzione per porta: autoload nativo di Easy Effects 8.2.8 (verificato sul
+sorgente v8.2.8: file `<sink>:<descrizione route>.json` in
+`~/.local/share/easyeffects/autoload/output`, chiavi device,
+device-description, device-profile, preset-name; caricato al cambio di
+uscita o di route). Ananke scrive: route "Altoparlanti" → preset con la
+taratura Lenovo; le altre route dello stesso sink ("Cuffie analogiche") →
+stesso preset senza filtro. Regole non scritte da Ananke non vengono toccate.
+Uscite senza regola (Bluetooth, HDMI): Easy Effects non cambia preset, quindi
+Ananke, quando legge lo stato, carica il preset senza filtro ("Paused").
+Migrazione automatica una sola volta per le impostazioni delle release
+29–32. Prova reale senza suono (uscita virtuale, altoparlanti mutati):
+virtuale → "Ananke Flat"; uscita predefinita sugli altoparlanti → Easy
+Effects carica da solo "Ananke Flat + Lenovo speakers"; ritorno su uscita
+senza regola → Ananke rimette "Ananke Flat"; migrazione crea regole e preset.
+Limite: le descrizioni delle route sono localizzate; cambiando lingua del
+sistema le regole vanno riscritte (basta riselezionare la taratura).
+
+Spectrum: le richieste concorrenti entrano in una coda di 4 ed eseguono una
+alla volta; oltre il limite risposta Busy.
+
+RTX 5060 runtime D3: `/proc/driver/nvidia/gpus/…/power` riporta "Disabled by
+default" con NVreg_DynamicPowerManagement=3 (predefinito). README NVIDIA
+620.70.06 §21B/21D: abilitato di default solo su notebook Ampere+ in
+configurazioni supportate, requisito ACPI _PR0/_PR3 "supportato dai chipset
+Intel Coffeelake"; nessuna piattaforma AMD dichiarata. Il pannello è
+sull'iGPU AMD (modalità ibrida), il root port ha risorse D0/D3hot. Forzare
+0x02 sarebbe fuori dalle configurazioni documentate: non fatto. Nessun
+attributo firmware Lenovo per spegnere la dGPU (solo gpu_nv_* di potenza).
+
+Ibernazione: non predisposta per scelta. Solo zram (30,6 GB) come swap,
+nessuno swap su disco; richiederebbe file di swap ≥ RAM su btrfs, parametri
+di resume e gestione memoria video NVIDIA; dual boot con Windows.

@@ -10,6 +10,8 @@
 #include <QtConcurrentRun>
 #include <QVariantMap>
 
+#include <deque>
+
 #include <exception>
 #include <functional>
 #include <utility>
@@ -71,30 +73,48 @@ private:
         return dispatch(true, [=] { return stateReply(ananke::changeSpectrum(setting, expected, requested)); });
     }
 
+    // Requests run one at a time, in arrival order: the keyboard is only
+    // ever touched by one operation. A short queue absorbs the reads and
+    // writes the GUI sends together (for example after resume); writes still
+    // compare against the expected value, so a stale one is not confirmed.
+    static constexpr std::size_t queueLimit = 4;
+    struct Request {
+        bool writing;
+        QDBusMessage message;
+        std::function<QVariantMap()> operation;
+    };
+
     QVariantMap dispatch(bool writing, std::function<QVariantMap()> operation) {
         if (!calledFromDBus()) return {};
-        if (pending_) {
-            sendErrorReply(QString(ananke::spectrumInterface) + ".Busy", "A Spectrum operation is already in progress.");
+        if (queue_.size() >= queueLimit) {
+            sendErrorReply(QString(ananke::spectrumInterface) + ".Busy", "Too many Spectrum operations are waiting.");
             return {};
         }
-
-        const auto request = message();
         setDelayedReply(true);
+        queue_.push_back({writing, message(), std::move(operation)});
+        if (queue_.size() == 1) runNext();
+        return {};
+    }
+
+    void runNext() {
+        if (queue_.empty()) return;
+        auto& next = queue_.front();
         auto* watcher = new QFutureWatcher<Result>(this);
-        pending_ = true;
-        connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, request] {
+        connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
             const auto result = watcher->result();
+            const auto request = queue_.front().message;
             if (result.errorName.isEmpty()) {
                 bus_.send(request.createReply(QVariant(result.state)));
             } else {
                 bus_.send(request.createErrorReply(QString(ananke::spectrumInterface) + '.' +
                                                    result.errorName, result.errorText));
             }
-            pending_ = false;
+            queue_.pop_front();
             watcher->deleteLater();
+            runNext();
         });
-        watcher->setFuture(QtConcurrent::run(&SpectrumService::perform, writing, request.service(), std::move(operation)));
-        return {};
+        watcher->setFuture(QtConcurrent::run(&SpectrumService::perform, next.writing, next.message.service(),
+                                             next.operation));
     }
 
     static Result perform(bool writing, QString caller, std::function<QVariantMap()> operation) {
@@ -124,7 +144,7 @@ private:
     }
 
     QDBusConnection bus_;
-    bool pending_ = false;
+    std::deque<Request> queue_;
 };
 }
 

@@ -584,8 +584,9 @@ misurata (dettaglio in docs/STATUS.md). PSREF consultato e coerente.
 
 ## PROSSIMO PASSO
 
-Release 32: profili Nahimic solo con valori dichiarati dai file Lenovo
-(STATUS, "Profili solo con valori dichiarati"). Regola dell'utente: niente
-stime, solo fatti documentati. Non documentati e quindi esclusi: treble,
-makeup/attacco del compressore, attenuatore spettrale Nahimic.
-Opzionali: cambio automatico per porta, coda richieste Spectrum, RTX D3.
+Release 33: taratura Lenovo solo sugli altoparlanti (autoload Easy Effects
+per route), coda Spectrum. Dopo l'installazione: provare letture Spectrum
+concorrenti. RTX D3 e ibernazione chiusi per scelta documentata (STATUS).
+Auto HDR escluso dall'utente. Restano collaudi sul campo: Spectrum dopo
+sospensioni lunghe/batteria, Steam/Proton con controller, schermi esterni,
+Bluetooth e microfono. Regola dell'utente: solo fatti documentati.

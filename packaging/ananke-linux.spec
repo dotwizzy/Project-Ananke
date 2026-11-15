@@ -1,6 +1,6 @@
 Name:           ananke-linux
 Version:        0.1.0
-Release:        32%{?dist}
+Release:        33%{?dist}
 Summary:        Ananke Linux diagnostic preview for Lenovo Legion
 # Private local package. No public redistribution license has been selected.
 License:        LicenseRef-Proprietary
@@ -71,6 +71,12 @@ ctest --test-dir %{_vpath_builddir} --output-on-failure
 %{_datadir}/polkit-1/actions/io.github.dotwizzy.ananke-linux.policy
 
 %changelog
+* Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-33
+- Keep the Lenovo speaker tuning on the built-in speakers only: Easy Effects
+  autoload rules give headphones the same preset without the filter, and
+  other outputs have it taken off while Ananke runs.
+- Queue concurrent Spectrum requests instead of rejecting them.
+
 * Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-32
 - Build the Nahimic profiles only from values Lenovo's files declare: drop
   the estimated treble boost and the derived compressor makeup gain.
