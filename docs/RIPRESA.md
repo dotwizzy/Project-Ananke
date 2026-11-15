@@ -140,7 +140,9 @@ Windows è riferimento in sola lettura; sviluppo Linux separato e privato.
 2. Completare dettagli grafici e pagine ancora parziali. Restano grafici,
    selettori, stati e animazioni residue. Segoe UI non disponibile
    su Fedora; il font corrente usa il fallback locale.
-3. Collaudare Spectrum dopo un ciclo fisico di sospensione. Il driver
+3. Spectrum dopo sospensione reale collaudato il 15 novembre (un ciclo
+   s2idle su rete, dettaglio in docs/STATUS.md); ripetere su batteria e
+   con sospensioni lunghe. Il driver
    attuale espone i target temporanei delle ventole, senza lettura o
    scrittura delle curve. Win key lock e overdrive non sono esposti.
    Il cambio MUX resta nell'UEFI. cTGP e PPAB sono in lettura.
@@ -536,3 +538,10 @@ entrambi legati a limiti esterni (licenza font, driver).
 Release 26 installata tramite pkexec con autorizzazione dell'utente;
 `rpm -V ananke-linux` passato, servizi attivi, CLI installata conferma i
 valori HDR del pannello. Demo installata aperta.
+
+
+## Ultimo blocco chiuso: Spectrum dopo sospensione — 15 novembre 2026
+
+Ciclo s2idle reale superato: stato 1, 9/9 conservato e mostrato dalla GUI
+al risveglio, Fn+Spazio funzionante dopo la ripresa. Il servizio rifiuta le
+letture concorrenti invece di accodarle (vedi docs/STATUS.md).

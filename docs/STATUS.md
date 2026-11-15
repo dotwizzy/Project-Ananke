@@ -755,3 +755,20 @@ Python, dodici transizioni tema, 24 rendering demo e live a 1280×800 e
 1024×640, anteprima con il JSON KDE reale.
 RPM 26 costruito con %check, digest OK, installato con DNF; `rpm -V` passato,
 servizi hardware e Spectrum attivi, CLI installata: 1015/508/0,0006 nit, PQ.
+
+## Spectrum dopo sospensione reale — release 26, 15 novembre 2026
+
+Ciclo fisico s2idle sul Legion con l'app normale aperta su Keyboard/Overview:
+sospensione 17:24:16, ripresa 17:25:23 (67 s). Monitor in sola lettura sul
+servizio D-Bus ogni 3 s. Prima: slot 1, luminosità 9/9 confermati. Dopo la
+ripresa il servizio ha risposto subito con lo stesso stato, senza errori né
+riavvii dell'unità; nessuna disconnessione USB di 048D:C195 nel journal.
+L'utente ha visto slot 1 e 9/9 nella GUI subito dopo il risveglio. Fn+Spazio
+dopo la ripresa: servizio 1 → 2 alle 17:26:34, ritorno a 1 dalla GUI alle
+17:26:44; illuminazione e GUI aggiornate secondo l'utente.
+
+Osservazione: una lettura del monitor, in contemporanea con quella della
+GUI all'apertura di Keyboard, ha ricevuto "A Spectrum operation is already
+in progress". Il servizio rifiuta le richieste concorrenti invece di metterle
+in coda; la GUI non ne è stata colpita, ma un secondo client lo vedrebbe.
+Resta da ripetere su batteria e con sospensioni più lunghe (piano: dieci cicli).
