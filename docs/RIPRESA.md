@@ -581,3 +581,27 @@ app normale riavviata sulla 29.
 
 Correzione altoparlanti a livello di fabbrica con limitatore −1 dBFS,
 misurata (dettaglio in docs/STATUS.md). PSREF consultato e coerente.
+
+## PROSSIMO PASSO: profili Nahimic ricostruiti (piano B, non iniziato)
+
+Release 30 installata. Misura Windows fallita (loopback prima di Nahimic).
+Ricostruire dai parametri .nsx in ~/.local/share/Ananke Linux/factory/audio:
+- Bass boost: Bell 250 Hz, larghezza 0,707 ottave (Q≈2,02, lettura letterale,
+  più sicura di uno shelf). Guadagni: Music +6, Gaming +4, Movie +4, Calls +2.
+- Treble boost: Hi-shelf, frequenza NON dichiarata (ipotesi 6 kHz, da segnalare).
+  Music +4, Gaming +3, Calls +4, Movie off.
+- Voice boost: Bell centro 1414 Hz (500–4000 = 3 ottave, Q≈0,40). Movie +3,
+  Calls +3, Gaming 0, Music off.
+- Compressore (Movie, Calls): 2 bande split 200 Hz, soglia −36, ratio 2
+  (Rate 0,5), rilascio 150/50 ms, makeup 12 dB (riferimento −12). Surround,
+  upmix, riverbero: proprietari, esclusi.
+- Catena EE: convolver (FIR 0 dB) → equalizer#1 (profilo) → multiband_compressor#0
+  → equalizer#0 (preset Ananke) → limiter −1 dBFS. Nomi "<preset> + Lenovo <profilo>";
+  "Speakers" = solo correzione (attuale "+ Lenovo speakers"). UI: Picker
+  Off/Speakers/Music/Movie/Gaming/Calls al posto dell'interruttore.
+- Chiavi EE 8.2.8 verificate: equalizer type "Bell"/"Hi-shelf", mode "RLC (BT)";
+  multiband: oggetti "band0".."bandN", per n>0 "enable-band","split-frequency";
+  per banda "attack-time","attack-threshold","release-time","ratio","knee",
+  "makeup","compression-mode":"Downward","compressor-enable"; top-level
+  "compressor-mode":"Modern" (enum come etichette stringa).
+- Verificare con la misura digitale su null sink (vedi STATUS) prima del rilascio.
