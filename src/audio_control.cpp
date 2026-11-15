@@ -376,10 +376,10 @@ AudioControl::EffectsState AudioControl::queryEffects(int index, Gains custom, C
 
     const auto directory = data + "/easyeffects/output";
     if (!QDir().mkpath(directory)) return {previous, tr("Could not create the Easy Effects preset folder"), previousMode};
-    const auto store = [&](int mode) -> std::optional<QString> {
-        const QByteArray name = presetName(index, mode);
-        const bool corrected = mode > 0;
-        const auto document = presetDocument(index, custom, corrected ? correction.attenuation : -1, mode);
+    const auto store = [&](int variant) -> std::optional<QString> {
+        const QByteArray name = presetName(index, variant);
+        const bool corrected = variant > 0;
+        const auto document = presetDocument(index, custom, corrected ? correction.attenuation : -1, variant);
         QFile file(directory + "/" + QString::fromUtf8(name) + ".json");
         if (corrected) {
             // Lenovo presets are rewritten only while they are what this or an
@@ -387,8 +387,8 @@ AudioControl::EffectsState AudioControl::queryEffects(int index, Gains custom, C
             const QString digestKey = "audio/digest/" + QString::fromUtf8(name);
             QList<QByteArray> own{anankeSettings().value(digestKey).toByteArray()};
             // Release 29 wrote the speaker-only presets with the input lowered.
-            if (mode == 1 && index == customIndex) own << anankeSettings().value("audio/customLenovoPresetDigest").toByteArray();
-            else if (mode == 1) own << ananke::presetDigest(presetDocument(index, custom, correction.previousAttenuation, 1));
+            if (variant == 1 && index == customIndex) own << anankeSettings().value("audio/customLenovoPresetDigest").toByteArray();
+            else if (variant == 1) own << ananke::presetDigest(presetDocument(index, custom, correction.previousAttenuation, 1));
             own.removeAll(QByteArray());
             const auto stored = ananke::storeManagedPreset(file.fileName(), document, own);
             if (stored == ananke::PresetStore::ChangedOutside)

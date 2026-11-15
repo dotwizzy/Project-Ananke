@@ -13,6 +13,11 @@ demo il controllo mostra uno stato simulato in sola lettura. L’interfaccia D-B
 ammessi sono 0 per Standard, 1 per Conservazione e 2 per Rapid charge.
 La release 4 chiede a systemd di riavviare il servizio se è attivo dopo
 un aggiornamento dell’RPM. L’unità rimane ad attivazione D-Bus.
+Dalla release 38 entrambi i servizi escono da soli dopo due minuti senza
+richieste, mai con un'autorizzazione in corso, le ventole forzate o una
+richiesta Spectrum in coda: rilasciano prima il nome sul bus, rispondono
+alle chiamate già ricevute e poi terminano; la chiamata successiva li
+riattiva. `ANANKE_IDLE_EXIT_MS` accorcia l'attesa nei test.
 
 Il servizio usa il nome univoco assegnato dal bus al chiamante per chiedere
 a polkit l’autorizzazione all’azione

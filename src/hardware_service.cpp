@@ -1,5 +1,6 @@
 #include "charge_control.hpp"
 #include "fn_lock.hpp"
+#include "idle_exit.hpp"
 #include "performance_control.hpp"
 
 #include <QCoreApplication>
@@ -41,6 +42,7 @@ public:
 
 public slots:
     Q_SCRIPTABLE uint SetChargeMode(uint expected, uint requested) {
+        idle_.touch();
         if (!calledFromDBus()) return 0;
         const auto before = ananke::chargeMode(expected);
         const auto after = ananke::chargeMode(requested);
@@ -63,6 +65,7 @@ public slots:
     }
 
     Q_SCRIPTABLE bool SetPerformanceProfile(const QString& expected, const QString& requested) {
+        idle_.touch();
         if (!calledFromDBus()) return false;
         if (!ananke::PerformanceControl::profileSupported(expected.toStdString()) ||
             !ananke::PerformanceControl::profileSupported(requested.toStdString())) {
@@ -78,6 +81,7 @@ public slots:
     }
 
     Q_SCRIPTABLE bool SetFnLock(bool expected, bool requested) {
+        idle_.touch();
         if (!calledFromDBus()) return false;
         if (expected == requested) {
             sendErrorReply(QDBusError::InvalidArgs, "Choose a different Fn Lock state.");
@@ -100,10 +104,12 @@ public slots:
     }
 
     Q_SCRIPTABLE QVariantMap ReadFanMode() {
+        idle_.touch();
         return {{"mode", fanMode_}, {"seconds", int((qMax<qint64>(0, fanDeadline_.remainingTime()) + 999) / 1000)}};
     }
 
     Q_SCRIPTABLE bool SetFanMode(int seconds) {
+        idle_.touch();
         if (!calledFromDBus()) return false;
         if (seconds != 0 && seconds != 30 && seconds != 120) {
             sendErrorReply(QDBusError::InvalidArgs, "Fan mode must be Stop, 30 seconds or 120 seconds.");
@@ -137,6 +143,7 @@ public slots:
     }
 
     Q_SCRIPTABLE bool SetPerformanceLimits(const QVariantMap& expected, const QVariantMap& requested) {
+        idle_.touch();
         if (!calledFromDBus()) return false;
         const auto before = parseLimits(expected);
         const auto after = parseLimits(requested);
@@ -165,6 +172,7 @@ private:
             fanOwnerWatcher_->deleteLater();
             fanOwnerWatcher_ = nullptr;
         }
+        idle_.touch();
         return true;
     }
 
@@ -254,6 +262,7 @@ private:
     void finish(QProcess* process) {
         active_ = nullptr;
         process->deleteLater();
+        idle_.touch();
     }
 
     void reply(QProcess* process, const QDBusMessage& request, const char* name, const char* message) {
@@ -272,6 +281,8 @@ private:
     int fanMode_ = 0;
     QString fanOwner_;
     QDBusServiceWatcher* fanOwnerWatcher_ = nullptr;
+    // Never leave with an authorization pending or the fans held.
+    ananke::IdleExit idle_{bus_, ananke::hardwareServiceName, [this] { return active_ || fanOverride_; }};
 };
 }
 

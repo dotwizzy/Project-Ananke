@@ -1,69 +1,12 @@
 #include "ananke/core.hpp"
 #include <algorithm>
 #include <charconv>
-#include <cmath>
 #include <iomanip>
 #include <set>
 #include <sstream>
 #include <stdexcept>
 
 namespace ananke {
-int wire(Profile p) {
-    switch (p) {
-    case Profile::Quiet: return 1;
-    case Profile::Balanced: return 2;
-    case Profile::Performance: return 3;
-    case Profile::Extreme: return 224;
-    case Profile::Custom: return 255;
-    }
-    throw std::invalid_argument("Unknown profile");
-}
-std::optional<Profile> fromWire(int v) {
-    for (auto p : {Profile::Quiet, Profile::Balanced, Profile::Performance, Profile::Extreme, Profile::Custom})
-        if (wire(p) == v) return p;
-    return std::nullopt;
-}
-std::string profileName(Profile p) {
-    switch(p) {
-    case Profile::Quiet: return "Quiet";
-    case Profile::Balanced: return "Balanced";
-    case Profile::Performance: return "Performance";
-    case Profile::Extreme: return "Extreme";
-    case Profile::Custom: return "Custom";
-    }
-    return "Unknown";
-}
-bool Limit::accepts(int v) const {
-    if (!choices.empty()) return std::find(choices.begin(), choices.end(), v) != choices.end();
-    return step > 0 && minimum <= maximum && v >= minimum && v <= maximum &&
-        (static_cast<std::int64_t>(v) - minimum) % step == 0;
-}
-Validation validateCurve(std::span<const int> a, int ceiling) {
-    constexpr std::array floor{1,1,1,1,1,1,1,1,3,5};
-    if (a.size() != 10) return {false,"Exactly ten levels are required"};
-    if (ceiling < 5 || ceiling > 10) return {false,"Hardware ceiling is missing or invalid"};
-    if (a[0] > 2) return {false,"First level must be at most two"};
-    for (std::size_t i=0; i<a.size(); ++i) {
-        if (a[i] < floor[i] || a[i] > ceiling) return {false,"Outside the safety floor or hardware ceiling"};
-        if (i && a[i] < a[i-1]) return {false,"Curve must not decrease"};
-    }
-    if (a.back() <= a.front()) return {false,"Flat curves are refused"};
-    return {true,{}};
-}
-bool ThermalGuard::observe(std::optional<double> c, Profile p, Time now) {
-    if (p != Profile::Custom) { hotSince_.reset(); lastTime_.reset(); fired_=false; return false; }
-    bool invalidTime = lastTime_ && (now < *lastTime_ || now-*lastTime_ > std::chrono::seconds(3));
-    lastTime_=now;
-    if (invalidTime || !c || !std::isfinite(*c) || *c <= 0 || *c > 125) {
-        hotSince_.reset(); if (fired_) return false; fired_=true; return true;
-    }
-    if (*c < 88) { hotSince_.reset(); fired_=false; return false; }
-    if (*c < 96) { hotSince_.reset(); return false; }
-    if (!hotSince_) hotSince_=now;
-    if (!fired_ && now-*hotSince_ >= std::chrono::seconds(5)) { fired_=true; return true; }
-    return false;
-}
-void ThermalGuard::recoveryFailed() { fired_=false; }
 std::string trim(std::string v) {
     auto first=v.find_first_not_of(" \t\r\n");
     return first==std::string::npos ? "" : v.substr(first,v.find_last_not_of(" \t\r\n")-first+1);

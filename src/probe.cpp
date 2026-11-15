@@ -170,7 +170,7 @@ Snapshot Probe::read() const {
         std::ostringstream value;
         value.setf(std::ios::fixed);
         value.precision(1);
-        value << micro / 1000000.0;
+        value << static_cast<double>(micro) / 1000000.0;
         return value.str();
     };
     for(const auto& e:entries("sys/class/hwmon")) {
@@ -205,7 +205,7 @@ Snapshot Probe::read() const {
             if(fan && (*v<0 || *v>20000)) continue;
             auto label=readText(b+filename.substr(0,filename.size()-6)+"_label").value_or(filename);
             std::ostringstream formatted;
-            if(temp) { formatted.setf(std::ios::fixed); formatted.precision(1); formatted<<*v/1000.0; }
+            if(temp) { formatted.setf(std::ios::fixed); formatted.precision(1); formatted<<static_cast<double>(*v)/1000.0; }
             else formatted<<*v;
             s.readings.push_back({name+" / "+label,formatted.str(),temp?"°C":"rpm","sysfs"});
         }
@@ -214,7 +214,7 @@ Snapshot Probe::read() const {
     unsigned presentBatteries = 0;
     auto decimal=[](long long raw) {
         std::ostringstream out;
-        out.setf(std::ios::fixed); out.precision(1); out<<raw/1000000.0;
+        out.setf(std::ios::fixed); out.precision(1); out<<static_cast<double>(raw)/1000000.0;
         return out.str();
     };
     for(const auto& e:entries("sys/class/power_supply")) {
@@ -289,7 +289,7 @@ Snapshot Probe::read() const {
     }
     if(panels.size()==1) {
         const auto edidPath="sys/class/drm/"+panels.front()+"/edid";
-        if(auto raw=readBinary(edidPath,32768)) if(auto hdr=parseEdidHdr(*raw)) {
+        if(auto edid=readBinary(edidPath,32768)) if(auto hdr=parseEdidHdr(*edid)) {
             auto nits=[](double value){
                 std::ostringstream out; out.imbue(std::locale::classic());
                 if(value<1) out<<std::fixed<<std::setprecision(4)<<value;

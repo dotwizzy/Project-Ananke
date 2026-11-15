@@ -1,3 +1,4 @@
+#include "idle_exit.hpp"
 #include "spectrum.hpp"
 #include "spectrum_bus.hpp"
 
@@ -26,6 +27,7 @@ public:
 
 public slots:
     Q_SCRIPTABLE QVariantMap ReadState() {
+        idle_.touch();
         return dispatch(false, [] { return stateReply({ananke::readSpectrum(), true}); });
     }
     Q_SCRIPTABLE QVariantMap SetSlot(int expected, int requested) {
@@ -35,11 +37,13 @@ public slots:
         return set(ananke::SpectrumSetting::Brightness, expected, requested);
     }
     Q_SCRIPTABLE QVariantMap ReadProfiles() {
+        idle_.touch();
         return dispatch(false, [] {
             return QVariantMap{{"profiles", QString::fromStdString(ananke::serializeLighting(ananke::readSpectrumProfiles()))}};
         });
     }
     Q_SCRIPTABLE QVariantMap ApplyProfiles(const QString& source) {
+        idle_.touch();
         if (!calledFromDBus()) return {};
         if (source.isEmpty() || source.size() > 32768) {
             sendErrorReply(QDBusError::InvalidArgs, "Invalid Spectrum profile data.");
@@ -65,6 +69,7 @@ private:
     }
 
     QVariantMap set(ananke::SpectrumSetting setting, int expected, int requested) {
+        idle_.touch();
         if (!calledFromDBus()) return {};
         if (!ananke::validSpectrumValue(setting, expected) || !ananke::validSpectrumValue(setting, requested)) {
             sendErrorReply(QDBusError::InvalidArgs, "Slot must be 1–6 and brightness must be 0–9.");
@@ -111,6 +116,7 @@ private:
             }
             queue_.pop_front();
             watcher->deleteLater();
+            idle_.touch();
             runNext();
         });
         watcher->setFuture(QtConcurrent::run(&SpectrumService::perform, next.writing, next.message.service(),
@@ -145,6 +151,8 @@ private:
 
     QDBusConnection bus_;
     std::deque<Request> queue_;
+    // Never leave with a keyboard request queued or running.
+    ananke::IdleExit idle_{bus_, ananke::spectrumServiceName, [this] { return !queue_.empty(); }};
 };
 }
 

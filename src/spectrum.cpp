@@ -83,18 +83,21 @@ SpectrumReport encodeEffect(const LightingProfile& p, const std::vector<std::uin
                                    p.effect, 2, p.speed, 3, 0, 4, p.direction, 5, p.colourMode, 6, 0};
     std::ranges::copy(header, result.begin());
     std::size_t cursor = header.size();
-    result[cursor++] = p.colours.size();
+    // Every count and offset fits a byte: the size check above keeps the
+    // report under 255 bytes.
+    const auto byte = [](auto value) { return static_cast<std::uint8_t>(value & 255); };
+    result[cursor++] = byte(p.colours.size());
     for (auto rgb : p.colours) {
-        result[cursor++] = (rgb >> 16) & 255;
-        result[cursor++] = (rgb >> 8) & 255;
-        result[cursor++] = rgb & 255;
+        result[cursor++] = byte(rgb >> 16);
+        result[cursor++] = byte(rgb >> 8);
+        result[cursor++] = byte(rgb);
     }
-    result[cursor++] = zones.size();
+    result[cursor++] = byte(zones.size());
     for (auto zone : zones) {
-        result[cursor++] = zone & 255;
-        result[cursor++] = zone >> 8;
+        result[cursor++] = byte(zone);
+        result[cursor++] = byte(zone >> 8);
     }
-    result[2] = fullSize ? cursor : cursor - 4;
+    result[2] = byte(fullSize ? cursor : cursor - 4);
     return result;
 }
 

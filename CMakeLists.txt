@@ -155,7 +155,6 @@ if(ANANKE_BUILD_HARDWARE_SERVICE)
     add_test(NAME performance_control COMMAND ananke-performance-tests)
     find_package(Python3 QUIET COMPONENTS Interpreter)
     find_program(DBUS_RUN_SESSION dbus-run-session)
-    find_program(DBUS_RUN_SESSION dbus-run-session)
     find_program(BUSCTL busctl)
     if(Python3_Interpreter_FOUND AND DBUS_RUN_SESSION AND BUSCTL)
       add_test(NAME spectrum_dbus_surface

@@ -45,7 +45,7 @@ QVariantList localVolumes() {
         result.append(QVariantMap{
             {"name", name}, {"type", QString::fromUtf8(volume.fileSystemType())},
             {"free", locale.formattedDataSize(available)}, {"total", locale.formattedDataSize(total)},
-            {"usedFraction", double(total - free) / total},
+            {"usedFraction", double(total - free) / double(total)},
         });
     };
     add(root, shared ? QStringLiteral("System & home") : QStringLiteral("System"));

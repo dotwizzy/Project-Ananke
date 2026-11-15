@@ -31,7 +31,7 @@ struct Panel {
     int level;
     int maximum;
 
-    int percent() const { return std::lround(100.0 * level / maximum); }
+    int percent() const { return static_cast<int>(std::lround(100.0 * level / maximum)); }
 };
 
 std::optional<Panel> internalPanel(const QDBusConnection& bus, const QString& owner) {
@@ -124,7 +124,7 @@ ScreenBrightness::Result ScreenBrightness::query(int requested) {
     if (!panel) return {-1, tr("Screen brightness unavailable")};
     if (requested < 0 || requested == panel->percent()) return {panel->percent(), {}};
 
-    const int level = std::lround(requested * (panel->maximum / 100.0));
+    const int level = static_cast<int>(std::lround(requested * (panel->maximum / 100.0)));
     constexpr uint suppressIndicator = 1;
     const QDBusReply<void> changed = call(bus, owner.value(), panel->path, display, "SetBrightness",
                                           {level, suppressIndicator});

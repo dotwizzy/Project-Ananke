@@ -3,7 +3,6 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
-#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -22,36 +21,6 @@ std::string syntheticEdid(std::vector<unsigned char> blockData) {
 template<typename F> void rejects(F f,const char* name) { try { f(); check(false,name); } catch(const std::exception&) { check(true,name); } }
 int main(int argc,char** argv) {
     using namespace ananke;
-    for(int v:{1,2,3,224,255}) check(fromWire(v) && wire(*fromWire(v))==v,"wire profile round trip");
-    check(!fromWire(0) && !fromWire(4),"unknown wire values refused");
-    check(Limit{0,0,0,{50,60,80,90,100}}.accepts(80),"discrete GPU power accepted");
-    check(!Limit{0,0,0,{50,60,80,90,100}}.accepts(75),"non-discrete GPU power refused");
-    check(!Limit{40,90,0,{}}.accepts(50),"missing range step refused");
-    check(Limit{40,90,5,{}}.accepts(45) && !Limit{40,90,5,{}}.accepts(46),"range step enforced");
-    std::array good{1,2,3,4,5,6,7,8,8,8};
-    check(validateCurve(good,8).ok,"safe ramp accepted");
-    check(!validateCurve(good,0).ok,"unknown hardware ceiling refused");
-    auto bad=good; bad.fill(8); check(!validateCurve(bad,8).ok,"flat maximum ramp refused");
-    bad=good; bad[4]=2; check(!validateCurve(bad,8).ok,"falling ramp refused");
-    bad=good; bad[9]=10; check(!validateCurve(bad,8).ok,"firmware ceiling enforced");
-    bad.fill(1); check(!validateCurve(bad,8).ok,"safety floor enforced");
-    ThermalGuard g; auto t=ThermalGuard::Time{};
-    for(int i=0;i<5;++i) check(!g.observe(96,Profile::Custom,t+std::chrono::seconds(i)),"five real seconds required");
-    check(g.observe(96,Profile::Custom,t+std::chrono::seconds(5)),"hot interval requests recovery");
-    check(!g.observe(98,Profile::Custom,t+std::chrono::seconds(6)),"latched recovery not repeated");
-    g.recoveryFailed(); check(g.observe(98,Profile::Custom,t+std::chrono::seconds(7)),"failed recovery retried");
-    check(!g.observe(80,Profile::Custom,t+std::chrono::seconds(8)),"cool sensor rearms guard");
-    check(g.observe(std::nullopt,Profile::Custom,t+std::chrono::seconds(9)),"lost sensor requests stock recovery");
-    ThermalGuard intermittent;
-    check(!intermittent.observe(97,Profile::Custom,t),"initial hot sample");
-    check(!intermittent.observe(90,Profile::Custom,t+std::chrono::seconds(2)),"cooler interval resets duration");
-    check(!intermittent.observe(97,Profile::Custom,t+std::chrono::seconds(4)),"non-contiguous samples do not trigger");
-    ThermalGuard stalled;
-    stalled.observe(40,Profile::Custom,t);
-    check(stalled.observe(40,Profile::Custom,t+std::chrono::seconds(10)),"sampling gap requests recovery");
-    check(!stalled.observe(std::nullopt,Profile::Balanced,t),"stock mode doesn't change hardware");
-    ThermalGuard invalid;
-    check(invalid.observe(std::numeric_limits<double>::quiet_NaN(),Profile::Custom,t),"NaN is not safe");
     auto lighting=std::string("version=1\n[profile]\nslot=3\nname=Purple #1\neffect=11 # steady\ncolours=#A855F7 112233\ncolourmode=2\nfuture=value\n");
     auto p=parseLighting(lighting); auto round=parseLighting(serializeLighting(p));
     check(round.size()==1 && round[0].slot==3,"lighting slot gap preserved");

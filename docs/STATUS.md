@@ -9,8 +9,8 @@ Prima diagnosi reale ricevuta: [baseline Fedora del 10 novembre](FEDORA-BASELINE
 | Post-install | Fasi base/Steam/NVIDIA, controlli modello/OS, modalità read-only, transazioni interattive | DNF e riavvio su Fedora 45 |
 | UI | Nove pagine, temi chiaro/scuro, palette e nomi baseline | Build C++ Qt su Fedora, Wayland, DPI e confronto completo con Windows |
 | Telemetria | Lettura DMI non identificativa, profili kernel, hwmon, batteria, stato energetico NVIDIA | Mappatura sensori sul PC |
-| Profili Lenovo | Lettura profilo/scelte; codici wire 1/2/3/224/255 | Scritture coordinate con TuneD, rilettura, Fn+Q |
-| CPU/GPU e ventole | Validatori limiti/curve; logica guardia termica | Servizio, driver e attuatori; nessuna curva applicabile ora |
+| Profili Lenovo | Lettura profilo/scelte da platform_profile (lenovo-wmi-gamezone) | Scritture coordinate con TuneD, rilettura, Fn+Q |
+| CPU/GPU e ventole | Limiti firmware validati e riletti dal servizio; nessuna guardia termica software (rimossa nella 38, mai collegata) | Servizio, driver e attuatori; nessuna curva applicabile ora |
 | Tastiera Spectrum | Parser `.ananke`, encoder query e verifica risposta | Trasporto HID, permessi, letture/scritture e resume |
 | Batteria | Carica, stato, stima salute | Conservazione/carica rapida, autonomia, sospensione e ibernazione |
 | Display | Stato funzionale esplicito in UI | 60/165 Hz, luminosità, HDR/VRR, ICC, schermi esterni |
@@ -1220,3 +1220,23 @@ mappate da file (Qt, driver grafico), condivise e non toccate.
 Verifica: 13/13 CTest, 22 test Python, avvio offscreen senza errori QML
 in otto modalità, 160 riferimenti QML→C++ presenti, preview_qml.py su
 tutte le pagine e schede in demo e live con 0 errori.
+
+## Chiusura dei punti aperti della review — release 38
+
+- Servizi root: uscita automatica dopo 2 minuti di inattività (nuovo
+  src/idle_exit.hpp). Non escono con pkcheck in corso, override ventole
+  attivo o coda Spectrum non vuota; rilasciano il nome prima di terminare.
+  I test D-Bus avviano i servizi con ANANKE_IDLE_EXIT_MS=2000 e verificano
+  uscita con codice 0 e nome libero.
+- Codice morto rimosso dal core: enum Profile e codici wire Windows
+  (1/2/3/224/255), Limit, validateCurve, ThermalGuard, con i loro test.
+  Nessun utilizzo nel prodotto; recuperabili dalla storia git (commit
+  bbcc3bd e precedenti).
+- Build senza avvisi con -Wall -Wextra -Wpedantic -Wshadow -Wconversion:
+  cast espliciti nell'encoder Spectrum (valori già limitati dal controllo
+  sui 255 byte), in luminosità, dischi e probe; rinominate due variabili
+  che ne nascondevano altre (EDID in probe.cpp, variante preset in
+  audio_control.cpp). Probe live identico prima e dopo (42 letture).
+- CMakeLists: rimossa una find_program duplicata.
+
+Resta aperto solo il runtime D3 della RTX, in attesa del driver corretto.

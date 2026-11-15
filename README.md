@@ -12,7 +12,7 @@ Riferimento grafico vincolante per il porting: [UI Windows e screenshot conserva
 - `scripts/postinstall.sh`: controllo preliminare e fasi base, Steam e NVIDIA; verifica modello 83M0 e Fedora 45, transazioni interattive.
 - `ananke-cli`: lettura locale di profili kernel, sensori e batteria; validazione di file RGB `.ananke` senza inviarli al dispositivo.
 - `ananke-linux`: interfaccia diagnostica con pagine e palette derivate dalla baseline Ananke; dati reali in sola lettura oppure demo esplicita.
-- Validatori di limiti e curve, guardia termica e verifica delle risposte Spectrum, testati senza attuatori hardware. La guardia **non controlla attualmente le ventole del PC**.
+- Verifica delle risposte Spectrum e dei limiti firmware, testata senza attuatori hardware. Le curve ventole non sono esposte dal driver e non c'è una guardia termica software.
 
 ## Prima di installare
 
