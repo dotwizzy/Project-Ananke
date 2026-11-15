@@ -3,6 +3,7 @@
 #include <QFutureWatcher>
 #include <QObject>
 #include <QVariantList>
+#include <QVariantMap>
 
 #include <array>
 
@@ -21,6 +22,8 @@ class AudioControl final : public QObject {
     Q_PROPERTY(QVariantList presetPeaks READ presetPeaks CONSTANT)
     Q_PROPERTY(int inputGain READ inputGain CONSTANT)
     Q_PROPERTY(QVariantList customGains READ customGains NOTIFY changed)
+    Q_PROPERTY(QVariantMap speakerTuning READ speakerTuning CONSTANT)
+    Q_PROPERTY(bool speakerCorrection READ speakerCorrection NOTIFY changed)
 
 public:
     explicit AudioControl(bool demo);
@@ -43,6 +46,11 @@ public:
     // reaches Easy Effects until applyCustom().
     Q_INVOKABLE void setCustomGain(int band, int gain);
     Q_INVOKABLE void applyCustom();
+    // Lenovo's factory speaker filter: available when Ananke holds the
+    // tuning for this codec; on when the loaded preset carries it.
+    QVariantMap speakerTuning() const;
+    bool speakerCorrection() const { return corrected_; }
+    Q_INVOKABLE void setSpeakerCorrection(bool enabled);
     Q_INVOKABLE QVariantList curveFor(const QVariantList& gains, int points) const;
     Q_INVOKABLE double peakFor(const QVariantList& gains) const;
     Q_INVOKABLE double headroomFor(const QVariantList& gains) const;
@@ -70,8 +78,13 @@ private:
     struct EffectsState {
         int preset = -1;
         QString status;
+        bool corrected = false;
     };
-    static EffectsState queryEffects(int index, std::array<int, 10> custom);
+    struct Correction {
+        int attenuation = -1;
+        QByteArray wav;
+    };
+    static EffectsState queryEffects(int index, std::array<int, 10> custom, Correction correction);
     static State query(Operation operation, int value, QString expectedId, QString outputName);
     void start(Operation operation, int value = 0, const QString& outputName = {});
     bool demo_;
@@ -82,5 +95,9 @@ private:
     QFutureWatcher<State> watcher_;
     int preset_ = -1;
     std::array<int, 10> custom_{};
+    Correction correction_;
+    QString tuningNote_;
+    bool corrected_ = false;
+    bool wantCorrection_ = false;
     QFutureWatcher<EffectsState> effectsWatcher_;
 };

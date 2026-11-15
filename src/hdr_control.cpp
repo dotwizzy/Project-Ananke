@@ -10,12 +10,18 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QThread>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QtConcurrentRun>
 
 #include <optional>
+#include <tuple>
+#include <utility>
 
 namespace {
 constexpr auto program = "/usr/bin/kscreen-doctor";
@@ -46,12 +52,78 @@ QString profileDirectory() {
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/icc";
 }
 
+QString factoryDirectory() {
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/factory/colour";
+}
+
 QString profileName(const QFileInfo& info) {
     static const QRegularExpression hashSuffix("-[a-f0-9]{12}$");
     auto name = info.completeBaseName();
     if (info.absolutePath() == profileDirectory()) name.remove(hashSuffix);
     return name;
 }
+
+// What KWin keeps for one output in kwinoutputconfig.json: the HDR profile
+// source and path. Empty when the connector is missing or listed twice with
+// different values.
+std::pair<QString, QString> hdrProfileFor(const QString& connector) {
+    QFile file(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/kwinoutputconfig.json");
+    if (connector.isEmpty() || !file.open(QIODevice::ReadOnly)) return {};
+    const auto document = QJsonDocument::fromJson(file.read(4 * 1024 * 1024));
+    std::optional<std::pair<QString, QString>> found;
+    for (const auto& group : document.array()) {
+        for (const auto& entry : group.toObject().value("data").toArray()) {
+            const auto output = entry.toObject();
+            if (output.value("connectorName").toString() != connector) continue;
+            const std::pair<QString, QString> value{output.value("hdrColorProfileSource").toString(),
+                                                    output.value("hdrIccProfilePath").toString()};
+            if (found && *found != value) return {};
+            found = value;
+        }
+    }
+    if (!found || (found->first != "EDID" && found->first != "ICC")) return {};
+    return *found;
+}
+
+// Copies a validated RGB display profile into Ananke's folder under a name
+// carrying its hash, as KWin is given a file Ananke controls.
+std::optional<QString> importIcc(const QString& path, QString& error) {
+    const QFileInfo info(path);
+    constexpr qint64 maxSize = 8 * 1024 * 1024;
+    QFile input(info.canonicalFilePath());
+    if (!info.isFile() || info.size() < 132 || info.size() > maxSize || !input.open(QIODevice::ReadOnly)) {
+        error = QObject::tr("The ICC file could not be read");
+        return {};
+    }
+    const auto data = input.read(maxSize + 1);
+    if (data.size() > maxSize || data.mid(12, 8) != "mntrRGB " || !QColorSpace::fromIccProfile(data).isValid()) {
+        error = QObject::tr("Choose a valid RGB display ICC profile");
+        return {};
+    }
+    const auto hash = QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex().left(12);
+    QString safeName = profileName(info).left(55);
+    safeName.replace(QRegularExpression("[^A-Za-z0-9 _-]"), "_");
+    const auto directory = profileDirectory();
+    if (!QDir().mkpath(directory)) {
+        error = QObject::tr("Could not save the selected ICC profile");
+        return {};
+    }
+    const QString icc = directory + "/" + safeName + "-" + hash + ".icc";
+    if (info.canonicalFilePath() != icc) {
+        QSaveFile copy(icc);
+        if (!copy.open(QIODevice::WriteOnly) || copy.write(data) != data.size() || !copy.commit()) {
+            error = QObject::tr("Could not save the selected ICC profile");
+            return {};
+        }
+    }
+    return icc;
+}
+
+struct FactoryMode { const char* key; const char* label; };
+constexpr FactoryMode factoryModes[] = {
+    {"sRGB", "sRGB"}, {"DisplayP3", "Display P3"}, {"DCIP3", "DCI-P3"}, {"AdobeRGB", "Adobe RGB"},
+    {"REC709", "Rec. 709"}, {"Native", "Native"}, {"Default", "Default"},
+};
 }
 
 HdrControl::HdrControl(bool demo) : available_(!demo &&
@@ -68,6 +140,31 @@ HdrControl::HdrControl(bool demo) : available_(!demo &&
 
 QString HdrControl::activeIcc() const {
     return current_.source == "ICC" ? profileName(QFileInfo(current_.icc)) : QString{};
+}
+
+QString HdrControl::activeHdrIcc() const {
+    return current_.hdrSource == "ICC" ? profileName(QFileInfo(current_.hdrIcc)) : QString{};
+}
+
+QVariantList HdrControl::factoryProfiles() const {
+    QVariantList profiles;
+    const QDir directory(factoryDirectory());
+    static const QRegularExpression mean("dE2000 mean = ([0-9]+(?:\\.[0-9]+)?)");
+    for (const auto& mode : factoryModes) {
+        const auto matches = directory.entryInfoList({QString("TPLCD_*_%1.icm").arg(mode.key)},
+                                                     QDir::Files | QDir::Readable | QDir::NoSymLinks);
+        if (matches.size() != 1) continue;
+        const auto icm = matches.constFirst();
+        QString deltaE;
+        QFile report(icm.absolutePath() + "/" + icm.completeBaseName() + "_Quality.txt");
+        if (report.open(QIODevice::ReadOnly)) {
+            const auto match = mean.match(QString::fromUtf8(report.read(64 * 1024)));
+            if (match.hasMatch()) deltaE = QString::number(match.captured(1).toDouble(), 'f', 2);
+        }
+        profiles.append(QVariantMap{{"key", mode.key}, {"label", mode.label}, {"name", icm.completeBaseName()},
+                                    {"deltaE", deltaE}, {"url", QUrl::fromLocalFile(icm.absoluteFilePath())}});
+    }
+    return profiles;
 }
 
 QVariantList HdrControl::savedProfiles() const {
@@ -89,6 +186,11 @@ void HdrControl::setColourSource(const QString& source) {
 
 void HdrControl::applyIcc(const QUrl& file) {
     if (file.isLocalFile()) start(Operation::Icc, file.toLocalFile());
+}
+
+void HdrControl::setHdrProfile(const QString& sourceOrFile) {
+    if (sourceOrFile == "EDID") start(Operation::HdrProfile, sourceOrFile);
+    else if (const QUrl url(sourceOrFile); url.isLocalFile()) start(Operation::HdrProfile, url.toLocalFile());
 }
 
 void HdrControl::setBacklightModulation(int level) {
@@ -141,6 +243,7 @@ HdrControl::Panel HdrControl::readPanel() {
     }
     if (state.source != "sRGB" && state.source != "ICC" && state.source != "EDID")
         state.source.clear();
+    std::tie(state.hdrSource, state.hdrIcc) = hdrProfileFor(state.connector);
     return state;
 }
 
@@ -159,6 +262,37 @@ HdrControl::Result HdrControl::query(Operation operation, QString value, Panel e
         return {after, written && after == requested ? tr("Adaptive backlight level confirmed by KDE")
                                                      : tr("KDE did not confirm the adaptive backlight level")};
     }
+    if (operation == Operation::HdrProfile) {
+        // Only what KWin uses while HDR is on changes; SDR is left alone.
+        if (before.hdr < 0 || before.hdrSource.isEmpty()) return {before, tr("HDR colour profiles are unavailable")};
+        Panel requested = before;
+        QStringList arguments;
+        if (value == "EDID") {
+            requested.hdrSource = "EDID";
+            arguments << prefix + "hdrColorProfileSource.EDID";
+        } else {
+            QString error;
+            const auto imported = importIcc(value, error);
+            if (!imported) return {before, error};
+            requested.hdrSource = "ICC";
+            requested.hdrIcc = *imported;
+            arguments << prefix + "hdrIccProfile." + *imported << prefix + "hdrColorProfileSource.ICC";
+        }
+        const auto written = doctor(arguments);
+        Panel after = readPanel();
+        for (int attempt = 0; attempt < 10 && after != requested; ++attempt) {
+            QThread::msleep(100);   // KWin writes its configuration file after applying
+            after = readPanel();
+        }
+        if (written && after == requested) return {after, tr("HDR colour profile confirmed by KDE")};
+        if (after.connector == before.connector && after.hdrSource != before.hdrSource) {
+            QStringList rollback;
+            if (before.hdrSource == "ICC" && !before.hdrIcc.isEmpty()) rollback << prefix + "hdrIccProfile." + before.hdrIcc;
+            rollback << prefix + "hdrColorProfileSource." + before.hdrSource;
+            doctor(rollback);
+        }
+        return {readPanel(), tr("KDE did not confirm the HDR colour profile")};
+    }
     QStringList arguments;
     int hdr = before.hdr;
     QString source = before.source;
@@ -171,26 +305,10 @@ HdrControl::Result HdrControl::query(Operation operation, QString value, Panel e
         if (hdr == 1 || source.isEmpty())
             return {before, tr("SDR colour controls are unavailable")};
         if (operation == Operation::Icc) {
-            const QFileInfo info(value);
-            constexpr qint64 maxSize = 8 * 1024 * 1024;
-            QFile input(info.canonicalFilePath());
-            if (!info.isFile() || info.size() < 132 || info.size() > maxSize ||
-                !input.open(QIODevice::ReadOnly)) return {before, tr("The ICC file could not be read")};
-            const auto data = input.read(maxSize + 1);
-            if (data.size() > maxSize || data.mid(12, 8) != "mntrRGB " ||
-                !QColorSpace::fromIccProfile(data).isValid())
-                return {before, tr("Choose a valid RGB display ICC profile")};
-            const auto hash = QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex().left(12);
-            QString safeName = profileName(info).left(55);
-            safeName.replace(QRegularExpression("[^A-Za-z0-9 _-]"), "_");
-            const auto directory = profileDirectory();
-            if (!QDir().mkpath(directory)) return {before, tr("Could not save the selected ICC profile")};
-            icc = directory + "/" + safeName + "-" + hash + ".icc";
-            if (info.canonicalFilePath() != icc) {
-                QSaveFile copy(icc);
-                if (!copy.open(QIODevice::WriteOnly) || copy.write(data) != data.size() || !copy.commit())
-                    return {before, tr("Could not save the selected ICC profile")};
-            }
+            QString error;
+            const auto imported = importIcc(value, error);
+            if (!imported) return {before, error};
+            icc = *imported;
             source = "ICC";
             arguments << prefix + "iccprofile." + icc;
         } else {

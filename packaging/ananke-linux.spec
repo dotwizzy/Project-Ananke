@@ -1,6 +1,6 @@
 Name:           ananke-linux
 Version:        0.1.0
-Release:        28%{?dist}
+Release:        29%{?dist}
 Summary:        Ananke Linux diagnostic preview for Lenovo Legion
 # Private local package. No public redistribution license has been selected.
 License:        LicenseRef-Proprietary
@@ -71,6 +71,10 @@ ctest --test-dir %{_vpath_builddir} --output-on-failure
 %{_datadir}/polkit-1/actions/io.github.dotwizzy.ananke-linux.policy
 
 %changelog
+* Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-29
+- Offer Lenovo's factory colour profiles, an HDR colour profile choice and
+  Lenovo's factory speaker correction with safe gain staging.
+
 * Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-28
 - Add an editable ten-band custom equaliser preset with automatic headroom.
 

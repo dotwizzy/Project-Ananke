@@ -13,6 +13,9 @@ class HdrControl final : public QObject {
     Q_PROPERTY(QString colourSource READ colourSource NOTIFY changed)
     Q_PROPERTY(QString activeIcc READ activeIcc NOTIFY changed)
     Q_PROPERTY(QVariantList savedProfiles READ savedProfiles NOTIFY changed)
+    Q_PROPERTY(QVariantList factoryProfiles READ factoryProfiles NOTIFY changed)
+    Q_PROPERTY(QString hdrSource READ hdrSource NOTIFY changed)
+    Q_PROPERTY(QString activeHdrIcc READ activeHdrIcc NOTIFY changed)
     Q_PROPERTY(int backlightModulation READ backlightModulation NOTIFY changed)
     Q_PROPERTY(QString vrrPolicy READ vrrPolicy NOTIFY changed)
 public:
@@ -23,19 +26,25 @@ public:
     QString colourSource() const { return current_.source; }
     QString activeIcc() const;
     QVariantList savedProfiles() const;
+    // Lenovo's factory profiles for this panel, from Ananke's own folder.
+    QVariantList factoryProfiles() const;
+    QString hdrSource() const { return current_.hdrSource; }
+    QString activeHdrIcc() const;
     int backlightModulation() const { return current_.abm; }
     QString vrrPolicy() const { return current_.vrr; }
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void toggle();
     Q_INVOKABLE void setColourSource(const QString& source);
     Q_INVOKABLE void applyIcc(const QUrl& file);
+    // The profile KWin uses while HDR is on: "EDID" or a local ICC file.
+    Q_INVOKABLE void setHdrProfile(const QString& sourceOrFile);
     Q_INVOKABLE void setBacklightModulation(int level);
 
 signals:
     void changed();
 
 private:
-    enum class Operation { Read, Hdr, Source, Icc, Abm };
+    enum class Operation { Read, Hdr, Source, Icc, HdrProfile, Abm };
     struct Panel {
         QString connector;
         int hdr = -1;
@@ -43,6 +52,8 @@ private:
         QString icc;
         int abm = -1;
         QString vrr;
+        QString hdrSource;
+        QString hdrIcc;
         bool operator==(const Panel&) const = default;
     };
     struct Result { Panel panel; QString status; };

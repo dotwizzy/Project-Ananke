@@ -859,3 +859,38 @@ Release 28 installata (`rpm -V` passato). Con consenso dell'utente:
 
 File Lenovo conservati solo in `~/.local/share/Ananke Linux/factory/`
 (permessi utente), non nel repository. Ananke Windows risulta installato.
+
+## Selettori di fabbrica: colore, HDR, altoparlanti — release 29
+
+Requisito dell'utente: tutto in sicurezza, anche per l'hardware.
+
+- Colour: badge "Factory calibrated" e scelte sRGB, Display P3, DCI-P3,
+  Adobe RGB, Rec. 709, Native, Default con ΔE medio dai report Lenovo, più
+  Off (sRGB di KDE). I file sono letti da `~/.local/share/Ananke Linux/
+  factory/colour` e applicati con il percorso ICC esistente: validazione,
+  copia con hash, kscreen-doctor, rilettura, ripristino se KDE non conferma.
+  KWin 6.8 applica MHC2 e vcgt.
+- HDR: selettore "HDR profile" (EDID del pannello o un profilo Lenovo) con
+  `hdrIccProfile`/`hdrColorProfileSource`; rilettura da
+  `~/.config/kwinoutputconfig.json`, attesa breve della scrittura di KWin,
+  ripristino se non confermato. Usato da KDE solo con HDR acceso.
+- Prova dal vivo: HDR EDID → Native → EDID e SDR sRGB KDE → sRGB Lenovo →
+  sRGB KDE, tutte confermate; stato finale identico a quello iniziale.
+- Altoparlanti: `src/speaker_tuning.cpp` legge `<SUBSYS>_InternalSpeakers.nsx`
+  solo per l'unico codec Realtek presente (17AA3DFA sul Legion), con filtro
+  dichiarato attivo, base64 valido, 64–65536 coefficienti finiti, ampiezza
+  ≤16 e picco ≤18 dB; scrive un WAV float stereo 48 kHz identico ai
+  coefficienti Lenovo. Preset "… + Lenovo speakers": Convolver con autogain
+  spento e ingresso −12 dB (picco del filtro +11,5 dB arrotondato per
+  eccesso), equalizzatore Ananke, Limiter a −1 dBFS senza gain-boost. Il
+  livello non supera mai quello senza correzione. Kernel e preset vengono
+  sostituiti solo se coincidono con quanto scritto da Ananke.
+- Prova dal vivo: Easy Effects ha confermato "Ananke Flat + Lenovo
+  speakers"; con 3 s di silenzio digitale i nodi ee_soe_convolver e
+  ee_soe_limiter erano attivi. Easy Effects chiuso al termine, uscita di
+  default di nuovo sull'hardware. Ascolto reale da fare con l'utente.
+- Limite: la correzione è pensata per gli altoparlanti interni; con cuffie
+  va spenta (nessun cambio automatico per porta).
+
+Verifiche: 12 CTest (nuovo `speaker_tuning`), 22 test Python, dodici
+transizioni tema, rendering demo e live a due dimensioni.

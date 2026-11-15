@@ -565,3 +565,11 @@ Dettaglio in docs/STATUS.md. Prossimo punto: profili di fabbrica. Richiesta
 dell'utente: verificare l'esistenza di profili colore, audio ed eventualmente
 HDR per questo esemplare e, se esistono, renderli scegliibili con un
 selettore. L'invio del seriale a Lenovo richiede consenso esplicito.
+
+
+## Ultimo blocco chiuso: selettori di fabbrica — release 29
+
+Colore SDR Lenovo, profilo HDR, correzione altoparlanti Lenovo con
+attenuazione −12 dB e limitatore. Dettaglio in docs/STATUS.md. Da fare con
+l'utente: ascolto della correzione e valutazione visiva dei profili; poi,
+se richiesto, cambio automatico della correzione per porta (cuffie).

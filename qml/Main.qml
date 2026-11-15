@@ -1692,19 +1692,73 @@ Card { x: 36; y: 92; width: panel.cw; height: 306; heading: "Colour"
  readonly property string source: window.isDemo ? "sRGB" : hdrControl.colourSource
  readonly property bool canChange: !window.isDemo && !hdrControl.busy && hdrControl.state !== 1 &&
                                    source !== "" && !displayInfo.changeBusy
+ // Lenovo's factory profiles for this very panel, as Ananke Windows offers
+ // them; "Off" goes back to KDE's sRGB.
+ readonly property var factory: window.isDemo
+     ? [{key: "sRGB", label: "sRGB", name: "TPLCD_4245_sRGB", deltaE: "0.18"},
+        {key: "DisplayP3", label: "Display P3", name: "TPLCD_4245_DisplayP3", deltaE: "0.18"},
+        {key: "DCIP3", label: "DCI-P3", name: "TPLCD_4245_DCIP3", deltaE: "0.23"},
+        {key: "AdobeRGB", label: "Adobe RGB", name: "TPLCD_4245_AdobeRGB", deltaE: "0.27"},
+        {key: "REC709", label: "Rec. 709", name: "TPLCD_4245_REC709", deltaE: "0.33"},
+        {key: "Native", label: "Native", name: "TPLCD_4245_Native", deltaE: "0.43"},
+        {key: "Default", label: "Default", name: "TPLCD_4245_Default", deltaE: "0.41"}]
+     : hdrControl.factoryProfiles
+ readonly property int factoryActive: {
+  if (window.isDemo) return 0
+  if (source !== "ICC") return -1
+  for (let i = 0; i < factory.length; ++i) if (factory[i].name === hdrControl.activeIcc) return i
+  return -1
+ }
+ readonly property real extraY: factory.length ? 96 : 0
+ Rectangle {
+  visible: colourCard.factory.length > 0
+  anchors.right: parent.right; anchors.rightMargin: 20; y: 18
+  width: factoryBadge.implicitWidth + 24; height: 28; radius: 14
+  color: window.selection
+  Txt { id: factoryBadge; anchors.centerIn: parent; text: "Factory calibrated"; font.pixelSize: 12; font.weight: Font.DemiBold }
+ }
  Small {
-  x: 24; y: 58; width: parent.width-48; wrapMode: Text.WordWrap
-  text: colourCard.source === "ICC" ? hdrControl.activeIcc : colourCard.source === "EDID" ? "Panel EDID" :
-        colourCard.source || "Internal panel profile unavailable"
+  x: 24; y: 56; width: parent.width-48; elide: Text.ElideRight
+  text: colourCard.factoryActive >= 0
+        ? "Lenovo · " + colourCard.factory[colourCard.factoryActive].label + " · ΔE " + colourCard.factory[colourCard.factoryActive].deltaE + " average, measured on this panel"
+        : colourCard.source === "ICC" ? hdrControl.activeIcc : colourCard.source === "EDID" ? "Panel EDID"
+        : colourCard.source === "sRGB" ? "KDE sRGB" : colourCard.source || "Internal panel profile unavailable"
+ }
+ Grid {
+  id: factoryGrid
+  x: 24; y: 82; width: parent.width-48; columns: 4; spacing: 6
+  visible: colourCard.factory.length > 0
+  Repeater {
+   model: colourCard.factory
+   Chip {
+    required property var modelData
+    required property int index
+    width: (factoryGrid.width - 3 * factoryGrid.spacing) / 4; height: 38; fitText: true
+    text: modelData.label
+    showSelectionMark: true
+    selected: colourCard.factoryActive === index
+    available: colourCard.canChange && !selected
+    Accessible.name: "Lenovo factory " + modelData.label + ", delta E " + modelData.deltaE
+    onClicked: hdrControl.applyIcc(modelData.url)
+   }
+  }
+  Chip {
+   width: (factoryGrid.width - 3 * factoryGrid.spacing) / 4; height: 38; fitText: true
+   text: "Off"; showSelectionMark: true
+   selected: colourCard.source === "sRGB" && !window.isDemo
+   available: colourCard.canChange && !selected
+   Accessible.name: "Factory profile off, KDE sRGB"
+   onClicked: hdrControl.setColourSource("sRGB")
+  }
  }
  Flow {
-  x: 24; y: 94; width: parent.width-48; spacing: 8
-  Chip { showSelectionMark: true; text: "sRGB"; available: colourCard.canChange; selected: colourCard.source === "sRGB"; onClicked: hdrControl.setColourSource("sRGB") }
+  x: 24; y: 82 + colourCard.extraY; width: parent.width-48; spacing: 8
+  Chip { visible: colourCard.factory.length === 0; showSelectionMark: true; text: "sRGB"; available: colourCard.canChange; selected: colourCard.source === "sRGB"; onClicked: hdrControl.setColourSource("sRGB") }
   Chip { showSelectionMark: true; text: "Panel EDID"; available: colourCard.canChange; selected: colourCard.source === "EDID"; onClicked: hdrControl.setColourSource("EDID") }
-  Chip { showSelectionMark: true; text: "Choose ICC…"; available: colourCard.canChange; selected: colourCard.source === "ICC"; onClicked: iccDialog.open() }
+  Chip { showSelectionMark: true; text: "Choose ICC…"; available: colourCard.canChange; selected: colourCard.source === "ICC" && colourCard.factoryActive < 0; onClicked: iccDialog.open() }
  }
  Picker {
-  x: 24; y: 195; width: parent.width-48
+  x: 24; y: colourCard.factory.length ? 226 : 140; width: parent.width-48
   objectName: "savedIccProfiles"
   Accessible.name: "Saved ICC profiles"
   model: hdrControl.savedProfiles
@@ -1716,9 +1770,10 @@ Card { x: 36; y: 92; width: panel.cw; height: 306; heading: "Colour"
   onActivated: index => hdrControl.applyIcc(valueAt(index))
  }
  Small {
-  x: 24; y: 248; width: parent.width-48; wrapMode: Text.WordWrap
+  x: 24; y: colourCard.factory.length ? 274 : 196; width: parent.width-48; wrapMode: Text.WordWrap; maximumLineCount: 2
   text: hdrControl.busy ? "Checking KDE settings…" : hdrControl.state === 1 ? "Switch to SDR to choose a colour profile" :
-        hdrControl.status || "Import a compatible Lenovo factory or calibration profile (.icc or .icm)."
+        hdrControl.status || (colourCard.factory.length ? "Applied by KDE, read back after every change."
+                              : "Import a compatible Lenovo factory or calibration profile (.icc or .icm).")
  }
  Dialogs.FileDialog {
   id: iccDialog
@@ -1771,6 +1826,25 @@ Small {
  text: hdrCard.hasFigures
        ? "Declared in the panel EDID" + (window.reading("Panel HDR transfer", "") ? " · " + window.reading("Panel HDR transfer") : "") + ". Not measured."
        : "Panel HDR values unavailable"
+}
+Picker {
+ id: hdrProfilePicker
+ objectName: "hdrProfile"
+ x: 186; y: hdrCard.hasFigures ? 288 : 220; width: parent.width - 210; height: 36
+ Accessible.name: "Colour profile used in HDR"
+ readonly property var entries: [{label: "HDR profile: panel EDID", value: "EDID", name: ""}].concat(
+     colourCard.factory.map(p => ({label: "HDR profile: Lenovo " + p.label, value: p.url ? p.url.toString() : "", name: p.name})))
+ model: entries
+ textRole: "label"
+ currentIndex: {
+  if (window.isDemo || hdrControl.hdrSource === "EDID") return 0
+  for (let i = 1; i < entries.length; ++i) if (entries[i].name === hdrControl.activeHdrIcc) return i
+  return -1
+ }
+ displayText: currentIndex >= 0 ? currentText : hdrControl.hdrSource === "ICC" ? "HDR profile: " + hdrControl.activeHdrIcc : "HDR profile unavailable"
+ enabled: !window.isDemo && !hdrControl.busy && hdrControl.hdrSource !== "" && !displayInfo.changeBusy
+ ToolTip.visible: hovered; ToolTip.text: "Used by KDE only while HDR is on"
+ onActivated: index => { if (index !== currentIndex) hdrControl.setHdrProfile(entries[index].value) }
 }
 Chip {
  x: 24; y: hdrCard.hasFigures ? 288 : 220; height: 36
@@ -1843,13 +1917,27 @@ Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading
   }
  }
  EqView {
-  x: 24; y: 242; width: parent.width-48; height: 196; preset: audioControl.preset
+  x: 24; y: 240; width: parent.width-48; height: 176; preset: audioControl.preset
   editable: !window.isDemo && !audioControl.busy && audioControl.preset === 4
  }
  Column {
-  x: 12; y: 450; width: parent.width-24; spacing: 2
+  x: 12; y: 426; width: parent.width-24; spacing: 2
+  ToggleRow {
+   objectName: "speakerCorrection"
+   width: parent.width; height: 54; raised: true
+   heading: "Lenovo speaker correction"
+   readonly property var tuning: audioControl.speakerTuning || ({})
+   detail: window.isDemo ? "Factory filter for the built-in speakers"
+           : !tuning.available ? "Factory tuning for this codec not found"
+           : reportedState === 1 ? "Built-in speakers only · input −" + tuning.attenuation + " dB, limiter −1 dB"
+           : "Factory filter for the built-in speakers"
+   reportedState: window.isDemo ? 0 : tuning.available ? (audioControl.speakerCorrection ? 1 : 0) : -1
+   actionable: !window.isDemo && tuning.available === true && audioControl.effectsAvailable && !audioControl.busy
+   activeHint: "Turn off the factory speaker filter"
+   onActivated: audioControl.setSpeakerCorrection(reportedState === 0)
+  }
   Setting {
-   width: parent.width; height: 58; raised: true; trailing: ""
+   width: parent.width; height: 54; raised: true; trailing: ""
    heading: "Headroom"
    readonly property bool custom: audioControl.preset === 4
    readonly property real peak: custom ? audioControl.peakFor(audioControl.customGains)
@@ -1861,14 +1949,14 @@ Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading
            : "No Ananke preset loaded"
   }
   ToggleRow {
-   width: parent.width; height: 58; raised: true; heading: "Mute output"
+   width: parent.width; height: 54; raised: true; heading: "Mute output"
    detail: "PipeWire"
    reportedState: audioControl.volume < 0 ? -1 : audioControl.muted ? 1 : 0
    actionable: !window.isDemo && !audioControl.busy && reportedState >= 0
    onActivated: audioControl.toggleMute()
   }
   Setting {
-   width: parent.width; height: 58; raised: true; trailing: ""
+   width: parent.width; height: 54; raised: true; trailing: ""
    heading: "Easy Effects"
    detail: audioControl.status || (audioControl.effectsAvailable ? "Presets replace the output chain" : "Easy Effects unavailable")
    reserve: 110

@@ -235,6 +235,17 @@ class HdrPreview(QObject):
     def activeIcc(self): return ""
     @Property("QVariantList", constant=True)
     def savedProfiles(self): return []
+    @Property("QVariantList", constant=True)
+    def factoryProfiles(self):
+        modes = [("sRGB","sRGB","0.18"),("DisplayP3","Display P3","0.18"),("DCIP3","DCI-P3","0.23"),("AdobeRGB","Adobe RGB","0.27"),
+                 ("REC709","Rec. 709","0.33"),("Native","Native","0.43"),("Default","Default","0.41")]
+        return [{"key": k, "label": l, "name": "TPLCD_4245_" + k, "deltaE": d, "url": "file:///preview/TPLCD_4245_" + k + ".icm"} for k, l, d in modes]
+    @Property(str, constant=True)
+    def hdrSource(self): return "EDID"
+    @Property(str, constant=True)
+    def activeHdrIcc(self): return ""
+    @Slot(str)
+    def setHdrProfile(self, value): pass
     @Property(int, constant=True)
     def state(self): return 0
     @Property(bool, constant=True)
@@ -259,6 +270,12 @@ class AudioPreview(QObject):
     def presetPeaks(self): return [0.0, 2.37, 2.33, 2.35]
     @Property(int, constant=True)
     def inputGain(self): return -3
+    @Property("QVariantMap", constant=True)
+    def speakerTuning(self): return {"available": True, "note": "Laptop / Lenovo / Legion5-15AHP10 / v02", "attenuation": 12}
+    @Property(bool, constant=True)
+    def speakerCorrection(self): return True
+    @Slot(bool)
+    def setSpeakerCorrection(self, enabled): pass
     @Property("QVariantList", constant=True)
     def customGains(self): return [3, 2, 0, -1, 0, 0, 1, 3, 2, 0]
     @Slot(int, int)
