@@ -511,3 +511,12 @@ Release 10 installata e verificata con `rpm -V`. La chiamata D-Bus
 dall’utente normale ha confermato slot 1 e luminosità 9.
 L’utente ha confermato l’aggiornamento in Keyboard. Il monitor D-Bus
 ha registrato gli slot 1 → 2 → 3 → 4 → 5 → 6 → 1, sempre a 9/9.
+
+
+## Ultimo blocco chiuso: parità grafica dei controlli — 15 novembre 2026
+
+Interruttori, cursori, barre ondulate, indicatore batteria, righe raggruppate,
+spunte di selezione e menu a tendina riportati allo stile Windows. Dettaglio in
+docs/STATUS.md. Solo build locale: RPM 24 resta installato, release 25 da
+generare quando l'utente approva l'aspetto. Prossimi passi grafici in
+docs/UI_REFERENCE.md, sezione Controlli condivisi.

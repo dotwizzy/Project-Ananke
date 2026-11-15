@@ -108,6 +108,9 @@ ApplicationWindow {
  readonly property color accent: tones.accent
  readonly property color primaryInk: tones.primaryInk
  readonly property color selection: tones.selection
+ readonly property color track: tones.track
+ readonly property color outline: tones.outline
+ readonly property color outlineVariant: tones.outlineVariant
  readonly property var snapshotData: backend.snapshot
  readonly property var readings: snapshotData.readings || []
  readonly property bool isDemo: snapshotData.mode === "demo"
@@ -202,8 +205,8 @@ ApplicationWindow {
   high: window.isDemo ? demoMax + " " + unit : limits ? limits.maximum + " " + limits.unit : ""
   fraction: window.isDemo ? (demoValue-demoMin)/(demoMax-demoMin)
             : limits && limits.current !== null ? (shown-limits.minimum)/(limits.maximum-limits.minimum) : -1
-  Slider {
-   y: 29; width: parent.width
+  ESlider {
+   y: 32; width: parent.width
    visible: firmwareMeter.editable
    enabled: !performanceControl.busy
    from: firmwareMeter.limits?.minimum ?? 0
@@ -238,7 +241,9 @@ ApplicationWindow {
     refresh: '<path d="M3 9a9 9 0 1 1 2 9M3 4V9H8"/>',
     touchpad: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15H21M12 15V19"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/>',
-    plus: '<path d="M4 12H20M12 4V20"/>'
+    plus: '<path d="M4 12H20M12 4V20"/>',
+    check: '<path d="M5 12.5L10 17.5L19 7"/>',
+    down: '<path d="M6 9L12 15L18 9"/>'
    };
    let body=(paths[glyph] || paths.chip).replace(/INK/g,inkColor.toString());
    return "data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="'+inkColor+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+body+'</svg>');
@@ -273,7 +278,7 @@ ApplicationWindow {
   id: options
   property var items: []; property int selected: -1
   property bool interactive: false
-  property bool showSelectionMark: false
+  property bool showSelectionMark: true
   property real buttonWidth: 0
   signal chosen(int index)
   spacing: 8
@@ -313,15 +318,26 @@ ApplicationWindow {
    }
   }
  }
+ // Pixel.cs ListRow: rows of a group touch with a thin gap and only the
+ // group's outer corners are fully rounded. Raised rows sit on a tile, the
+ // others on the card colour; a row that opens a page lightens on hover.
  component Setting: Rectangle {
+  id: settingRow
   property string heading: ""; property string detail: window.pending
   property string trailing: "—"; property int destination: -1
+  property bool raised: false
+  readonly property bool groupFirst: Positioner.index < 0 || Positioner.isFirstItem
+  readonly property bool groupLast: Positioner.index < 0 || Positioner.isLastItem
+  readonly property bool hot: rowArea.containsMouse && destination >= 0
   signal activated()
-  height: 70; radius: 5; color: window.card
-  Txt { x: 22; y: 14; height: 24; width: parent.width-120; text: parent.heading }
-  Small { x: 22; y: 38; width: parent.width-100; height: 20; text: parent.detail }
-  Txt { anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter; text: parent.destination>=0 ? "›" : parent.trailing; font.pixelSize: parent.destination>=0 ? 28 : 15 }
-  MouseArea { anchors.fill: parent; enabled: parent.destination>=0; cursorShape: Qt.PointingHandCursor; onClicked: window.currentPage=parent.destination }
+  height: 70
+  topLeftRadius: groupFirst ? 24 : 4; topRightRadius: topLeftRadius
+  bottomLeftRadius: groupLast ? 24 : 4; bottomRightRadius: bottomLeftRadius
+  color: raised ? (hot ? window.track : window.tile) : (hot ? window.tile : window.card)
+  Txt { x: 22; y: Math.round(parent.height/2) - 22; height: 24; width: parent.width-120; text: parent.heading }
+  Small { x: 22; y: Math.round(parent.height/2) + 2; width: parent.width-Math.max(100, trailingText.implicitWidth+66); height: 20; text: parent.detail }
+  Txt { id: trailingText; anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter; text: parent.destination>=0 ? "›" : parent.trailing; font.pixelSize: parent.destination>=0 ? 28 : 15 }
+  MouseArea { id: rowArea; anchors.fill: parent; enabled: parent.destination>=0; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: window.currentPage=parent.destination }
  }
  component ToggleRow: Setting {
   id: toggleRow
@@ -332,27 +348,20 @@ ApplicationWindow {
   trailing: ""
   Button {
    objectName: toggleRow.controlName
-   width: 50; height: 30
+   width: 52; height: 32
+   padding: 0
    anchors.right: parent.right; anchors.rightMargin: 22
    anchors.verticalCenter: parent.verticalCenter
    enabled: toggleRow.actionable
-   Accessible.name: toggleRow.heading + (toggleRow.reportedState === 1 ? " on" : " off")
+   Accessible.name: toggleRow.heading + (toggleRow.reportedState === 1 ? " on" : toggleRow.reportedState === 0 ? " off" : " unavailable")
    ToolTip.visible: hovered && enabled
    ToolTip.text: toggleRow.reportedState === 1 ? toggleRow.activeHint : "Enable " + toggleRow.heading.toLowerCase()
-   background: Rectangle {
-    radius: 15
-    color: toggleRow.reportedState === 1 ? window.accent
-           : parent.hovered ? window.selection : window.tile
-    border.width: 2
-    border.color: parent.activeFocus ? window.accent : window.faint
-    opacity: toggleRow.reportedState < 0 ? 0.45 : 0.9
+   background: SwitchMark {
+    state: toggleRow.reportedState
+    hovered: parent.hovered && parent.enabled
+    focused: parent.activeFocus
    }
-   contentItem: Txt {
-    text: toggleRow.reportedState === 1 ? "✓" : toggleRow.reportedState === 0 ? "○" : "—"
-    color: toggleRow.reportedState === 1 ? window.primaryInk : window.ink
-    horizontalAlignment: Text.AlignHCenter
-    font.pixelSize: 16
-   }
+   contentItem: Item {}
    onClicked: toggleRow.activated()
   }
  }
@@ -370,13 +379,250 @@ ApplicationWindow {
    return actionable || backend.chargeBusy ? state : state + " · read only"
   }
  }
+ // The Material switch from Pixel.cs DrawSwitch: an outlined track with a
+ // small thumb when off, a filled track with a large thumb and a check when
+ // on. An unknown state is drawn as a faded off switch.
+ component SwitchMark: Item {
+  id: switchMark
+  property int state: -1
+  property bool hovered: false
+  property bool focused: false
+  readonly property bool on: state === 1
+  readonly property bool known: state >= 0
+  implicitWidth: 52; implicitHeight: 32
+  opacity: known ? 1 : 0.6
+  Rectangle {
+   anchors.fill: parent
+   radius: height / 2
+   color: switchMark.on ? window.accent : window.track
+   border.width: switchMark.on ? 0 : 2
+   border.color: switchMark.known ? window.outline : window.outlineVariant
+   Behavior on color { ColorAnimation { duration: 150 } }
+  }
+  Rectangle {
+   width: 40; height: 40; radius: 20
+   anchors.centerIn: thumb
+   color: window.ink
+   opacity: switchMark.hovered ? 0.08 : 0
+   Behavior on opacity { NumberAnimation { duration: 120 } }
+  }
+  Rectangle {
+   id: thumb
+   property real d: switchMark.on ? 24 : (switchMark.hovered ? 18 : 16)
+   Behavior on d { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+   width: d; height: d; radius: d / 2
+   x: switchMark.on ? switchMark.width - d - 4 : 8 - (d - 16) / 2
+   y: (switchMark.height - d) / 2
+   color: switchMark.on ? window.primaryInk : switchMark.known ? window.outline : window.outlineVariant
+   GlyphIcon {
+    anchors.centerIn: parent
+    width: 14; height: 14
+    glyph: "check"; inkColor: window.accent
+    opacity: switchMark.on ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: 120 } }
+   }
+  }
+  Rectangle {
+   anchors.fill: parent; anchors.margins: -3
+   radius: height / 2
+   color: "transparent"
+   border.width: 2; border.color: window.accent
+   visible: switchMark.focused
+  }
+ }
+ // The slider track from Pixel.cs ESlider: the active part, a gap, a thin
+ // vertical handle and the inactive part. A negative fraction means no value,
+ // so only the empty track is drawn.
+ component ETrack: Item {
+  id: track
+  property real fraction: -1
+  property bool active: true
+  property bool pressed: false
+  property bool focused: false
+  height: 40
+  readonly property bool known: fraction >= 0
+  readonly property real bar: pressed ? 2 : 4
+  readonly property real gap: 6
+  readonly property real thick: 16
+  readonly property real hx: known ? Math.max(bar / 2, Math.min(width - bar / 2, Math.min(1, fraction) * width)) : 0
+  readonly property color activeColor: active ? window.accent : window.outline
+  Rectangle {
+   visible: track.known && width > 0
+   y: (track.height - track.thick) / 2
+   width: track.hx - track.bar / 2 - track.gap; height: track.thick
+   topLeftRadius: track.thick / 2; bottomLeftRadius: track.thick / 2
+   topRightRadius: 2; bottomRightRadius: 2
+   color: track.activeColor
+  }
+  Rectangle {
+   readonly property real start: track.known ? track.hx + track.bar / 2 + track.gap : 0
+   visible: width > 0
+   x: start; y: (track.height - track.thick) / 2
+   width: track.width - start; height: track.thick
+   topLeftRadius: track.known ? 2 : track.thick / 2; bottomLeftRadius: topLeftRadius
+   topRightRadius: track.thick / 2; bottomRightRadius: track.thick / 2
+   color: window.track
+  }
+  Rectangle {
+   visible: track.known
+   x: track.hx - track.bar / 2
+   width: track.bar; height: track.height; radius: track.bar / 2
+   color: track.activeColor
+  }
+  Rectangle {
+   visible: track.known && track.focused
+   x: track.hx - 6; y: -3; width: 12; height: track.height + 6; radius: 6
+   color: "transparent"; border.width: 2; border.color: window.accent
+  }
+ }
+ component ESlider: Slider {
+  id: eslider
+  padding: 0
+  implicitHeight: 40
+  background: ETrack {
+   width: eslider.availableWidth
+   fraction: eslider.visualPosition
+   active: eslider.enabled
+   pressed: eslider.pressed
+   focused: eslider.activeFocus
+  }
+  handle: Item { width: 0; height: 0 }
+ }
+ // Pixel.cs BatteryGauge: a tall rounded cell that fills from the bottom,
+ // red when low on battery, with a bolt while charging.
+ component BatteryGauge: Rectangle {
+  id: gauge
+  property real percent: -1
+  property bool charging: false
+  readonly property bool known: percent >= 0 && percent <= 100
+  radius: 16; color: window.tile
+  Rectangle {
+   visible: gauge.known
+   width: parent.width
+   height: Math.max(parent.radius * 2, parent.height * Math.min(100, gauge.percent) / 100)
+   y: parent.height - height
+   radius: parent.radius
+   color: gauge.percent <= 15 && !gauge.charging ? (window.lightTheme ? "#ba1a1a" : "#ffb4ab") : window.accent
+  }
+  GlyphIcon {
+   visible: gauge.charging && gauge.known
+   anchors.centerIn: parent
+   glyph: "bolt"; inkColor: window.primaryInk
+  }
+ }
+ // Pixel.cs WavyBar: caption and value over a wavy line that runs as far
+ // as the fan speed, scaled to 4600 rpm as in MainWindow.cs, then a flat track.
+ component WavyBar: Item {
+  id: wavy
+  property string caption: ""
+  property string note: ""
+  property string rpm: "—"
+  readonly property real fraction: rpm === "—" || rpm === "" || isNaN(Number(rpm)) ? -1 : Number(rpm) / 4600
+  height: 44
+  Accessible.name: caption + " " + valueText.text
+  Row {
+   spacing: 6; height: 20
+   Txt { height: 20; text: wavy.caption; color: window.faint; font.pixelSize: 14 }
+   Small { height: 20; text: wavy.note ? "· " + wavy.note : ""; visible: text.length > 0 }
+  }
+  Txt { id: valueText; anchors.right: parent.right; height: 20; text: window.withUnit(wavy.rpm, "rpm"); font.pixelSize: 14; font.weight: Font.DemiBold }
+  Canvas {
+   id: waveCanvas
+   y: 26; width: parent.width; height: 16
+   readonly property color waveColor: window.accent
+   readonly property color trackColor: window.track
+   onWaveColorChanged: requestPaint()
+   onTrackColorChanged: requestPaint()
+   onWidthChanged: requestPaint()
+   Connections { target: wavy; function onFractionChanged() { waveCanvas.requestPaint() } }
+   onPaint: {
+    const ctx = getContext("2d")
+    ctx.reset()
+    const y = height / 2, amp = 3, wave = 9
+    const end = wavy.fraction < 0 ? 0 : Math.max(6, Math.min(1, wavy.fraction) * width)
+    ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = 4
+    if (end + 8 < width) {
+     ctx.strokeStyle = trackColor
+     ctx.beginPath(); ctx.moveTo(end + 8, y); ctx.lineTo(width - 2, y); ctx.stroke()
+    }
+    if (end > 0) {
+     ctx.strokeStyle = waveColor
+     ctx.beginPath()
+     for (let x = 2; x <= end; x += 1.5) {
+      const py = y + Math.sin(x / wave * Math.PI) * amp
+      if (x === 2) ctx.moveTo(x, py); else ctx.lineTo(x, py)
+     }
+     ctx.stroke()
+    }
+   }
+  }
+ }
+ // A drop-down list in the program's own colours instead of the Basic
+ // style's light box: a tonal pill with a chevron and a rounded popup.
+ component Picker: ComboBox {
+  id: picker
+  implicitHeight: 40
+  leftPadding: 16; rightPadding: 44
+  font.pixelSize: 14
+  background: Rectangle {
+   radius: height / 2
+   color: picker.hovered && picker.enabled ? window.selection : window.tile
+   border.width: picker.activeFocus ? 2 : 0; border.color: window.accent
+   opacity: picker.enabled ? 1 : 0.6
+  }
+  contentItem: Txt {
+   text: picker.displayText
+   font.pixelSize: 14
+   color: picker.enabled ? window.ink : window.faint
+  }
+  indicator: GlyphIcon {
+   x: picker.width - width - 16; y: (picker.height - height) / 2
+   width: 18; height: 18; glyph: "down"
+   inkColor: picker.enabled ? window.ink : window.faint
+   rotation: picker.popup.visible ? 180 : 0
+   Behavior on rotation { NumberAnimation { duration: 120 } }
+  }
+  delegate: ItemDelegate {
+   required property int index
+   width: ListView.view ? ListView.view.width : picker.width
+   height: 40
+   text: picker.textAt(index)
+   highlighted: picker.highlightedIndex === index
+   background: Rectangle {
+    radius: 12
+    color: parent.highlighted ? window.selection : parent.hovered ? window.tile : "transparent"
+   }
+   contentItem: Txt {
+    text: (picker.currentIndex === parent.index ? "✓  " : "") + parent.text
+    font.pixelSize: 14
+    leftPadding: 4
+   }
+  }
+  popup: Popup {
+   y: picker.height + 4
+   width: Math.max(picker.width, 180)
+   implicitHeight: Math.min(contentItem.implicitHeight + 12, 320)
+   padding: 6
+   contentItem: ListView {
+    clip: true
+    implicitHeight: contentHeight
+    model: picker.popup.visible ? picker.delegateModel : null
+    currentIndex: picker.highlightedIndex
+    ScrollIndicator.vertical: ScrollIndicator {}
+   }
+   background: Rectangle {
+    radius: 16; color: window.card
+    border.width: 1; border.color: window.outlineVariant
+   }
+  }
+ }
  component Meter: Item {
   property bool showBar: true
   property string heading: ""; property string value: "—"; property real fraction: -1; property string low: ""; property string high: ""
   height: 96
   Txt { y: 0; width: parent.width-80; text: parent.heading }
   Txt { anchors.right: parent.right; text: parent.value }
-  Rectangle { y: 44; width: parent.width; height: 16; radius: 8; visible: parent.showBar; color: window.tile; Rectangle { width: parent.width*Math.max(0,parent.parent.fraction); height: 16; radius: 8; color: window.accent; visible: parent.parent.fraction>=0 } }
+  ETrack { y: 32; width: parent.width; visible: parent.showBar; fraction: parent.fraction }
   Small { y: 75; text: parent.low }
   Small { y: 75; anchors.right: parent.right; text: parent.high }
  }
@@ -480,9 +726,15 @@ ApplicationWindow {
      padding: 0; Accessible.name: modelData; onClicked: window.currentPage=index
     }
    }
-   Button { x: 12; y: parent.height-68; width: 288; height: 56; text: "▦     About this machine"
-    background: Rectangle { radius: 28; color: parent.hovered ? window.tile : "transparent" }
-    contentItem: Txt { text: parent.text; leftPadding: 20 }
+   Button { x: 12; y: parent.height-76; width: 288; height: 64; text: "About this machine"
+    padding: 0; Accessible.name: text
+    background: Rectangle { radius: 32; antialiasing: true; color: parent.hovered ? window.tile : "transparent"; border.width: parent.activeFocus ? 2 : 0; border.color: window.accent }
+    contentItem: Item {
+     Rectangle { x: 14; y: 14; width: 36; height: 36; radius: 18; color: window.tile
+      GlyphIcon { anchors.centerIn: parent; width: 18; height: 18; glyph: "chip"; inkColor: window.faint }
+     }
+     Txt { x: 66; y: 0; width: 214; height: 64; text: "About this machine" }
+    }
     onClicked: about.open()
    }
   }
@@ -527,7 +779,8 @@ ApplicationWindow {
     Column { x: 36; y: 440; width: panel.iw; spacing: 2
      Setting { width: parent.width; heading: "Graphics mode"; detail: window.isDemo ? "Hybrid · AMD Radeon 780M" : window.graphicsSummary; destination: 4 }
      Setting { width: parent.width; heading: "Power limits"; detail: window.isDemo ? "CPU sustained 65 W · RTX cTGP 60 W" : window.firmwarePowerSummary; destination: 1 }
-     Setting { width: parent.width; heading: "Power draw"; detail: "AMD SoC " + window.socPower + " · RTX " + window.nvidiaPower + " · Battery " + window.batteryPower; trailing: "" }
+     Setting { width: parent.width; heading: "Power draw"; detail: "Measured by the AMD SoC (CPU included), the RTX and the battery"
+               trailing: "SoC " + window.socPower + " · RTX " + window.nvidiaPower + " · Battery " + window.batteryPower }
      Setting { width: parent.width; heading: "Battery"; detail: window.powerLabel+" · "+window.battery+"% · "+window.batteryDetail; destination: 4 }
     }
    }
@@ -592,6 +845,7 @@ ApplicationWindow {
        required property var modelData
        width: (panel.iw-32)/5; height: 56; text: modelData.name
        selected: window.profileName === modelData.name
+       showSelectionMark: true
        available: performancePage.canSelect(modelData)
        onClicked: performancePage.select(modelData)
       }
@@ -740,8 +994,9 @@ ApplicationWindow {
      Small { x: 24; y: parent.height-65; width: parent.width-48; text: "Firmware curve editing unavailable on this driver" }
     }
     Card { x: 48+panel.iw*0.63; y: 92; width: panel.iw*0.37-12; height: 164; heading: "Right now"
-     Setting { x: 4; y: 50; width: parent.width-8; height: 55; heading: "CPU fan"; detail: fansPage.targetText(1); trailing: window.withUnit(window.fan,"rpm") }
-     Setting { x: 4; y: 104; width: parent.width-8; height: 55; heading: "GPU fan"; detail: fansPage.targetText(2); trailing: window.withUnit(window.isDemo ? "0" : window.reading("lenovo_wmi_other / fan2_input"),"rpm") }
+     WavyBar { x: 24; y: 58; width: parent.width-48; caption: "CPU fan"; note: fansPage.targetText(1); rpm: window.fan }
+     WavyBar { x: 24; y: 108; width: parent.width-48; caption: "GPU fan"; note: fansPage.targetText(2)
+               rpm: window.isDemo ? "0" : window.reading("lenovo_wmi_other / fan2_input") }
     }
     Column { x: 48+panel.iw*0.63; y: 268; width: panel.iw*0.37-12; spacing: 2
      ToggleRow {
@@ -758,7 +1013,7 @@ ApplicationWindow {
       actionable: reportedState === 1 || (window.canForceFans && performanceControl.fanMode === 0)
       onActivated: window.useFanMode(30)
      }
-     Small { width: parent.width; wrapMode: Text.WordWrap; text: performanceControl.status }
+     Small { width: parent.width; wrapMode: Text.WordWrap; text: performanceControl.status; visible: text.length > 0 }
     }
    }
 
@@ -966,6 +1221,7 @@ ApplicationWindow {
        Small { text: "Direction"; anchors.verticalCenter: parent.verticalCenter }
        Options {
         x: 83; items: ["←","→","↑","↓"]; buttonWidth: Math.min(54, (parent.width-109)/4)
+        showSelectionMark: false
         interactive: Lighting.hasDirection(keyboardPage.effect)
         selected: interactive ? keyboardPage.direction : -1
         onChosen: index => keyboardPage.direction = index
@@ -1081,7 +1337,7 @@ Column {
  }
 }
 Chip {
- x: 24; y: 251; text: "Steam GPU options"
+ anchors.right: parent.right; anchors.rightMargin: 20; y: 14; height: 36; text: "Steam GPU options"
  available: window.isDemo || window.graphicsDevices.some(device => device.option)
  onClicked: {
   steamGpu.deviceIndex = 0
@@ -1103,7 +1359,7 @@ Dialog {
  ] : window.graphicsDevices.filter(device => device.option)
  contentItem: ColumnLayout {
   spacing: 12
-  ComboBox {
+  Picker {
    Layout.fillWidth: true
    Accessible.name: "Graphics device"
    model: steamGpu.devices
@@ -1184,10 +1440,10 @@ Item {
   text: slider.pressed ? Math.round(slider.value) + "%" : brightnessRow.level >= 0 ? brightnessRow.level + "%" :
         brightnessRow.rawLevel !== "—" ? brightnessRow.rawLevel + "%" : "—"
  }
- Slider {
+ ESlider {
   id: slider
   objectName: "screenBrightnessControl"
-  y: 23; width: parent.width
+  y: 28; width: parent.width
   from: 5; to: 100; stepSize: 1
   visible: parent.level >= 0
   enabled: !window.isDemo && !screenBrightness.busy
@@ -1214,10 +1470,15 @@ Item {
 }
 }
 Card { x: 36; y: 400; width: panel.cw; height: panel.height-428; heading: "Battery"
-Txt { x: 24; y: 64; text: window.battery+"%"; font.pixelSize: 46; color: window.accent }
-Small { x: 24; y: 125; width: parent.width-48; text: window.powerLabel+" · "+window.reading("Stato batteria")+" · "+window.batteryPower }
-Small { x: 24; y: 151; width: parent.width-48; text: window.batteryDetail }
-Small { x: 24; y: 174; width: parent.width-48; text: backend.chargeStatus }
+BatteryGauge {
+ x: 24; y: 62; width: 54; height: 88
+ percent: Number(window.battery)
+ charging: window.isDemo || window.reading("Stato batteria") === "Charging"
+}
+Txt { x: 98; y: 66; text: window.battery+"%"; font.pixelSize: 46 }
+Small { x: 98; y: 122; width: parent.width-122; text: [window.powerLabel, window.reading("Stato batteria"), window.batteryPower].filter(part => part && part !== "—").join(" · ") }
+Small { x: 24; y: 156; width: parent.width-48; text: window.batteryDetail }
+Small { x: 24; y: 176; width: parent.width-48; text: backend.chargeStatus }
 ChargeModeRow {
  x: 12; y: 196; width: parent.width-24; height: 60
  heading: "Conservation"
@@ -1261,11 +1522,11 @@ Card { x: 36; y: 92; width: panel.cw; height: 306; heading: "Colour"
  }
  Flow {
   x: 24; y: 94; width: parent.width-48; spacing: 8
-  Chip { text: "sRGB"; available: colourCard.canChange; selected: colourCard.source === "sRGB"; onClicked: hdrControl.setColourSource("sRGB") }
-  Chip { text: "Panel EDID"; available: colourCard.canChange; selected: colourCard.source === "EDID"; onClicked: hdrControl.setColourSource("EDID") }
-  Chip { text: "Choose ICC…"; available: colourCard.canChange; selected: colourCard.source === "ICC"; onClicked: iccDialog.open() }
+  Chip { showSelectionMark: true; text: "sRGB"; available: colourCard.canChange; selected: colourCard.source === "sRGB"; onClicked: hdrControl.setColourSource("sRGB") }
+  Chip { showSelectionMark: true; text: "Panel EDID"; available: colourCard.canChange; selected: colourCard.source === "EDID"; onClicked: hdrControl.setColourSource("EDID") }
+  Chip { showSelectionMark: true; text: "Choose ICC…"; available: colourCard.canChange; selected: colourCard.source === "ICC"; onClicked: iccDialog.open() }
  }
- ComboBox {
+ Picker {
   x: 24; y: 195; width: parent.width-48
   objectName: "savedIccProfiles"
   Accessible.name: "Saved ICC profiles"
@@ -1300,7 +1561,7 @@ ToggleRow {
 ToggleRow { x: 12; y: 120; width: parent.width-24; height: 60; heading: "Auto HDR" }Small { x: 24; y: 208; text: "Panel values and calibration not verified" }
 }
 Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading: "Audio by Harman"
- ComboBox {
+ Picker {
   id: audioOutputs
   objectName: "audioOutputs"
   x: 24; y: 55; width: parent.width-48; height: 40
@@ -1322,9 +1583,9 @@ Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading
   x: 24; y: 105; width: parent.width-48; height: 92
   Txt { text: "Volume" }
   Txt { anchors.right: parent.right; text: audioControl.volume >= 0 ? audioControl.volume + "%" : "—" }
-  Slider {
+  ESlider {
    id: volumeSlider
-   y: 29; width: parent.width
+   y: 32; width: parent.width
    from: 0; to: 100; stepSize: 1; snapMode: Slider.SnapAlways
    enabled: !window.isDemo && !audioControl.busy && audioControl.volume >= 0
    Accessible.name: "Output volume"
@@ -1438,7 +1699,7 @@ Item {
      model: ["Fluid Motion Frames", "Super Resolution", "Anti-Lag", "Chill", "Boost", "Image Sharpening", "Frame rate target"]
      ToggleRow {
       required property string modelData
-      width: parent.width; height: 56; heading: modelData; detail: radeonPage.unavailable
+      width: parent.width; height: 56; raised: true; heading: modelData; detail: radeonPage.unavailable
      }
     }
    }
@@ -1522,12 +1783,12 @@ Item {
     x: 12; y: 60; width: parent.width-24; spacing: 2
     Repeater {
      model: ["Virtual Super Resolution", "GPU scaling", "Integer scaling"]
-     ToggleRow { required property string modelData; width: parent.width; height: 56; heading: modelData; detail: radeonPage.unavailable }
+     ToggleRow { required property string modelData; width: parent.width; raised: true; height: 56; heading: modelData; detail: radeonPage.unavailable }
     }
     Setting { width: parent.width; height: 56; heading: "Adaptive sync (VRR)"; detail: radeonPage.vrrLabel; trailing: "" }
    }
    RadeonChoices { x: 24; y: 302; width: parent.width-48; label: "Scaling mode"; names: ["Keep aspect", "Full panel", "Centred"] }
-   ToggleRow { x: 12; y: 374; width: parent.width-24; height: 56; heading: "Video Super Resolution"; detail: radeonPage.unavailable }
+   ToggleRow { x: 12; y: 374; width: parent.width-24; raised: true; height: 56; heading: "Video Super Resolution"; detail: radeonPage.unavailable }
    Setting {
     x: 12; y: 427; width: parent.width-24; height: 62; heading: "Refresh rate"
     detail: window.panelResolution ? window.panelResolution + " · " + window.panelRefresh : "Internal panel unavailable"
@@ -1545,12 +1806,12 @@ Item {
    RadeonChoices { x: 24; y: 58; width: parent.width-48; label: "Mode"; names: ["Use app", "Enhance app", "Override app"] }
    RadeonChoices { x: 24; y: 140; width: parent.width-48; label: "Method"; names: ["Multisampling", "Adaptive", "Supersampling"] }
    RadeonChoices { x: 24; y: 222; width: parent.width-48; label: "Level"; names: ["2×", "2× EQ", "4×", "4× EQ", "8×", "8× EQ"]; columns: 4 }
-   ToggleRow { x: 12; y: 344; width: parent.width-24; height: 60; heading: "Morphological AA"; detail: radeonPage.unavailable }
+   ToggleRow { x: 12; y: 344; width: parent.width-24; raised: true; height: 60; heading: "Morphological AA"; detail: radeonPage.unavailable }
   }
   Card {
    x: 36; y: 520; width: panel.cw; height: 184; heading: "Surfaces and OpenGL"
-   ToggleRow { x: 12; y: 58; width: parent.width-24; height: 56; heading: "Surface format optimization"; detail: radeonPage.unavailable }
-   ToggleRow { x: 12; y: 116; width: parent.width-24; height: 56; heading: "OpenGL triple buffering"; detail: radeonPage.unavailable }
+   ToggleRow { x: 12; y: 58; width: parent.width-24; raised: true; height: 56; heading: "Surface format optimization"; detail: radeonPage.unavailable }
+   ToggleRow { x: 12; y: 116; width: parent.width-24; raised: true; height: 56; heading: "OpenGL triple buffering"; detail: radeonPage.unavailable }
   }
   Card {
    x: 48+panel.cw; y: 92; width: panel.cw; height: 288; heading: "Texture filtering"
@@ -1617,7 +1878,7 @@ Item {
     Accessible.name: "Frame rate limit"
     onValueChanged: copyOption.text = "Copy"
    }
-   ComboBox {
+   Picker {
     id: filterLevel
     visible: !steamGraphics.fps
     Accessible.name: "Anisotropic level"
@@ -1774,7 +2035,7 @@ Item {
     spacing: 2
     ToggleRow {
      width: parent.width; height: 64
-     color: window.tile
+     raised: true
      heading: "Start Ananke at login"
      detail: desktop.startupStatus || "Open in the system tray"
      reportedState: desktop.startup ? 1 : 0
@@ -1789,7 +2050,7 @@ Item {
      ToggleRow {
       required property var modelData
       width: parent.width; height: 64
-      color: window.tile
+      raised: true
       heading: modelData.name
       detail: modelData.state < 0 ? "Controlled by the session" : modelData.user ? "This user" : "System entry"
       reportedState: modelData.state
@@ -1814,7 +2075,7 @@ Item {
   }
   Setting {
    x: 12; y: 94; width: parent.width-24
-   color: window.tile; radius: 22
+   raised: true
    heading: rtxCard.runtime === "suspended" ? "Nothing" : "Runtime power"
    detail: rtxCard.runtime === "suspended" ? "The RTX is asleep"
            : rtxCard.runtime === "active" ? "The RTX is active" : rtxCard.runtime || "RTX status unavailable"
@@ -1837,7 +2098,7 @@ Item {
      Setting {
       required property var modelData
       width: parent.width; height: 62
-      color: window.tile
+      raised: true
       heading: modelData.name
       detail: "PID " + modelData.pid
       trailing: ""
@@ -2015,7 +2276,7 @@ Item {
      selectByMouse: true
      maximumLength: 120
     }
-    ComboBox { id: gameProfile; Layout.preferredWidth: 137; model: gameRulesDialog.labels; Accessible.name: "Game power profile" }
+    Picker { id: gameProfile; Layout.preferredWidth: 137; model: gameRulesDialog.labels; Accessible.name: "Game power profile" }
     Chip {
      text: "Save"; selected: true
      available: !window.isDemo && gameExecutable.text.trim().length > 0

@@ -40,6 +40,8 @@ function scheme(seed, light) {
         card:tone(h,4,light?94:12), tile:tone(h,4,light?92:17),
         ink:tone(h,4,light?10:90), faint:tone(h,8,light?30:80),
         accent:tone(h,p,light?40:80), primaryInk:tone(h,p,light?100:20),
-        selection:tone(h,p,light?90:30)
+        selection:tone(h,p,light?90:30),
+        track:tone(h,4,light?90:22), outline:tone(h,8,light?50:60),
+        outlineVariant:tone(h,8,light?80:30)
     };
 }

@@ -1,6 +1,6 @@
 Name:           ananke-linux
 Version:        0.1.0
-Release:        24%{?dist}
+Release:        25%{?dist}
 Summary:        Ananke Linux diagnostic preview for Lenovo Legion
 # Private local package. No public redistribution license has been selected.
 License:        LicenseRef-Proprietary
@@ -71,6 +71,10 @@ ctest --test-dir %{_vpath_builddir} --output-on-failure
 %{_datadir}/polkit-1/actions/io.github.dotwizzy.ananke-linux.policy
 
 %changelog
+* Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-25
+- Port the Windows switch, slider, wavy fan bar, battery gauge and grouped rows.
+- Theme drop-down lists and mark selected choices as in the Windows release.
+
 * Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-24
 - Plot fan RPM and temperature history and display measured power and firmware limits.
 - Use the Wayland overlay layer for the in-game telemetry window.

@@ -694,3 +694,33 @@ Nel log Wayland sono stati confermati layer Overlay, interazione
 tastiera disabilitata e regione di input vuota.
 RPM 24 installato e verificato. Passati nove CTest, 22 test Python
 e 24 rendering QML per ciascuna delle due dimensioni collaudate.
+
+## Parità grafica dei controlli condivisi — build locale, 15 novembre 2026
+
+Confronto pagina per pagina con `docs/references/windows-release` e porting
+dei controlli disegnati in `Pixel.cs` (baseline Windows in sola lettura):
+
+- Interruttori: `SwitchMark` riprende `ListRow.DrawSwitch`, 52×32, traccia
+  delineata con pallino da 16 px quando spento, traccia piena con pallino da
+  24 px e spunta quando acceso. Stato sconosciuto disegnato attenuato.
+  Sostituisce i glifi ✓/○/— in tutte le `ToggleRow`.
+- Cursori: `ETrack`/`ESlider` riprendono `ESlider`, con parte attiva, spazio,
+  maniglia verticale 4×40 e parte inattiva. Usati da Performance, Radeon,
+  luminosità schermo e volume.
+- Fans: `WavyBar` nel riquadro Right now, scala 4600 rpm come `MainWindow.cs`;
+  corretto il ritaglio della seconda riga.
+- Display & battery: `BatteryGauge` accanto alla percentuale, rosso sotto il
+  15% a batteria, fulmine solo con stato `Charging`. Steam GPU options spostato
+  accanto al titolo: copriva la riga Offload GPU.
+- Righe raggruppate come `ListRow`: angoli 24/4 secondo la posizione nella
+  colonna; righe `Raised` su Radeon e Apps come in Windows.
+- Spunta sulle scelte selezionate dove Windows la mostra; menu a tendina
+  `Picker` nei colori del tema al posto del riquadro chiaro dello stile Basic.
+- Voce About this machine con icona circolare; Overview mostra la potenza
+  misurata a destra della riga Power draw.
+
+Ruoli `track`, `outline` e `outlineVariant` aggiunti a `qml/Theme.js` con i toni
+di `Theme.cs`. Verifiche: nove CTest, 22 test Python, dodici transizioni tema e
+24 rendering demo e live a 1280×800 e 1024×640 senza errori QML. Demo della
+build locale aperta su Fans. RPM non ancora rigenerato; nessuna scrittura
+hardware coinvolta.

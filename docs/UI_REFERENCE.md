@@ -68,3 +68,13 @@ Le sette risoluzioni PNG sono estratte dalla stessa icona. Il pannello
 rapido riprende Tray.cs, comprese le dimensioni e la comparsa animata.
 Plasma gestisce il menu del tray e KWin decide il posizionamento delle
 finestre Wayland.
+
+
+## Controlli condivisi — 15 novembre 2026
+
+Portati da `Pixel.cs`: interruttore Material (`DrawSwitch`), cursore `ESlider`,
+`WavyBar`, `BatteryGauge`, righe `ListRow` con angoli di gruppo e variante
+Raised. Restano da confrontare: font Segoe UI (fallback su Fedora), editor curva
+ventole (non esposto dal driver), selettore 60/165 Hz a chip nella pagina
+Display, scheda Sound con equalizzatore grafico e valori HDR del pannello,
+schede Radeon Screen/Advanced nel dettaglio.
