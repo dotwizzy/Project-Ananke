@@ -725,3 +725,5 @@ di `Theme.cs`. Verifiche: nove CTest, 22 test Python, dodici transizioni tema e
 build locale aperta su Fans. Nessuna scrittura hardware coinvolta.
 RPM 0.1.0-25 costruito con %check, digest verificati, anteprima DNF
 dell'aggiornamento dalla release 24 riuscita. Log in build/rpm-ui-parity/build.log.
+Release 25 installata, `rpm -V ananke-linux` passato, binari posseduti dall'RPM 25,
+servizi hardware e Spectrum attivi. Demo installata aperta su Fans.

@@ -521,5 +521,7 @@ docs/STATUS.md. L'utente ha approvato l'aspetto; corrette anche le descrizioni
 tagliate nelle righe da 56 px (testo centrato sull'altezza della riga).
 RPM `artifacts/ananke-linux-0.1.0-25.fc45.x86_64.rpm` costruito con %check
 (nove CTest), digest OK, SHA256 adiacente. Anteprima DNF: solo aggiornamento
-24 → 25. Installazione con sudo ancora da eseguire da parte dell'utente. Prossimi passi grafici in
+24 → 25. Release 25 installata tramite pkexec con autorizzazione dell'utente;
+`rpm -V ananke-linux` passato, servizi hardware e Spectrum attivi, demo
+installata aperta su Fans. Prossimi passi grafici in
 docs/UI_REFERENCE.md, sezione Controlli condivisi.
