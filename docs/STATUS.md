@@ -722,5 +722,6 @@ dei controlli disegnati in `Pixel.cs` (baseline Windows in sola lettura):
 Ruoli `track`, `outline` e `outlineVariant` aggiunti a `qml/Theme.js` con i toni
 di `Theme.cs`. Verifiche: nove CTest, 22 test Python, dodici transizioni tema e
 24 rendering demo e live a 1280×800 e 1024×640 senza errori QML. Demo della
-build locale aperta su Fans. RPM non ancora rigenerato; nessuna scrittura
-hardware coinvolta.
+build locale aperta su Fans. Nessuna scrittura hardware coinvolta.
+RPM 0.1.0-25 costruito con %check, digest verificati, anteprima DNF
+dell'aggiornamento dalla release 24 riuscita. Log in build/rpm-ui-parity/build.log.
