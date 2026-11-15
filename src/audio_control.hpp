@@ -26,6 +26,7 @@ class AudioControl final : public QObject {
     Q_PROPERTY(QVariantMap speakerTuning READ speakerTuning CONSTANT)
     Q_PROPERTY(int speakerMode READ speakerMode NOTIFY changed)
     Q_PROPERTY(QStringList speakerModes READ speakerModes CONSTANT)
+    Q_PROPERTY(bool speakerPaused READ speakerPaused NOTIFY changed)
 
 public:
     explicit AudioControl(bool demo);
@@ -53,6 +54,8 @@ public:
     // rebuilt Nahimic profile, as the loaded preset carries it.
     QVariantMap speakerTuning() const;
     int speakerMode() const { return mode_; }
+    // The speaker setting is kept, but another output is playing now.
+    bool speakerPaused() const { return paused_; }
     QStringList speakerModes() const;
     Q_INVOKABLE void setSpeakerMode(int mode);
     Q_INVOKABLE QVariantList curveFor(const QVariantList& gains, int points) const;
@@ -83,6 +86,8 @@ private:
         int preset = -1;
         QString status;
         int mode = 0;
+        bool paused = false;
+        bool migrate = false;
     };
     struct Correction {
         int attenuation = -1;
@@ -104,6 +109,8 @@ private:
     QString tuningNote_;
     double tuningPeak_ = 0;
     int mode_ = 0;
+    bool paused_ = false;
+    bool migrated_ = false;
     int wantMode_ = 0;
     QFutureWatcher<EffectsState> effectsWatcher_;
 };

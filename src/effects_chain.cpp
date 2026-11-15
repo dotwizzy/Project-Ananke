@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
 #include <QString>
 
 namespace ananke {
@@ -81,6 +82,57 @@ QByteArray presetName(int index, int mode) {
     if (mode == 1) return base + correctionSuffix;
     if (mode >= 2 && mode < speakerModeCount) return base + profilePrefix + nahimicProfiles[mode - 2].name;
     return base;
+}
+
+std::pair<int, int> presetFromName(const QByteArray& name) {
+    for (int index = 0; index <= int(eqPresets.size()); ++index)
+        for (int mode = 0; mode < speakerModeCount; ++mode)
+            if (name == presetName(index, mode)) return {index, mode};
+    return {-1, 0};
+}
+
+std::optional<BuiltinSpeakers> builtinSpeakers(const QByteArray& pactlSinksJson) {
+    std::optional<BuiltinSpeakers> found;
+    for (const auto& item : QJsonDocument::fromJson(pactlSinksJson).array()) {
+        const auto sink = item.toObject();
+        if (sink["properties"].toObject()["device.api"].toString() != "alsa") continue;
+        BuiltinSpeakers candidate{sink["name"].toString(), sink["description"].toString(), {}, {}, false};
+        for (const auto& value : sink["ports"].toArray()) {
+            const auto port = value.toObject();
+            const auto route = port["description"].toString();
+            if (route.isEmpty()) continue;
+            if (port["name"].toString() == "analog-output-speaker") {
+                candidate.speakerRoute = route;
+                candidate.speakerActive = sink["active_port"].toString() == "analog-output-speaker";
+            } else {
+                candidate.otherRoutes << route;
+            }
+        }
+        if (candidate.speakerRoute.isEmpty() || candidate.sink.isEmpty()) continue;
+        if (found) return {};  // more than one: not sure which are built in
+        found = candidate;
+    }
+    return found;
+}
+
+QString autoloadFileName(QString device, QString route) {
+    device.replace('/', '_');
+    route.replace('/', '_');
+    return device + ':' + route + ".json";
+}
+
+QByteArray autoloadDocument(const QString& device, const QString& description, const QString& route,
+                            const QByteArray& preset) {
+    return QJsonDocument(QJsonObject{{"device", device}, {"device-description", description},
+                                     {"device-profile", route}, {"preset-name", QString::fromUtf8(preset)}}).toJson();
+}
+
+bool autoloadOwned(const QByteArray& existing) {
+    if (existing.isEmpty()) return true;
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(existing, &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject()) return false;
+    return presetFromName(document["preset-name"].toString().toUtf8()).first >= 0;
 }
 
 }  // namespace ananke

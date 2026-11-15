@@ -274,6 +274,8 @@ class AudioPreview(QObject):
     def speakerTuning(self): return {"available": True, "note": "Laptop / Lenovo / Legion5-15AHP10 / v02", "attenuation": 0, "peak": 11.5}
     @Property(int, constant=True)
     def speakerMode(self): return 2
+    @Property(bool, constant=True)
+    def speakerPaused(self): return False
     @Property("QStringList", constant=True)
     def speakerModes(self): return ["Off", "Speakers", "Music", "Movie", "Gaming", "Calls"]
     @Slot(int)

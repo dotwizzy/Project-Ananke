@@ -25,6 +25,36 @@ QStringList chain(int index, int attenuation, int mode) {
     return order;
 }
 
+void testAutoload() {
+    const QByteArray sinks = R"([
+      {"name":"alsa_output.pci-0000_65_00.6.analog-stereo","description":"Audio interno","active_port":"analog-output-speaker",
+       "properties":{"device.api":"alsa"},
+       "ports":[{"name":"analog-output-speaker","description":"Altoparlanti"},
+                {"name":"analog-output-headphones","description":"Cuffie analogiche"}]},
+      {"name":"bluez_output.AA_BB","description":"Cuffie BT","active_port":null,"properties":{"device.api":"bluez5"},
+       "ports":[{"name":"headset-output","description":"Altoparlanti"}]}
+    ])";
+    const auto speakers = ananke::builtinSpeakers(sinks);
+    expect(speakers && speakers->sink == "alsa_output.pci-0000_65_00.6.analog-stereo", "built-in sink found");
+    expect(speakers->speakerRoute == "Altoparlanti" && speakers->otherRoutes == QStringList{"Cuffie analogiche"}, "routes");
+    expect(speakers->speakerActive, "speakers active");
+    QByteArray headphones = sinks;
+    headphones.replace(R"("active_port":"analog-output-speaker")", R"("active_port":"analog-output-headphones")");
+    expect(!ananke::builtinSpeakers(headphones)->speakerActive, "headphones active");
+    QByteArray two = sinks;
+    two.replace("bluez5", "alsa");
+    two.replace("headset-output", "analog-output-speaker");
+    expect(!ananke::builtinSpeakers(two), "two speaker sinks: none is trusted");
+    expect(!ananke::builtinSpeakers("not json"), "bad input");
+    expect(ananke::autoloadFileName("a/b", "HDMI / DisplayPort") == "a_b:HDMI _ DisplayPort.json", "slashes replaced as Easy Effects does");
+    const auto rule = ananke::autoloadDocument("sink", "Audio", "Altoparlanti", "Ananke Music + Lenovo Music");
+    expect(QJsonDocument::fromJson(rule)["device-profile"].toString() == "Altoparlanti", "rule route");
+    expect(ananke::autoloadOwned(rule) && ananke::autoloadOwned({}), "own or missing rule");
+    expect(!ananke::autoloadOwned(ananke::autoloadDocument("sink", "Audio", "Altoparlanti", "My preset")), "user rule kept");
+    expect(!ananke::autoloadOwned("{broken"), "unreadable rule kept");
+    expect(ananke::presetFromName("Ananke Gaming + Lenovo Movie") == std::pair{2, 3}, "name parsed");
+}
+
 void testChains() {
     using L = QStringList;
     expect(ananke::presetName(1, 0) == "Ananke Music", "plain name");
@@ -47,6 +77,7 @@ void testChains() {
 int main() {
     try {
         testChains();
+        testAutoload();
         expect(near(ananke::qForOctaves(1), 1.414, 0.001), "one octave is Q 1.414");
         expect(near(ananke::qForOctaves(0.707), 2.02, 0.01), "bass bandwidth Q");
         expect(near(ananke::qForOctaves(3), 0.404, 0.001), "voice band 500-4000 Hz Q");

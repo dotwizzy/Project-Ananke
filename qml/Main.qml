@@ -1931,6 +1931,7 @@ Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading
    readonly property int mode: window.isDemo ? 0 : audioControl.speakerMode
    detail: window.isDemo ? "Factory filter for the built-in speakers"
            : !tuning.available ? "Factory tuning for this codec not found"
+           : mode >= 1 && audioControl.speakerPaused ? "Paused: another output is playing"
            : mode === 1 ? "Factory filter · limiter −1 dB"
            : mode >= 2 ? "Filter + Nahimic · limiter −1 dB"
            : "Built-in speakers only"
@@ -1941,7 +1942,7 @@ Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading
     model: audioControl.speakerModes
     currentIndex: parent.mode
     enabled: !window.isDemo && parent.tuning.available === true && audioControl.effectsAvailable && !audioControl.busy
-    ToolTip.visible: hovered; ToolTip.text: "Built-in speakers only. Profiles use only the values Lenovo's Nahimic files declare: bass, voice and compressor"
+    ToolTip.visible: hovered; ToolTip.text: "Built-in speakers only: headphones and other outputs get the same preset without it. Profiles use only the values Lenovo's Nahimic files declare"
     onActivated: index => { if (index !== audioControl.speakerMode) audioControl.setSpeakerMode(index) }
    }
   }

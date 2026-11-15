@@ -1,8 +1,12 @@
 #pragma once
 
 #include <QByteArray>
+#include <QString>
+#include <QStringList>
 
 #include <array>
+#include <optional>
+#include <utility>
 
 namespace ananke {
 
@@ -21,5 +25,26 @@ QByteArray presetDocument(const std::array<int, 10>& gains, double inputGain, bo
 QByteArray presetDocument(int index, const std::array<int, 10>& custom, int correctionAttenuation, int mode);
 // "<preset>", "<preset> + Lenovo speakers" or "<preset> + Lenovo <profile>".
 QByteArray presetName(int index, int mode);
+// The Ananke preset and speaker mode a name stands for, or {-1, 0}.
+std::pair<int, int> presetFromName(const QByteArray& name);
+
+// The built-in speakers as PipeWire reports them: the one ALSA sink with an
+// "analog-output-speaker" port. Route descriptions are what Easy Effects
+// matches its autoload rules against (localised, e.g. "Altoparlanti").
+struct BuiltinSpeakers {
+    QString sink;
+    QString description;
+    QString speakerRoute;
+    QStringList otherRoutes;
+    bool speakerActive = false;
+};
+std::optional<BuiltinSpeakers> builtinSpeakers(const QByteArray& pactlSinksJson);
+
+// Easy Effects 8 autoload rule file name and content for a device route.
+QString autoloadFileName(QString device, QString route);
+QByteArray autoloadDocument(const QString& device, const QString& description, const QString& route,
+                            const QByteArray& preset);
+// True when the rule is missing or names a preset Ananke writes.
+bool autoloadOwned(const QByteArray& existing);
 
 }  // namespace ananke

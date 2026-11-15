@@ -15,6 +15,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QThread>
@@ -86,13 +87,7 @@ std::optional<QByteArray> effectsRequest(QLocalSocket& socket, const QByteArray&
     return socket.readAll().trimmed();
 }
 
-// The Ananke preset a loaded name stands for, and its speaker mode.
-std::pair<int, int> presetIndex(const QByteArray& name) {
-    for (int index = 0; index <= customIndex; ++index)
-        for (int mode = 0; mode < speakerModeCount; ++mode)
-            if (name == presetName(index, mode)) return {index, mode};
-    return {-1, 0};
-}
+using ananke::presetFromName;
 
 std::optional<QString> command(const QStringList& arguments, const char* program = wpctl) {
     QProcess process;
@@ -127,6 +122,49 @@ QVariantList availableOutputs() {
 }
 }
 
+// Easy Effects autoload rules: the speaker route of the built-in speakers
+// gets the Lenovo preset, every other route of that sink the same preset
+// without the filter. Rules someone else wrote are left alone.
+QString writeAutoload(const QString& folder, const ananke::BuiltinSpeakers& speakers, const QString& route,
+                      const QByteArray& preset) {
+    const auto path = folder + "/" + ananke::autoloadFileName(speakers.sink, route);
+    QFile existing(path);
+    QByteArray current;
+    if (existing.exists()) {
+        if (!existing.open(QIODevice::ReadOnly)) return AudioControl::tr("Could not read the Easy Effects autoload rule");
+        current = existing.read(1 << 16);
+        existing.close();
+    }
+    if (!ananke::autoloadOwned(current))
+        return AudioControl::tr("Easy Effects has its own autoload rule for %1; remove it to let Ananke switch the speaker tuning").arg(route);
+    const auto document = ananke::autoloadDocument(speakers.sink, speakers.description, route, preset);
+    if (current == document) return {};
+    QSaveFile save(path);
+    if (!save.open(QIODevice::WriteOnly) || save.write(document) != document.size() || !save.commit())
+        return AudioControl::tr("Could not save the Easy Effects autoload rule");
+    return {};
+}
+
+// The speaker mode the autoload rule of the speaker route carries, or -1.
+int autoloadSpeakerMode(const QString& folder, const ananke::BuiltinSpeakers& speakers) {
+    QFile file(folder + "/" + ananke::autoloadFileName(speakers.sink, speakers.speakerRoute));
+    if (!file.open(QIODevice::ReadOnly)) return -1;
+    const auto name = QJsonDocument::fromJson(file.read(1 << 16))["preset-name"].toString().toUtf8();
+    const auto [index, mode] = presetFromName(name);
+    return index >= 0 ? mode : -1;
+}
+
+std::optional<ananke::BuiltinSpeakers> currentSpeakers() {
+    const auto sinks = command({"--format=json", "list", "sinks"}, pactl);
+    return sinks ? ananke::builtinSpeakers(sinks->toUtf8()) : std::nullopt;
+}
+
+bool onBuiltinSpeakers(const std::optional<ananke::BuiltinSpeakers>& speakers) {
+    if (!speakers || !speakers->speakerActive) return false;
+    const auto defaultSink = command({"get-default-sink"}, pactl);
+    return defaultSink && defaultSink->trimmed() == speakers->sink;
+}
+
 AudioControl::AudioControl(bool demo) : demo_(demo) {
     if (const auto stored = toGains(anankeSettings().value("audio/customGains").toList())) custom_ = *stored;
     if (!demo_) {
@@ -159,6 +197,15 @@ AudioControl::AudioControl(bool demo) : demo_(demo) {
         const auto result = effectsWatcher_.result();
         preset_ = result.preset;
         mode_ = result.mode;
+        paused_ = result.paused;
+        if (result.migrate && !migrated_) {
+            migrated_ = true;
+            wantMode_ = mode_;
+            preset_ = result.preset;
+            busy_ = false;
+            applyPreset(preset_);
+            return;
+        }
         // Later preset changes keep whatever Easy Effects actually runs.
         wantMode_ = mode_;
         busy_ = false;
@@ -268,19 +315,37 @@ AudioControl::EffectsState AudioControl::queryEffects(int index, Gains custom, C
         return {-1, tr("Turn off global bypass in Easy Effects to use an output preset"), 0};
     if (!current || bypass != QByteArray("2"))
         return {-1, tr("Easy Effects preset state could not be read"), 0};
-    const auto [previous, previousMode] = presetIndex(*current);
-    if (index < 0) return {previous, {}, previousMode};
+    const auto [previous, loadedMode] = presetFromName(*current);
+    const auto data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    const auto autoload = data + "/easyeffects/autoload/output";
+    const auto speakers = currentSpeakers();
+    // The speaker setting lives in the autoload rule of the speaker route;
+    // on headphones Easy Effects runs the same preset without the filter.
+    const int ruleMode = speakers && !data.isEmpty() ? autoloadSpeakerMode(autoload, *speakers) : -1;
+    const int previousMode = ruleMode >= 0 ? ruleMode : loadedMode;
+    if (index < 0) {
+        // Outputs without an autoload rule (Bluetooth, HDMI) keep whatever
+        // Easy Effects ran last: take the Lenovo filter off them.
+        if (loadedMode > 0 && !onBuiltinSpeakers(speakers)) {
+            const auto plain = presetName(previous, 0);
+            if (QFileInfo(data + "/easyeffects/output/" + QString::fromUtf8(plain) + ".json").isFile() &&
+                effectsRequest(socket, "load_preset:output:" + plain + "\n" + readPreset) == plain)
+                return {previous, tr("Lenovo speaker tuning paused on this output"), previousMode, true};
+        }
+        // Presets from releases before the autoload rules: write the rules
+        // and the plain preset once, keeping the user's choice.
+        const bool migrate = previous >= 0 && loadedMode > 0 && ruleMode < 0 && speakers;
+        return {previous, {}, previousMode, previousMode > 0 && loadedMode == 0, migrate};
+    }
 
     const auto config = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
-    const auto data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     if (config.isEmpty() || data.isEmpty()) return {previous, tr("Easy Effects profile folders are unavailable"), previousMode};
     const QSettings settings(config + "/easyeffects/db/easyeffectsrc", QSettings::IniFormat);
     if (settings.contains("StreamOutputs/blocklist"))
         return {previous, tr("Load presets from Easy Effects to manage your output exclusion list"), previousMode};
 
-    const bool corrected = !correction.wav.isEmpty() && correction.attenuation >= 0 && mode > 0;
-    if (!corrected) mode = 0;
-    if (corrected) {
+    if (correction.wav.isEmpty() || correction.attenuation < 0) mode = 0;
+    if (mode > 0) {
         // The factory filter as Easy Effects' impulse response, replaced only
         // while it is still what Ananke wrote.
         const auto irs = data + "/easyeffects/irs";
@@ -295,44 +360,65 @@ AudioControl::EffectsState AudioControl::queryEffects(int index, Gains custom, C
 
     const auto directory = data + "/easyeffects/output";
     if (!QDir().mkpath(directory)) return {previous, tr("Could not create the Easy Effects preset folder"), previousMode};
-    const QByteArray name = presetName(index, mode);
-    const auto document = presetDocument(index, custom, corrected ? correction.attenuation : -1, mode);
-    QFile file(directory + "/" + QString::fromUtf8(name) + ".json");
-    if (corrected) {
-        // Lenovo presets are rewritten only while they are what this or an
-        // earlier release of Ananke wrote under that name.
-        const QString digestKey = "audio/digest/" + QString::fromUtf8(name);
-        QList<QByteArray> own{anankeSettings().value(digestKey).toByteArray()};
-        // Release 29 wrote the speaker-only presets with the input lowered.
-        if (mode == 1 && index == customIndex) own << anankeSettings().value("audio/customLenovoPresetDigest").toByteArray();
-        else if (mode == 1) own << ananke::presetDigest(presetDocument(index, custom, correction.previousAttenuation, 1));
-        own.removeAll(QByteArray());
-        const auto stored = ananke::storeManagedPreset(file.fileName(), document, own);
-        if (stored == ananke::PresetStore::ChangedOutside)
-            return {previous, tr("%1 was changed outside Ananke; rename it in Easy Effects to keep it").arg(QString::fromUtf8(name)), previousMode};
-        if (stored == ananke::PresetStore::Failed) return {previous, tr("Could not save the speaker preset"), previousMode};
-        anankeSettings().setValue(digestKey, ananke::presetDigest(document));
-    } else if (index == customIndex) {
-        const QString digestKey = "audio/customPresetDigest";
-        const auto stored = ananke::storeCustomPreset(file.fileName(), document, anankeSettings().value(digestKey).toByteArray());
-        if (stored == ananke::PresetStore::ChangedOutside)
-            return {previous, tr("Ananke Custom was changed outside Ananke; rename it in Easy Effects to keep it"), previousMode};
-        if (stored == ananke::PresetStore::Failed) return {previous, tr("Could not save the custom preset"), previousMode};
-        anankeSettings().setValue(digestKey, ananke::presetDigest(document));
-    } else if (file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-        const bool written = file.write(document) == document.size() && file.flush();
-        file.close();
-        if (!written) {
-            file.remove();
-            return {previous, tr("Could not save the Ananke preset"), previousMode};
+    const auto store = [&](int mode) -> std::optional<QString> {
+        const QByteArray name = presetName(index, mode);
+        const bool corrected = mode > 0;
+        const auto document = presetDocument(index, custom, corrected ? correction.attenuation : -1, mode);
+        QFile file(directory + "/" + QString::fromUtf8(name) + ".json");
+        if (corrected) {
+            // Lenovo presets are rewritten only while they are what this or an
+            // earlier release of Ananke wrote under that name.
+            const QString digestKey = "audio/digest/" + QString::fromUtf8(name);
+            QList<QByteArray> own{anankeSettings().value(digestKey).toByteArray()};
+            // Release 29 wrote the speaker-only presets with the input lowered.
+            if (mode == 1 && index == customIndex) own << anankeSettings().value("audio/customLenovoPresetDigest").toByteArray();
+            else if (mode == 1) own << ananke::presetDigest(presetDocument(index, custom, correction.previousAttenuation, 1));
+            own.removeAll(QByteArray());
+            const auto stored = ananke::storeManagedPreset(file.fileName(), document, own);
+            if (stored == ananke::PresetStore::ChangedOutside)
+                return std::optional<QString>(tr("%1 was changed outside Ananke; rename it in Easy Effects to keep it").arg(QString::fromUtf8(name)));
+            if (stored == ananke::PresetStore::Failed) return std::optional<QString>(tr("Could not save the speaker preset"));
+            anankeSettings().setValue(digestKey, ananke::presetDigest(document));
+        } else if (index == customIndex) {
+            const QString digestKey = "audio/customPresetDigest";
+            const auto stored = ananke::storeCustomPreset(file.fileName(), document, anankeSettings().value(digestKey).toByteArray());
+            if (stored == ananke::PresetStore::ChangedOutside)
+                return std::optional<QString>(tr("Ananke Custom was changed outside Ananke; rename it in Easy Effects to keep it"));
+            if (stored == ananke::PresetStore::Failed) return std::optional<QString>(tr("Could not save the custom preset"));
+            anankeSettings().setValue(digestKey, ananke::presetDigest(document));
+        } else if (file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+            const bool written = file.write(document) == document.size() && file.flush();
+            file.close();
+            if (!written) {
+                file.remove();
+                return std::optional<QString>(tr("Could not save the Ananke preset"));
+            }
+        } else if (!file.open(QIODevice::ReadOnly) || file.read(document.size() + 1) != document) {
+            return std::optional<QString>(tr("The Ananke preset name is already in use or could not be saved"));
         }
-    } else if (!file.open(QIODevice::ReadOnly) || file.read(document.size() + 1) != document) {
-        return {previous, tr("The Ananke preset name is already in use or could not be saved"), previousMode};
+        return std::nullopt;
+    };
+    if (const auto error = store(mode)) return {previous, *error, previousMode};
+    if (mode > 0) {
+        if (const auto error = store(0)) return {previous, *error, previousMode};
     }
-
+    // The filter is tuned for the built-in speakers only: it is loaded now
+    // only while they play, and Easy Effects switches by route afterwards.
+    QByteArray name = presetName(index, mode);
+    if (speakers) {
+        if (!QDir().mkpath(autoload)) return {previous, tr("Could not create the Easy Effects autoload folder"), previousMode};
+        if (const auto error = writeAutoload(autoload, *speakers, speakers->speakerRoute, name); !error.isEmpty())
+            return {previous, error, previousMode};
+        for (const auto& route : speakers->otherRoutes)
+            if (const auto error = writeAutoload(autoload, *speakers, route, presetName(index, 0)); !error.isEmpty())
+                return {previous, error, previousMode};
+    }
+    const bool onSpeakers = onBuiltinSpeakers(speakers);
+    if (!onSpeakers) name = presetName(index, 0);
+    if (mode > 0 && !speakers) mode = 0;
     const auto loaded = effectsRequest(socket, "load_preset:output:" + name + "\n" + readPreset);
     if (loaded != name) return {-1, tr("Easy Effects did not confirm the output preset"), 0};
-    return {index, tr("Output preset confirmed by Easy Effects"), mode};
+    return {index, tr("Output preset confirmed by Easy Effects"), mode, mode > 0 && !onSpeakers};
 }
 
 void AudioControl::start(Operation operation, int value, const QString& outputName) {
