@@ -1084,3 +1084,8 @@ attributo firmware Lenovo per spegnere la dGPU (solo gpu_nv_* di potenza).
 Ibernazione: non predisposta per scelta. Solo zram (30,6 GB) come swap,
 nessuno swap su disco; richiederebbe file di swap ≥ RAM su btrfs, parametri
 di resume e gestione memoria video NVIDIA; dual boot con Windows.
+
+Verifica dopo installazione release 33: `rpm -V` pulito, servizi attivi.
+Spectrum, letture concorrenti via D-Bus: 4 simultanee tutte confermate
+(slot 1, luminosità 9); 6 simultanee: 4 confermate, 2 rifiutate con
+"Too many Spectrum operations are waiting."
