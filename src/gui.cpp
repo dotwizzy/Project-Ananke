@@ -19,7 +19,11 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QQuickWindow>
+#include <QTimer>
 #include <QWindow>
+
+#include <malloc.h>
 
 int main(int argc,char** argv) {
     QApplication app(argc,argv);
@@ -103,14 +107,39 @@ int main(int argc,char** argv) {
     if(engine.rootObjects().isEmpty()) return 1;
     auto* window = qobject_cast<QWindow*>(engine.rootObjects().first());
     if (!window) return 1;
+    // A hidden window keeps no graphics context or scene: both are rebuilt
+    // when it opens again, a fraction of a second, instead of holding the
+    // driver's memory for as long as Ananke sits in the tray.
+    if (auto* scene = qobject_cast<QQuickWindow*>(window)) {
+        scene->setPersistentGraphics(false);
+        scene->setPersistentSceneGraph(false);
+    }
     auto* quickPanel = window->findChild<QWindow*>("quickPanelWindow");
     auto* overlay = window->findChild<QWindow*>("telemetryOverlayWindow");
     QObject monitoringContext;
+    const auto anyVisible = [&] {
+        return (window->isVisible() && window->visibility() != QWindow::Minimized) ||
+               (quickPanel && quickPanel->isVisible()) || (overlay && overlay->isVisible());
+    };
+    // Back in the tray, hand back what the closed pages used: the scene's
+    // render caches, unreachable JavaScript objects and the free heap the
+    // allocator kept. Without it the process stayed at its largest size.
+    QTimer releaseTimer;
+    releaseTimer.setSingleShot(true);
+    releaseTimer.setInterval(1000);
+    QObject::connect(&releaseTimer, &QTimer::timeout, &monitoringContext, [&] {
+        if (anyVisible()) return;
+        if (auto* scene = qobject_cast<QQuickWindow*>(window)) scene->releaseResources();
+        engine.collectGarbage();
+        malloc_trim(0);
+    });
     const auto updateMonitoring = [&] {
         const bool mainVisible = window->isVisible() && window->visibility() != QWindow::Minimized;
         const bool quickVisible = quickPanel && quickPanel->isVisible();
         // Brightness and input follow the page that shows them, from Main.qml.
         backend.setMonitoring(mainVisible || quickVisible || (overlay && overlay->isVisible()));
+        if (anyVisible()) releaseTimer.stop();
+        else releaseTimer.start();
     };
     QObject::connect(window, &QWindow::visibilityChanged, &monitoringContext, updateMonitoring);
     if (quickPanel) QObject::connect(quickPanel, &QWindow::visibleChanged, &monitoringContext, updateMonitoring);

@@ -1,6 +1,6 @@
 Name:           ananke-linux
 Version:        0.1.0
-Release:        38%{?dist}
+Release:        39%{?dist}
 Summary:        Ananke Linux diagnostic preview for Lenovo Legion
 # Private local package. No public redistribution license has been selected.
 License:        LicenseRef-Proprietary
@@ -71,6 +71,12 @@ ctest --test-dir %{_vpath_builddir} --output-on-failure
 %{_datadir}/polkit-1/actions/io.github.dotwizzy.ananke-linux.policy
 
 %changelog
+* Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-39
+- Release the graphics context, scene caches and free heap when the window
+  goes back to the tray, instead of keeping the largest size reached.
+- Start the services under a UTF-8 locale, silencing Qt's warning on every
+  activation.
+
 * Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-38
 - Let the hardware and Spectrum services exit after two idle minutes; the
   bus starts them again on the next call.

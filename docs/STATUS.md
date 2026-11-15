@@ -1240,3 +1240,39 @@ tutte le pagine e schede in demo e live con 0 errori.
 - CMakeLists: rimossa una find_program duplicata.
 
 Resta aperto solo il runtime D3 della RTX, in attesa del driver corretto.
+
+## Seconda review completa del branch — release 39
+
+Controlli in più rispetto alla prima: build e 13 test sotto AddressSanitizer
+e UndefinedBehaviorSanitizer (libasan/libubsan installati per questo), GUI
+sanitizzata su tutte le pagine e schede in live e demo, e in sessione reale
+con apertura, chiusura nel tray e riapertura; nessun errore. Letti per
+intero equaliser, preset_store, effects_chain, speaker_tuning,
+nahimic_profiles, ananke-diagnose.py, postinstall.sh e tutti i gestori
+d'evento del QML (indici del pannello rapido, tabelle Spectrum, opzioni
+Steam, regole giochi). Journal dal riavvio: nessun crash.
+
+Trovato e corretto:
+- Dopo la prima apertura la GUI restava alla dimensione massima anche nel
+  tray: memoria propria 36 MB all'avvio, 75 MB dopo aver visitato le
+  pagine, ancora 75 a finestra chiusa. La crescita era memoria anonima del
+  contesto grafico (Mesa) e del grafo della scena, che Qt mantiene per
+  impostazione. Ora la finestra non conserva contesto e scena da nascosta
+  (setPersistentGraphics/SceneGraph false) e, un secondo dopo che finestra,
+  pannello rapido e overlay sono tutti nascosti, gui.cpp chiama
+  releaseResources, collectGarbage e malloc_trim. Misura reale: 75 → 53 MB
+  a finestra chiusa, stabile dopo più aperture; riapertura verificata con
+  grabToImage su Performance.
+- I servizi root partivano con locale C e Qt registrava un avviso a ogni
+  attivazione (più frequenti con l'uscita per inattività): le unità
+  impostano ora LANG=C.UTF-8.
+
+Annotato, non cambiato:
+- AudioControl calcola cinque volte il picco del filtro Lenovo (2048 tap)
+  all'avvio: circa 28 ms, trascurabile.
+- postinstall.sh presuppone il kernel Fedora predefinito: con
+  kernel-cachyos predefinito la fase NVIDIA si ferma in sicurezza se
+  mancano gli header di quel kernel.
+- "Failed to register with host portal" all'avvio da autostart: avviso
+  noto di Qt quando KDE ha già associato l'app ID; innocuo.
+- RTX runtime D3: invariato, in attesa del driver corretto.

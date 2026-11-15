@@ -6,6 +6,8 @@ Type=dbus
 BusName=io.github.dotwizzy.AnankeLinux.Spectrum
 ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/ananke-spectrum-service
 User=root
+# Qt warns on every start under the C locale; messages stay ASCII anyway.
+Environment=LANG=C.UTF-8
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 DevicePolicy=closed
