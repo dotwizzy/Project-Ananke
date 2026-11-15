@@ -2,6 +2,7 @@
 
 #include <QFutureWatcher>
 #include <QObject>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -23,7 +24,8 @@ class AudioControl final : public QObject {
     Q_PROPERTY(int inputGain READ inputGain CONSTANT)
     Q_PROPERTY(QVariantList customGains READ customGains NOTIFY changed)
     Q_PROPERTY(QVariantMap speakerTuning READ speakerTuning CONSTANT)
-    Q_PROPERTY(bool speakerCorrection READ speakerCorrection NOTIFY changed)
+    Q_PROPERTY(int speakerMode READ speakerMode NOTIFY changed)
+    Q_PROPERTY(QStringList speakerModes READ speakerModes CONSTANT)
 
 public:
     explicit AudioControl(bool demo);
@@ -47,10 +49,12 @@ public:
     Q_INVOKABLE void setCustomGain(int band, int gain);
     Q_INVOKABLE void applyCustom();
     // Lenovo's factory speaker filter: available when Ananke holds the
-    // tuning for this codec; on when the loaded preset carries it.
+    // tuning for this codec. Mode 0 off, 1 filter only, 2.. filter plus a
+    // rebuilt Nahimic profile, as the loaded preset carries it.
     QVariantMap speakerTuning() const;
-    bool speakerCorrection() const { return corrected_; }
-    Q_INVOKABLE void setSpeakerCorrection(bool enabled);
+    int speakerMode() const { return mode_; }
+    QStringList speakerModes() const;
+    Q_INVOKABLE void setSpeakerMode(int mode);
     Q_INVOKABLE QVariantList curveFor(const QVariantList& gains, int points) const;
     Q_INVOKABLE double peakFor(const QVariantList& gains) const;
     Q_INVOKABLE double headroomFor(const QVariantList& gains) const;
@@ -78,14 +82,14 @@ private:
     struct EffectsState {
         int preset = -1;
         QString status;
-        bool corrected = false;
+        int mode = 0;
     };
     struct Correction {
         int attenuation = -1;
         int previousAttenuation = -1;
         QByteArray wav;
     };
-    static EffectsState queryEffects(int index, std::array<int, 10> custom, Correction correction);
+    static EffectsState queryEffects(int index, std::array<int, 10> custom, Correction correction, int mode);
     static State query(Operation operation, int value, QString expectedId, QString outputName);
     void start(Operation operation, int value = 0, const QString& outputName = {});
     bool demo_;
@@ -99,7 +103,7 @@ private:
     Correction correction_;
     QString tuningNote_;
     double tuningPeak_ = 0;
-    bool corrected_ = false;
-    bool wantCorrection_ = false;
+    int mode_ = 0;
+    int wantMode_ = 0;
     QFutureWatcher<EffectsState> effectsWatcher_;
 };

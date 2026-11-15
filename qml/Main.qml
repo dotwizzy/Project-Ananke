@@ -1922,19 +1922,28 @@ Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading
  }
  Column {
   x: 12; y: 426; width: parent.width-24; spacing: 2
-  ToggleRow {
+  Setting {
    objectName: "speakerCorrection"
-   width: parent.width; height: 54; raised: true
-   heading: "Lenovo speaker correction"
+   width: parent.width; height: 54; raised: true; trailing: ""
+   heading: "Lenovo speaker tuning"
+   reserve: 170
    readonly property var tuning: audioControl.speakerTuning || ({})
+   readonly property int mode: window.isDemo ? 0 : audioControl.speakerMode
    detail: window.isDemo ? "Factory filter for the built-in speakers"
            : !tuning.available ? "Factory tuning for this codec not found"
-           : reportedState === 1 ? "Built-in speakers only · factory level, limiter −1 dB"
-           : "Factory filter for the built-in speakers"
-   reportedState: window.isDemo ? 0 : tuning.available ? (audioControl.speakerCorrection ? 1 : 0) : -1
-   actionable: !window.isDemo && tuning.available === true && audioControl.effectsAvailable && !audioControl.busy
-   activeHint: "Turn off the factory speaker filter"
-   onActivated: audioControl.setSpeakerCorrection(reportedState === 0)
+           : mode === 1 ? "Factory filter · limiter −1 dB"
+           : mode >= 2 ? "Filter + Nahimic · limiter −1 dB"
+           : "Built-in speakers only"
+   Picker {
+    anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+    width: 150; height: 40
+    Accessible.name: "Lenovo speaker tuning"
+    model: audioControl.speakerModes
+    currentIndex: parent.mode
+    enabled: !window.isDemo && parent.tuning.available === true && audioControl.effectsAvailable && !audioControl.busy
+    ToolTip.visible: hovered; ToolTip.text: "Built-in speakers only. Profiles rebuilt from Lenovo's Nahimic values; treble frequency estimated"
+    onActivated: index => { if (index !== audioControl.speakerMode) audioControl.setSpeakerMode(index) }
+   }
   }
   Setting {
    width: parent.width; height: 54; raised: true; trailing: ""

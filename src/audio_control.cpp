@@ -1,5 +1,7 @@
 #include "audio_control.hpp"
 #include "equaliser.hpp"
+#include "effects_chain.hpp"
+#include "nahimic_profiles.hpp"
 #include "preset_store.hpp"
 #include "speaker_tuning.hpp"
 
@@ -32,64 +34,10 @@ constexpr auto& presets = ananke::eqPresets;
 
 constexpr int customIndex = int(ananke::eqPresets.size());
 using Gains = std::array<int, 10>;
-
-constexpr auto correctionSuffix = " + Lenovo speakers";
-constexpr auto kernelName = "Ananke Lenovo speakers";
-
-// An output chain with one ten-band equaliser, or none for Flat. With the
-// Lenovo speaker correction the factory filter comes first, its input
-// lowered by its own peak so it never raises the level, and a limiter at
-// -1 dBFS without gain boost comes last as a safety net.
-QByteArray presetDocument(const Gains& gains, double inputGain, bool empty, int correctionAttenuation) {
-    QJsonObject output{{"blocklist", QJsonArray{}}, {"plugins_order", QJsonArray{}}};
-    QJsonArray order;
-    if (correctionAttenuation >= 0) {
-        order.append("convolver#0");
-        output["convolver#0"] = QJsonObject{
-            {"bypass", false}, {"input-gain", -double(correctionAttenuation)}, {"output-gain", 0.0},
-            {"kernel-name", kernelName}, {"ir-width", 100}, {"autogain", false}, {"dry", -100.0}, {"wet", 0.0},
-        };
-    }
-    if (!empty) {
-        constexpr auto& frequencies = ananke::eqBands;
-        QJsonObject bands;
-        for (size_t band = 0; band < frequencies.size(); ++band) {
-            bands.insert("band" + QString::number(band), QJsonObject{
-                {"frequency", frequencies[band]}, {"gain", gains[band]},
-                {"q", ananke::eqQuality}, {"type", "Bell"}, {"mode", "RLC (BT)"}, {"slope", "x1"},
-            });
-        }
-        order.append("equalizer#0");
-        output["equalizer#0"] = QJsonObject{
-            {"input-gain", inputGain}, {"mode", "IIR"}, {"split-channels", false},
-            {"num-bands", int(frequencies.size())}, {"left", bands}, {"right", bands},
-        };
-    }
-    if (correctionAttenuation >= 0) {
-        order.append("limiter#0");
-        output["limiter#0"] = QJsonObject{
-            {"bypass", false}, {"input-gain", 0.0}, {"output-gain", 0.0}, {"threshold", -1.0},
-            {"gain-boost", false}, {"lookahead", 5.0}, {"attack", 5.0}, {"release", 5.0},
-            {"stereo-link", 100.0}, {"alr", false}, {"sidechain-preamp", 0.0},
-        };
-    }
-    output["plugins_order"] = order;
-    return QJsonDocument(QJsonObject{{"output", output}}).toJson();
-}
-
-// correctionAttenuation is negative without the speaker correction.
-QByteArray presetDocument(int index, const Gains& custom, int correctionAttenuation) {
-    if (index == customIndex) {
-        const double room = ananke::eqHeadroom(custom);
-        return presetDocument(custom, room > 0 ? -room : 0.0, false, correctionAttenuation);
-    }
-    return presetDocument(presets[index].gain, ananke::eqInputGain, index == 0, correctionAttenuation);
-}
-
-QByteArray presetName(int index, bool corrected) {
-    const QByteArray base = index == customIndex ? QByteArray(ananke::eqCustomName) : QByteArray(presets[index].name);
-    return corrected ? base + correctionSuffix : base;
-}
+using ananke::presetDocument;
+using ananke::presetName;
+constexpr auto kernelName = ananke::speakerKernelName;
+constexpr int speakerModeCount = ananke::speakerModeCount;
 
 std::optional<Gains> toGains(const QVariantList& list) {
     if (list.size() != 10) return {};
@@ -138,14 +86,12 @@ std::optional<QByteArray> effectsRequest(QLocalSocket& socket, const QByteArray&
     return socket.readAll().trimmed();
 }
 
-// The Ananke preset a loaded name stands for, and whether it carries the
-// speaker correction.
-std::pair<int, bool> presetIndex(const QByteArray& name) {
-    for (int index = 0; index <= customIndex; ++index) {
-        if (name == presetName(index, false)) return {index, false};
-        if (name == presetName(index, true)) return {index, true};
-    }
-    return {-1, false};
+// The Ananke preset a loaded name stands for, and its speaker mode.
+std::pair<int, int> presetIndex(const QByteArray& name) {
+    for (int index = 0; index <= customIndex; ++index)
+        for (int mode = 0; mode < speakerModeCount; ++mode)
+            if (name == presetName(index, mode)) return {index, mode};
+    return {-1, 0};
 }
 
 std::optional<QString> command(const QStringList& arguments, const char* program = wpctl) {
@@ -202,7 +148,7 @@ AudioControl::AudioControl(bool demo) : demo_(demo) {
     connect(&watcher_, &QFutureWatcher<State>::finished, this, [this] {
         state_ = watcher_.result();
         if (!writing_ && effectsAvailable()) {
-            effectsWatcher_.setFuture(QtConcurrent::run(&AudioControl::queryEffects, -1, custom_, Correction{}));
+            effectsWatcher_.setFuture(QtConcurrent::run(&AudioControl::queryEffects, -1, custom_, Correction{}, 0));
             return;
         }
         busy_ = false;
@@ -212,9 +158,9 @@ AudioControl::AudioControl(bool demo) : demo_(demo) {
     connect(&effectsWatcher_, &QFutureWatcher<EffectsState>::finished, this, [this] {
         const auto result = effectsWatcher_.result();
         preset_ = result.preset;
-        corrected_ = result.corrected;
+        mode_ = result.mode;
         // Later preset changes keep whatever Easy Effects actually runs.
-        wantCorrection_ = corrected_;
+        wantMode_ = mode_;
         busy_ = false;
         if (!result.status.isEmpty()) status_ = result.status;
         emit changed();
@@ -247,7 +193,7 @@ void AudioControl::applyPreset(int index) {
     busy_ = true;
     status_.clear();
     effectsWatcher_.setFuture(QtConcurrent::run(&AudioControl::queryEffects, index, custom_,
-                                                wantCorrection_ ? correction_ : Correction{}));
+                                                wantMode_ > 0 ? correction_ : Correction{}, wantMode_));
     emit changed();
 }
 
@@ -258,9 +204,15 @@ QVariantMap AudioControl::speakerTuning() const {
             {"note", tuningNote_}, {"attenuation", correction_.attenuation}, {"peak", tuningPeak_}};
 }
 
-void AudioControl::setSpeakerCorrection(bool enabled) {
-    if (demo_ || busy_ || (enabled && correction_.wav.isEmpty())) return;
-    wantCorrection_ = enabled;
+QStringList AudioControl::speakerModes() const {
+    QStringList modes{tr("Off"), tr("Speakers")};
+    for (const auto& profile : ananke::nahimicProfiles) modes << tr(profile.name);
+    return modes;
+}
+
+void AudioControl::setSpeakerMode(int mode) {
+    if (demo_ || busy_ || mode < 0 || mode >= speakerModeCount || (mode > 0 && correction_.wav.isEmpty())) return;
+    wantMode_ = mode;
     applyPreset(preset_ >= 0 ? preset_ : 0);
 }
 
@@ -297,11 +249,11 @@ double AudioControl::headroomFor(const QVariantList& gains) const {
     return parsed ? ananke::eqHeadroom(*parsed) : -1;
 }
 
-AudioControl::EffectsState AudioControl::queryEffects(int index, Gains custom, Correction correction) {
+AudioControl::EffectsState AudioControl::queryEffects(int index, Gains custom, Correction correction, int mode) {
     QLocalSocket socket;
     if (!connectEffects(socket) && index >= 0) {
         if (!QProcess::startDetached(effects, {"--service-mode", "--hide-window"}))
-            return {-1, tr("Easy Effects could not be started"), false};
+            return {-1, tr("Easy Effects could not be started"), 0};
         for (int attempt = 0; attempt < 15 && socket.state() != QLocalSocket::ConnectedState; ++attempt) {
             socket.abort();
             QThread::msleep(100);
@@ -309,76 +261,78 @@ AudioControl::EffectsState AudioControl::queryEffects(int index, Gains custom, C
         }
     }
     if (socket.state() != QLocalSocket::ConnectedState)
-        return {-1, index < 0 ? QString{} : tr("Easy Effects preset service is unavailable"), false};
+        return {-1, index < 0 ? QString{} : tr("Easy Effects preset service is unavailable"), 0};
     const auto current = effectsRequest(socket, readPreset);
     const auto bypass = effectsRequest(socket, "get_global_bypass\n");
     if (bypass == QByteArray("1"))
-        return {-1, tr("Turn off global bypass in Easy Effects to use an output preset"), false};
+        return {-1, tr("Turn off global bypass in Easy Effects to use an output preset"), 0};
     if (!current || bypass != QByteArray("2"))
-        return {-1, tr("Easy Effects preset state could not be read"), false};
-    const auto [previous, previousCorrected] = presetIndex(*current);
-    if (index < 0) return {previous, {}, previousCorrected};
+        return {-1, tr("Easy Effects preset state could not be read"), 0};
+    const auto [previous, previousMode] = presetIndex(*current);
+    if (index < 0) return {previous, {}, previousMode};
 
     const auto config = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
     const auto data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-    if (config.isEmpty() || data.isEmpty()) return {previous, tr("Easy Effects profile folders are unavailable"), previousCorrected};
+    if (config.isEmpty() || data.isEmpty()) return {previous, tr("Easy Effects profile folders are unavailable"), previousMode};
     const QSettings settings(config + "/easyeffects/db/easyeffectsrc", QSettings::IniFormat);
     if (settings.contains("StreamOutputs/blocklist"))
-        return {previous, tr("Load presets from Easy Effects to manage your output exclusion list"), previousCorrected};
+        return {previous, tr("Load presets from Easy Effects to manage your output exclusion list"), previousMode};
 
-    const bool corrected = !correction.wav.isEmpty() && correction.attenuation >= 0;
+    const bool corrected = !correction.wav.isEmpty() && correction.attenuation >= 0 && mode > 0;
+    if (!corrected) mode = 0;
     if (corrected) {
         // The factory filter as Easy Effects' impulse response, replaced only
         // while it is still what Ananke wrote.
         const auto irs = data + "/easyeffects/irs";
-        if (!QDir().mkpath(irs)) return {previous, tr("Could not create the Easy Effects impulse folder"), previousCorrected};
+        if (!QDir().mkpath(irs)) return {previous, tr("Could not create the Easy Effects impulse folder"), previousMode};
         const auto stored = ananke::storeCustomPreset(irs + "/" + kernelName + ".irs", correction.wav,
                                                       anankeSettings().value("audio/kernelDigest").toByteArray());
         if (stored == ananke::PresetStore::ChangedOutside)
-            return {previous, tr("An impulse named like Ananke's is already in Easy Effects; rename it to continue"), previousCorrected};
-        if (stored == ananke::PresetStore::Failed) return {previous, tr("Could not save the speaker filter"), previousCorrected};
+            return {previous, tr("An impulse named like Ananke's is already in Easy Effects; rename it to continue"), previousMode};
+        if (stored == ananke::PresetStore::Failed) return {previous, tr("Could not save the speaker filter"), previousMode};
         anankeSettings().setValue("audio/kernelDigest", ananke::presetDigest(correction.wav));
     }
 
     const auto directory = data + "/easyeffects/output";
-    if (!QDir().mkpath(directory)) return {previous, tr("Could not create the Easy Effects preset folder"), previousCorrected};
-    const QByteArray name = presetName(index, corrected);
-    const auto document = presetDocument(index, custom, corrected ? correction.attenuation : -1);
+    if (!QDir().mkpath(directory)) return {previous, tr("Could not create the Easy Effects preset folder"), previousMode};
+    const QByteArray name = presetName(index, mode);
+    const auto document = presetDocument(index, custom, corrected ? correction.attenuation : -1, mode);
     QFile file(directory + "/" + QString::fromUtf8(name) + ".json");
     if (corrected) {
         // Lenovo presets are rewritten only while they are what this or an
         // earlier release of Ananke wrote under that name.
         const QString digestKey = "audio/digest/" + QString::fromUtf8(name);
         QList<QByteArray> own{anankeSettings().value(digestKey).toByteArray()};
-        if (index == customIndex) own << anankeSettings().value("audio/customLenovoPresetDigest").toByteArray();
-        else own << ananke::presetDigest(presetDocument(index, custom, correction.previousAttenuation));
+        // Release 29 wrote the speaker-only presets with the input lowered.
+        if (mode == 1 && index == customIndex) own << anankeSettings().value("audio/customLenovoPresetDigest").toByteArray();
+        else if (mode == 1) own << ananke::presetDigest(presetDocument(index, custom, correction.previousAttenuation, 1));
         own.removeAll(QByteArray());
         const auto stored = ananke::storeManagedPreset(file.fileName(), document, own);
         if (stored == ananke::PresetStore::ChangedOutside)
-            return {previous, tr("%1 was changed outside Ananke; rename it in Easy Effects to keep it").arg(QString::fromUtf8(name)), previousCorrected};
-        if (stored == ananke::PresetStore::Failed) return {previous, tr("Could not save the speaker preset"), previousCorrected};
+            return {previous, tr("%1 was changed outside Ananke; rename it in Easy Effects to keep it").arg(QString::fromUtf8(name)), previousMode};
+        if (stored == ananke::PresetStore::Failed) return {previous, tr("Could not save the speaker preset"), previousMode};
         anankeSettings().setValue(digestKey, ananke::presetDigest(document));
     } else if (index == customIndex) {
         const QString digestKey = "audio/customPresetDigest";
         const auto stored = ananke::storeCustomPreset(file.fileName(), document, anankeSettings().value(digestKey).toByteArray());
         if (stored == ananke::PresetStore::ChangedOutside)
-            return {previous, tr("Ananke Custom was changed outside Ananke; rename it in Easy Effects to keep it"), previousCorrected};
-        if (stored == ananke::PresetStore::Failed) return {previous, tr("Could not save the custom preset"), previousCorrected};
+            return {previous, tr("Ananke Custom was changed outside Ananke; rename it in Easy Effects to keep it"), previousMode};
+        if (stored == ananke::PresetStore::Failed) return {previous, tr("Could not save the custom preset"), previousMode};
         anankeSettings().setValue(digestKey, ananke::presetDigest(document));
     } else if (file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
         const bool written = file.write(document) == document.size() && file.flush();
         file.close();
         if (!written) {
             file.remove();
-            return {previous, tr("Could not save the Ananke preset"), previousCorrected};
+            return {previous, tr("Could not save the Ananke preset"), previousMode};
         }
     } else if (!file.open(QIODevice::ReadOnly) || file.read(document.size() + 1) != document) {
-        return {previous, tr("The Ananke preset name is already in use or could not be saved"), previousCorrected};
+        return {previous, tr("The Ananke preset name is already in use or could not be saved"), previousMode};
     }
 
     const auto loaded = effectsRequest(socket, "load_preset:output:" + name + "\n" + readPreset);
-    if (loaded != name) return {-1, tr("Easy Effects did not confirm the output preset"), false};
-    return {index, tr("Output preset confirmed by Easy Effects"), corrected};
+    if (loaded != name) return {-1, tr("Easy Effects did not confirm the output preset"), 0};
+    return {index, tr("Output preset confirmed by Easy Effects"), mode};
 }
 
 void AudioControl::start(Operation operation, int value, const QString& outputName) {

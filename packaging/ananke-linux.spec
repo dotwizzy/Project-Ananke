@@ -1,6 +1,6 @@
 Name:           ananke-linux
 Version:        0.1.0
-Release:        30%{?dist}
+Release:        31%{?dist}
 Summary:        Ananke Linux diagnostic preview for Lenovo Legion
 # Private local package. No public redistribution license has been selected.
 License:        LicenseRef-Proprietary
@@ -71,6 +71,11 @@ ctest --test-dir %{_vpath_builddir} --output-on-failure
 %{_datadir}/polkit-1/actions/io.github.dotwizzy.ananke-linux.policy
 
 %changelog
+* Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-31
+- Replace the speaker correction switch with a Lenovo speaker tuning choice:
+  Off, factory filter only, or the filter with Nahimic's Music, Movie,
+  Gaming or Calls profile rebuilt from Lenovo's declared values.
+
 * Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-30
 - Run Lenovo's speaker correction at factory level, as on Windows, behind
   the -1 dBFS limiter, and upgrade the presets release 29 wrote.

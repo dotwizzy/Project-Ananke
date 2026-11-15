@@ -979,3 +979,28 @@ guadagni −0,01 dB a 1 kHz, 4 kHz, 400 Hz e 10 kHz, indipendenti dal volume.
 Il loopback WASAPI su questa macchina registra prima di Nahimic in ogni
 caso. Stato ripristinato (profilo Gaming, volume 50%, muto disattivato).
 Si procede con la ricostruzione dai parametri dichiarati nei file .nsx.
+
+## Profili Nahimic ricostruiti — release 31
+
+Interruttore "Lenovo speaker correction" sostituito dal selettore "Lenovo
+speaker tuning": Off / Speakers (solo filtro di fabbrica) / Music / Movie /
+Gaming / Calls. Catena Easy Effects: convolver (FIR Lenovo, 0 dB) →
+equalizer#1 (profilo) → multiband_compressor#0 (Movie, Calls) → equalizer#0
+(preset Ananke) → limiter −1 dBFS. Nomi "<preset> + Lenovo <profilo>"; i
+preset "+ Lenovo speakers" delle release 29–30 restano validi e migrano come
+prima. Costruzione del preset spostata in `src/effects_chain.cpp`, testata.
+
+Misura digitale (uscita virtuale, altoparlanti mutati, tutto ripristinato),
+toni a −20 dBFS su preset Flat:
+- Speakers − senza EE = FIR Lenovo, scarto 0,00 dB a tutte le frequenze.
+- Music/Gaming − Speakers: 250 Hz +6,00/+4,00 dB, 6 kHz +2,00/+1,50 dB
+  (metà dello shelf), 16 kHz +4,06/+3,05. Fuori centro le campane di Easy
+  Effects sono un po' più larghe del calcolo RBJ (es. 200 Hz +3,93 contro
+  +3,27): scarto massimo 0,7 dB.
+- Movie/Calls: il compressore lavora come impostato (soglia −36, ratio 2,
+  makeup 12): segnali bassi alzati fino a ~+10 dB, segnali forti abbassati
+  (4 kHz a −8,5 dBFS: −1,3 dB). Il makeup 12 dB è derivato (riferimento −12),
+  non dichiarato: da valutare all'ascolto.
+- Picco a piena scala (4 kHz e rumore bianco), tutti i profili e Music +
+  Movie/Calls: −1,00 dBFS. RMS rumore a piena scala: senza EE −4,80,
+  profili da −9,99 a −9,34 dBFS (sempre sotto il livello senza correzione).
