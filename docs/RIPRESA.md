@@ -584,8 +584,8 @@ misurata (dettaglio in docs/STATUS.md). PSREF consultato e coerente.
 
 ## PROSSIMO PASSO
 
-Release 31 (profili Nahimic ricostruiti, selettore "Lenovo speaker tuning")
-costruita e misurata in digitale (STATUS, "Profili Nahimic ricostruiti").
-Da fare: installazione con approvazione esplicita, ascolto reale con
-l'utente (frequenza treble 6 kHz e makeup 12 dB del compressore sono stime).
+Release 32: profili Nahimic solo con valori dichiarati dai file Lenovo
+(STATUS, "Profili solo con valori dichiarati"). Regola dell'utente: niente
+stime, solo fatti documentati. Non documentati e quindi esclusi: treble,
+makeup/attacco del compressore, attenuatore spettrale Nahimic.
 Opzionali: cambio automatico per porta, coda richieste Spectrum, RTX D3.

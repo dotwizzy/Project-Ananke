@@ -1941,7 +1941,7 @@ Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading
     model: audioControl.speakerModes
     currentIndex: parent.mode
     enabled: !window.isDemo && parent.tuning.available === true && audioControl.effectsAvailable && !audioControl.busy
-    ToolTip.visible: hovered; ToolTip.text: "Built-in speakers only. Profiles rebuilt from Lenovo's Nahimic values; treble frequency estimated"
+    ToolTip.visible: hovered; ToolTip.text: "Built-in speakers only. Profiles use only the values Lenovo's Nahimic files declare: bass, voice and compressor"
     onActivated: index => { if (index !== audioControl.speakerMode) audioControl.setSpeakerMode(index) }
    }
   }

@@ -1032,3 +1032,20 @@ Nahimic (`fft_fwd_attenuator_stage`) con soglie per banda −7, −12, −18, �
 delle bande e algoritmo non dichiarati. Su Windows riduce il livello in
 quelle bande; Ananke ha solo il limitatore −1 dBFS sul picco. Il picco non
 supera mai quello che Linux invia senza Ananke.
+
+## Profili solo con valori dichiarati — release 32
+
+Decisione dell'utente: solo fatti documentati. Tolti il treble (frequenza
+non dichiarata) e il makeup 12 dB (derivato); attacco, ginocchio e soglia
+di rilascio lasciati ai valori predefiniti di Easy Effects. Restano: bass
+250 Hz 0,707 ottave, voice 500–4000 Hz, compressore 2 bande 200 Hz, −36 dB,
+ratio 2 (Rate 0,5), rilascio 150/50 ms, makeup 0.
+
+Misura digitale (stesso metodo, uscita virtuale, altoparlanti mutati):
+- Speakers − senza EE = FIR Lenovo, scarto 0,00 dB.
+- Music/Gaming: 250 Hz +6,00/+4,00 dB; sopra 3 kHz 0,00 dB (niente treble).
+- Movie/Calls: Easy Effects accetta i parametri omessi; il compressore
+  abbassa i toni a −20 dBFS di 4–12 dB (es. 4 kHz −11,8 dB, atteso ≈ −12,3
+  con ratio 2). Volume percepito più basso: conseguenza del makeup 0.
+- Picco a piena scala −1,00 dBFS in tutti i casi; RMS rumore: senza EE
+  −4,80, Speakers/Music/Gaming −9,8, Movie/Calls −16,9 dBFS.
