@@ -943,3 +943,20 @@ dB a 4 kHz, +6,21 a 400 Hz, −10,56 a 50 Hz). A piena scala nessun campione
 sopra −1 dBFS; RMS tono 4 kHz −5,10 dBFS (senza correzione −3,01), rumore
 −9,73 dBFS (senza correzione −4,74). Uscita, Easy Effects e moduli
 ripristinati al termine.
+
+## Misura di Nahimic su Windows — preparazione
+
+Su richiesta dell'utente (eccezione esplicita al vincolo "nessun eseguibile
+Windows"): `tools/windows/nahimic-measure.ps1` e `misura-nahimic.cmd`,
+copiati in `Users\gianl\Desktop\Ananke misura Nahimic` (hiberfil.sys con
+firma WAKE, montaggio ntfs-3g, impronte verificate, smontato). Lo script
+compila il codice di misura prima di cambiare qualcosa, salva profilo
+Nahimic (registro), volume e muto, misura in loopback WASAPI solo se il
+loopback registra anche da muto (controllo del muto prima di ogni
+riproduzione), altrimenti chiede di procedere all'8%; ripristina tutto in
+`finally`. Per ogni profilo (Music, Movie, Gaming, Calls): toni a terzi
+d'ottava a −30 dBFS, scalini di livello −40…0 dBFS su 8 frequenze, salto
+di livello a 1 kHz, sweep sinistro e destro. Risultati in
+C:\Users\Public\AnankeMeasure. Su questo modello l'INF Lenovo sposta l'EFX
+di Nahimic nella catena MFX, quindi il loopback dovrebbe includerlo: il
++11,5 dB a 4 kHz del filtro noto fa da verifica.
