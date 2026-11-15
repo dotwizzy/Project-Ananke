@@ -584,9 +584,10 @@ misurata (dettaglio in docs/STATUS.md). PSREF consultato e coerente.
 
 ## PROSSIMO PASSO
 
-Release 33: taratura Lenovo solo sugli altoparlanti (autoload Easy Effects
-per route), coda Spectrum. Dopo l'installazione: provare letture Spectrum
-concorrenti. RTX D3 e ibernazione chiusi per scelta documentata (STATUS).
-Auto HDR escluso dall'utente. Restano collaudi sul campo: Spectrum dopo
-sospensioni lunghe/batteria, Steam/Proton con controller, schermi esterni,
-Bluetooth e microfono. Regola dell'utente: solo fatti documentati.
+Release 35: regole autoload HDMI/Bluetooth, vkBasalt installato con config
+di Ananke; pagina Radeon = opzioni di avvio documentate (release 34).
+Parità software raggiunta per quanto documentato; resta il resto bloccato
+da driver/firmware o proprietario Windows (STATUS). Collaudi sul campo con
+l'utente: Spectrum dopo sospensioni lunghe/batteria, Steam/Proton con
+controller, schermi esterni, Bluetooth e microfono. Regola dell'utente:
+solo fatti documentati; installazioni e push solo con sua approvazione.

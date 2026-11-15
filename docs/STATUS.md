@@ -1114,3 +1114,24 @@ Morphological AA → vkBasalt SMAA; FXAA → vkBasalt; Anisotropic → RADV.
 Senza equivalente documentato: Fluid Motion Frames, Chill, Boost, HYPR-RX,
 Video Super Resolution, regolazioni colore Adrenalin, override MSAA,
 tessellation, surface format optimization, triple buffering OpenGL.
+
+## Regole HDMI/Bluetooth e vkBasalt — release 35
+
+Regole autoload per le altre uscite hardware (device.api alsa o bluez5,
+senza porta altoparlanti; sink virtuali esclusi): ogni route → preset Ananke
+senza filtro. Scritte quando si applica un preset e, a ogni lettura, per le
+uscite presenti in quel momento; poi restano e Easy Effects cambia da solo
+alla connessione successiva. Regole altrui non toccate. Prova: profilo HDMI
+della scheda 65:00.1 attivato temporaneamente (nessun suono, uscita
+predefinita invariata) → regola "…hdmi-stereo:HDMI _ DisplayPort.json" con
+"Ananke Flat"; profilo rimesso su off. Bluetooth: nessun dispositivo
+associato, coperto dal test sul parser.
+
+vkBasalt 0.3.2.10 installato dai repository Fedora (x86_64 e i686, con
+approvazione dell'utente). `/etc/vkBasalt.conf` del pacchetto ha già
+effects = cas. Ananke scrive `~/.local/share/Ananke Linux/vkbasalt/
+{cas,smaa,fxaa}.conf` (solo effects, toggleKey Home, enableOnLaunch;
+file modificati dall'utente mantenuti) e l'opzione di avvio diventa
+`ENABLE_VKBASALT=1 VKBASALT_CONFIG_FILE="…" %command%`. Prova con vkcube:
+il log di vkBasalt riporta "applying smaa effect" con smaa.conf ed effetti
+applicati con cas.conf e fxaa.conf.

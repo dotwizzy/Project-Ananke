@@ -78,4 +78,12 @@ QStringList mesaShaderCacheDirs(const QProcessEnvironment& environment) {
     return dirs;
 }
 
+QByteArray vkBasaltConfig(const QString& effect) {
+    if (effect != "cas" && effect != "smaa" && effect != "fxaa") return {};
+    return "# Written by Ananke Linux for one Steam launch option.\n"
+           "effects = " + effect.toUtf8() + "\n"
+           "toggleKey = Home\n"
+           "enableOnLaunch = True\n";
+}
+
 }  // namespace ananke

@@ -1,6 +1,6 @@
 Name:           ananke-linux
 Version:        0.1.0
-Release:        34%{?dist}
+Release:        35%{?dist}
 Summary:        Ananke Linux diagnostic preview for Lenovo Legion
 # Private local package. No public redistribution license has been selected.
 License:        LicenseRef-Proprietary
@@ -71,6 +71,11 @@ ctest --test-dir %{_vpath_builddir} --output-on-failure
 %{_datadir}/polkit-1/actions/io.github.dotwizzy.ananke-linux.policy
 
 %changelog
+* Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-35
+- Add Easy Effects autoload rules for HDMI and Bluetooth outputs as Ananke
+  sees them, so they get the preset without the Lenovo speaker filter.
+- Give vkBasalt launch options Ananke's own per-effect config files.
+
 * Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-34
 - Turn the Radeon page into documented per-game launch options (gamescope,
   Mesa, MangoHud, vkBasalt) and mark Adrenalin features without a Linux

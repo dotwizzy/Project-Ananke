@@ -2232,8 +2232,8 @@ Item {
            "gamescope " + size(0.75) + " -F fsr -- %command%"],
    "antilag": ["Anti-Lag", "Enables Mesa's open-source VK_AMD_anti_lag layer. It acts only in Vulkan games that use AMD Anti-Lag (for example through vkd3d-proton) and only on the Radeon GPU.",
                "ENABLE_LAYER_MESA_ANTI_LAG=1 %command%"],
-   "sharpen": ["Image Sharpening", "Contrast Adaptive Sharpening through vkBasalt. Needs the vkBasalt package and \"effects = cas\" in ~/.config/vkBasalt/vkBasalt.conf (strength: casSharpness).",
-               "ENABLE_VKBASALT=1 %command%"],
+   "sharpen": ["Image Sharpening", "Contrast Adaptive Sharpening through vkBasalt, with Ananke's own config file (strength: casSharpness in that file). The Home key switches it in game.",
+               "ENABLE_VKBASALT=1 VKBASALT_CONFIG_FILE=\"{cfg}\" %command%", null, "cas"],
    "vsr": ["Virtual Super Resolution", "The game renders at 150% of the panel and gamescope scales it down.",
            "gamescope " + size(1.5) + " -- %command%"],
    "gpuscale": ["GPU scaling", "The game keeps its own resolution (here 75%) and gamescope scales it on the GPU, keeping the aspect ratio.",
@@ -2244,16 +2244,19 @@ Item {
    "vsync": ["Vertical sync", "Mesa's Vulkan present mode for this game, from Mesa's documented MESA_VK_WSI_PRESENT_MODE values.",
              "MESA_VK_WSI_PRESENT_MODE={v} %command%",
              [["Always off (immediate)", "immediate"], ["Always on (fifo)", "fifo"], ["Adaptive (relaxed)", "relaxed"], ["Mailbox", "mailbox"]]],
-   "fxaa": ["Fast approximate AA", "Fast Approximate Anti-Aliasing through vkBasalt. Needs the vkBasalt package and \"effects = fxaa\" in ~/.config/vkBasalt/vkBasalt.conf.",
-            "ENABLE_VKBASALT=1 %command%"],
-   "smaa": ["Morphological AA", "Enhanced Subpixel Morphological Anti-Aliasing through vkBasalt. Needs the vkBasalt package and \"effects = smaa\" in ~/.config/vkBasalt/vkBasalt.conf.",
-            "ENABLE_VKBASALT=1 %command%"]
+   "fxaa": ["Fast approximate AA", "Fast Approximate Anti-Aliasing through vkBasalt, with Ananke's own config file. The Home key switches it in game.",
+            "ENABLE_VKBASALT=1 VKBASALT_CONFIG_FILE=\"{cfg}\" %command%", null, "fxaa"],
+   "smaa": ["Morphological AA", "Enhanced Subpixel Morphological Anti-Aliasing through vkBasalt, with Ananke's own config file. The Home key switches it in game.",
+            "ENABLE_VKBASALT=1 VKBASALT_CONFIG_FILE=\"{cfg}\" %command%", null, "smaa"]
   })
   readonly property var entry: entries[option] || ["", "", ""]
   title: entry[0]
   standardButtons: Dialog.Close
+  property string configPath: ""
+  readonly property bool needsBasalt: !!entry[4]
   function openFor(value, level = -1) {
    option = value
+   configPath = entry[4] && systemHealth.vkBasaltAvailable ? systemHealth.vkBasaltConfigPath(entry[4]) : ""
    if (level >= 0) filterLevel.currentIndex = level
    choice.currentIndex = 0
    copyOption.text = "Copy"
@@ -2263,7 +2266,9 @@ Item {
    spacing: 12
    Small {
     Layout.fillWidth: true; wrapMode: Text.WordWrap
-    text: steamGraphics.entry[1]
+    text: steamGraphics.entry[1] + (steamGraphics.needsBasalt && !systemHealth.vkBasaltAvailable
+          ? " vkBasalt is not installed." : steamGraphics.needsBasalt && !steamGraphics.configPath
+          ? " Ananke could not write its vkBasalt config." : "")
    }
    SpinBox {
     id: fpsValue
@@ -2299,11 +2304,13 @@ Item {
      Accessible.name: "Steam launch option"
      text: steamGraphics.fps ? "MANGOHUD_CONFIG=fps_limit=" + fpsValue.value + " mangohud %command%"
            : steamGraphics.aniso ? "RADV_TEX_ANISO=" + filterLevel.currentText + " %command%"
+           : steamGraphics.needsBasalt && !steamGraphics.configPath ? ""
            : (steamGraphics.entry[2] || "").replace("{v}", ((steamGraphics.entry[3] || [])[choice.currentIndex] || ["", ""])[1])
+                                           .replace("{cfg}", steamGraphics.configPath)
     }
     Chip {
      id: copyOption
-     text: "Copy"; available: true
+     text: "Copy"; available: optionText.text !== ""
      onClicked: {
       optionText.selectAll()
       optionText.copy()

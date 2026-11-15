@@ -53,6 +53,20 @@ void testAutoload() {
     expect(!ananke::autoloadOwned(ananke::autoloadDocument("sink", "Audio", "Altoparlanti", "My preset")), "user rule kept");
     expect(!ananke::autoloadOwned("{broken"), "unreadable rule kept");
     expect(ananke::presetFromName("Ananke Gaming + Lenovo Movie") == std::pair{2, 3}, "name parsed");
+    const QByteArray mixed = R"([
+      {"name":"alsa_output.pci-0000_65_00.6.analog-stereo","description":"Audio interno","properties":{"device.api":"alsa"},
+       "ports":[{"name":"analog-output-speaker","description":"Altoparlanti"}]},
+      {"name":"alsa_output.pci-0000_65_00.1.hdmi-stereo","description":"HDMI","properties":{"device.api":"alsa"},
+       "ports":[{"name":"hdmi-output-0","description":"HDMI / DisplayPort"}]},
+      {"name":"bluez_output.AA_BB.1","description":"Cuffie BT","properties":{"device.api":"bluez5"},
+       "ports":[{"name":"headphone-output","description":"Cuffie"},{"name":"headphone-output","description":"Cuffie"}]},
+      {"name":"easyeffects_sink","description":"Easy Effects Sink","properties":{"media.class":"Audio/Sink"},"ports":[]},
+      {"name":"ananke_measure","description":"Virtual","properties":{"device.api":"alsa"},"ports":[]}
+    ])";
+    const auto others = ananke::otherOutputs(mixed);
+    expect(others.size() == 2, "HDMI and Bluetooth only");
+    expect(others[0].sink.endsWith("hdmi-stereo") && others[0].routes == QStringList{"HDMI / DisplayPort"}, "HDMI route");
+    expect(others[1].sink.startsWith("bluez_output") && others[1].routes == QStringList{"Cuffie"}, "Bluetooth route, once");
 }
 
 void testChains() {

@@ -115,6 +115,25 @@ std::optional<BuiltinSpeakers> builtinSpeakers(const QByteArray& pactlSinksJson)
     return found;
 }
 
+QList<OutputRoutes> otherOutputs(const QByteArray& pactlSinksJson) {
+    QList<OutputRoutes> outputs;
+    for (const auto& item : QJsonDocument::fromJson(pactlSinksJson).array()) {
+        const auto sink = item.toObject();
+        const auto api = sink["properties"].toObject()["device.api"].toString();
+        if (api != "alsa" && api != "bluez5") continue;
+        OutputRoutes output{sink["name"].toString(), sink["description"].toString(), {}};
+        bool speaker = false;
+        for (const auto& value : sink["ports"].toArray()) {
+            const auto port = value.toObject();
+            if (port["name"].toString() == "analog-output-speaker") speaker = true;
+            const auto route = port["description"].toString();
+            if (!route.isEmpty() && !output.routes.contains(route)) output.routes << route;
+        }
+        if (!speaker && !output.sink.isEmpty() && !output.routes.isEmpty()) outputs << output;
+    }
+    return outputs;
+}
+
 QString autoloadFileName(QString device, QString route) {
     device.replace('/', '_');
     route.replace('/', '_');

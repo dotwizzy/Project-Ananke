@@ -45,4 +45,9 @@ QVariantMap parseNvidiaSmi(const QString& line);
 // Steam's per-game caches and NVIDIA's are not included.
 QStringList mesaShaderCacheDirs(const QProcessEnvironment& environment);
 
+// vkBasalt configuration for one built-in effect ("cas", "smaa", "fxaa"),
+// using only keys documented in vkBasalt's sample config; empty for any
+// other name. Values not written keep vkBasalt's defaults.
+QByteArray vkBasaltConfig(const QString& effect);
+
 }  // namespace ananke

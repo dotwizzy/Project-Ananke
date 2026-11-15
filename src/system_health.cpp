@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QLocale>
 #include <QProcess>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QXmlStreamReader>
 #include <QtConcurrentRun>
@@ -258,3 +259,23 @@ bool SystemHealth::openHdrCalibration() {
     const auto settings = QStandardPaths::findExecutable("systemsettings");
     return !settings.isEmpty() && QProcess::startDetached(settings, {"kcm_kscreen"});
 }
+
+bool SystemHealth::vkBasaltAvailable() const {
+    return demo_ || QFileInfo::exists("/usr/share/vulkan/implicit_layer.d/vkBasalt.json");
+}
+
+QString SystemHealth::vkBasaltConfigPath(const QString& effect) {
+    const auto content = ananke::vkBasaltConfig(effect);
+    const auto base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (content.isEmpty() || base.isEmpty()) return {};
+    const auto folder = base + "/vkbasalt";
+    const auto path = folder + "/" + effect + ".conf";
+    if (demo_) return path;
+    if (!QDir().mkpath(folder)) return {};
+    if (QFileInfo(path).isSymLink()) return {};
+    if (QFileInfo::exists(path)) return path;  // kept, the user may have tuned it
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size() || !file.commit()) return {};
+    return path;
+}
+

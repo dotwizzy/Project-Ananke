@@ -16,6 +16,7 @@ class SystemHealth final : public QObject {
     Q_PROPERTY(double shaderCacheBytes READ shaderCacheBytes NOTIFY shaderCacheChanged)
     Q_PROPERTY(bool shaderCacheBusy READ shaderCacheBusy NOTIFY shaderCacheChanged)
     Q_PROPERTY(QString shaderCacheStatus READ shaderCacheStatus NOTIFY shaderCacheChanged)
+    Q_PROPERTY(bool vkBasaltAvailable READ vkBasaltAvailable CONSTANT)
 
 public:
     explicit SystemHealth(bool demo);
@@ -34,6 +35,10 @@ public:
     Q_INVOKABLE void refreshShaderCache();
     Q_INVOKABLE void resetShaderCache();
     Q_INVOKABLE bool openHdrCalibration();
+    bool vkBasaltAvailable() const;
+    // Ananke's own vkBasalt config for one effect, passed to a game through
+    // VKBASALT_CONFIG_FILE; a file the user edited is kept. Empty on error.
+    Q_INVOKABLE QString vkBasaltConfigPath(const QString& effect);
 
 signals:
     void drivesChanged();

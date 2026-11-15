@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QList>
 #include <QStringList>
 
 #include <array>
@@ -39,6 +40,15 @@ struct BuiltinSpeakers {
     bool speakerActive = false;
 };
 std::optional<BuiltinSpeakers> builtinSpeakers(const QByteArray& pactlSinksJson);
+
+// Every other hardware output (ALSA such as HDMI, Bluetooth) with the route
+// descriptions Easy Effects matches. Virtual sinks are left out.
+struct OutputRoutes {
+    QString sink;
+    QString description;
+    QStringList routes;
+};
+QList<OutputRoutes> otherOutputs(const QByteArray& pactlSinksJson);
 
 // Easy Effects 8 autoload rule file name and content for a device route.
 QString autoloadFileName(QString device, QString route);

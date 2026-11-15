@@ -392,6 +392,10 @@ class SystemHealthPreview(QObject):
     def resetShaderCache(self): pass
     @Slot(result=bool)
     def openHdrCalibration(self): return False
+    @Property(bool, constant=True)
+    def vkBasaltAvailable(self): return True
+    @Slot(str, result=str)
+    def vkBasaltConfigPath(self, effect): return "/home/user/.local/share/Ananke Linux/vkbasalt/" + effect + ".conf"
 
 systemHealth = SystemHealthPreview()
 engine.rootContext().setContextProperty("systemHealth", systemHealth)

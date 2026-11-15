@@ -72,6 +72,16 @@ void testCacheDirs() {
     expect(ananke::mesaShaderCacheDirs(relative).isEmpty(), "relative paths refused");
     for (const auto& dir : moved) expect(!dir.contains("steam") && !dir.contains("nvidia"), "only Mesa caches");
 }
+
+void testVkBasalt() {
+    for (const char* effect : {"cas", "smaa", "fxaa"}) {
+        const auto config = ananke::vkBasaltConfig(effect);
+        expect(config.contains(QByteArray("\neffects = ") + effect + "\n"), "effect line");
+        expect(config.contains("enableOnLaunch = True"), "enabled on launch");
+    }
+    expect(ananke::vkBasaltConfig("lut").isEmpty() && ananke::vkBasaltConfig("cas\nlutFile = x").isEmpty(),
+           "only the three built-in effects, no injected lines");
+}
 }  // namespace
 
 int main() {
@@ -79,6 +89,7 @@ int main() {
         testDrives();
         testNvidia();
         testCacheDirs();
+        testVkBasalt();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

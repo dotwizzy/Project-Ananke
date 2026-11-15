@@ -125,9 +125,9 @@ QVariantList availableOutputs() {
 // Easy Effects autoload rules: the speaker route of the built-in speakers
 // gets the Lenovo preset, every other route of that sink the same preset
 // without the filter. Rules someone else wrote are left alone.
-QString writeAutoload(const QString& folder, const ananke::BuiltinSpeakers& speakers, const QString& route,
+QString writeAutoload(const QString& folder, const QString& sink, const QString& description, const QString& route,
                       const QByteArray& preset) {
-    const auto path = folder + "/" + ananke::autoloadFileName(speakers.sink, route);
+    const auto path = folder + "/" + ananke::autoloadFileName(sink, route);
     QFile existing(path);
     QByteArray current;
     if (existing.exists()) {
@@ -137,7 +137,7 @@ QString writeAutoload(const QString& folder, const ananke::BuiltinSpeakers& spea
     }
     if (!ananke::autoloadOwned(current))
         return AudioControl::tr("Easy Effects has its own autoload rule for %1; remove it to let Ananke switch the speaker tuning").arg(route);
-    const auto document = ananke::autoloadDocument(speakers.sink, speakers.description, route, preset);
+    const auto document = ananke::autoloadDocument(sink, description, route, preset);
     if (current == document) return {};
     QSaveFile save(path);
     if (!save.open(QIODevice::WriteOnly) || save.write(document) != document.size() || !save.commit())
@@ -154,9 +154,20 @@ int autoloadSpeakerMode(const QString& folder, const ananke::BuiltinSpeakers& sp
     return index >= 0 ? mode : -1;
 }
 
-std::optional<ananke::BuiltinSpeakers> currentSpeakers() {
+QByteArray currentSinks() {
     const auto sinks = command({"--format=json", "list", "sinks"}, pactl);
-    return sinks ? ananke::builtinSpeakers(sinks->toUtf8()) : std::nullopt;
+    return sinks ? sinks->toUtf8() : QByteArray();
+}
+
+// Headphones and other outputs get the preset without the speaker filter:
+// rules for HDMI and Bluetooth outputs are added as Ananke sees them, so
+// Easy Effects switches by itself next time they connect.
+QString writeOtherRules(const QString& folder, const QByteArray& sinks, const QByteArray& plain) {
+    for (const auto& output : ananke::otherOutputs(sinks))
+        for (const auto& route : output.routes)
+            if (const auto error = writeAutoload(folder, output.sink, output.description, route, plain); !error.isEmpty())
+                return error;
+    return {};
 }
 
 bool onBuiltinSpeakers(const std::optional<ananke::BuiltinSpeakers>& speakers) {
@@ -318,12 +329,17 @@ AudioControl::EffectsState AudioControl::queryEffects(int index, Gains custom, C
     const auto [previous, loadedMode] = presetFromName(*current);
     const auto data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     const auto autoload = data + "/easyeffects/autoload/output";
-    const auto speakers = currentSpeakers();
+    const auto sinks = currentSinks();
+    const auto speakers = ananke::builtinSpeakers(sinks);
     // The speaker setting lives in the autoload rule of the speaker route;
     // on headphones Easy Effects runs the same preset without the filter.
     const int ruleMode = speakers && !data.isEmpty() ? autoloadSpeakerMode(autoload, *speakers) : -1;
     const int previousMode = ruleMode >= 0 ? ruleMode : loadedMode;
     if (index < 0) {
+        const auto plainRead = previous >= 0 ? presetName(previous, 0) : QByteArray();
+        if (!plainRead.isEmpty() && QDir().mkpath(autoload) &&
+            QFileInfo(data + "/easyeffects/output/" + QString::fromUtf8(plainRead) + ".json").isFile())
+            writeOtherRules(autoload, sinks, plainRead);  // a rule someone else wrote stays, silently
         // Outputs without an autoload rule (Bluetooth, HDMI) keep whatever
         // Easy Effects ran last: take the Lenovo filter off them.
         if (loadedMode > 0 && !onBuiltinSpeakers(speakers)) {
@@ -407,11 +423,17 @@ AudioControl::EffectsState AudioControl::queryEffects(int index, Gains custom, C
     QByteArray name = presetName(index, mode);
     if (speakers) {
         if (!QDir().mkpath(autoload)) return {previous, tr("Could not create the Easy Effects autoload folder"), previousMode};
-        if (const auto error = writeAutoload(autoload, *speakers, speakers->speakerRoute, name); !error.isEmpty())
+        if (const auto error = writeAutoload(autoload, speakers->sink, speakers->description, speakers->speakerRoute, name);
+            !error.isEmpty())
             return {previous, error, previousMode};
         for (const auto& route : speakers->otherRoutes)
-            if (const auto error = writeAutoload(autoload, *speakers, route, presetName(index, 0)); !error.isEmpty())
+            if (const auto error = writeAutoload(autoload, speakers->sink, speakers->description, route, presetName(index, 0));
+                !error.isEmpty())
                 return {previous, error, previousMode};
+    }
+    if (QDir().mkpath(autoload)) {
+        if (const auto error = writeOtherRules(autoload, sinks, presetName(index, 0)); !error.isEmpty())
+            return {previous, error, previousMode};
     }
     const bool onSpeakers = onBuiltinSpeakers(speakers);
     if (!onSpeakers) name = presetName(index, 0);
