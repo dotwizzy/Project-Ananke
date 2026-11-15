@@ -533,3 +533,6 @@ Frequenze a pulsanti, grafico equalizzatore con curve calcolate dai preset,
 valori HDR dell'EDID (1015/508/0,0006 nit verificati sul Legion). Dettaglio
 in docs/STATUS.md. Per la grafica restano solo font ed editor curva ventole,
 entrambi legati a limiti esterni (licenza font, driver).
+Release 26 installata tramite pkexec con autorizzazione dell'utente;
+`rpm -V ananke-linux` passato, servizi attivi, CLI installata conferma i
+valori HDR del pannello. Demo installata aperta.

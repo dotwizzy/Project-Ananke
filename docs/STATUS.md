@@ -753,3 +753,5 @@ servizi hardware e Spectrum attivi. Demo installata aperta su Fans.
 Verifiche: dieci CTest (101 controlli core, nuovo test equaliser), 22 test
 Python, dodici transizioni tema, 24 rendering demo e live a 1280×800 e
 1024×640, anteprima con il JSON KDE reale.
+RPM 26 costruito con %check, digest OK, installato con DNF; `rpm -V` passato,
+servizi hardware e Spectrum attivi, CLI installata: 1015/508/0,0006 nit, PQ.
