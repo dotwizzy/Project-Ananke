@@ -556,3 +556,4 @@ e attenuazione durante le chiamate; 3) profili di fabbrica Lenovo (serve
 consenso all'invio del seriale); 4) modulo kernel per curva ventole, Win
 key, overdrive, cTGP/PPAB, modalità grafica. Segnalato all'utente: runtime
 D3 della RTX disattivato dal driver.
+Release 27 installata e verificata con `rpm -V`.

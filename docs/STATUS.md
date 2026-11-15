@@ -807,3 +807,5 @@ testate in `src/health_rules.cpp` (test `health`).
 
 Verifiche: 11 CTest, 22 test Python, dodici transizioni tema, 24 rendering
 demo e live a due dimensioni, prova live in sola lettura di SystemHealth.
+RPM 27 costruito con %check (11 CTest), digest OK, installato con DNF tramite
+pkexec; `rpm -V` passato, servizi attivi, app normale riavviata sulla 27.
