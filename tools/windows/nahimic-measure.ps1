@@ -9,9 +9,10 @@
 #   1. the measuring code is compiled before anything is changed; if that
 #      fails the script stops having touched nothing;
 #   2. the Nahimic profile settings, the volume and the mute state are saved;
-#   3. a short check tells whether loopback still records while muted; only
-#      then is everything measured muted. Otherwise the script asks before
-#      measuring at 8% volume;
+#   3. the first, silent version showed loopback records before Nahimic
+#      while muted. This version asks, then plays a 6-second probe at 8%
+#      volume (not muted) and checks whether Nahimic shows up; only then
+#      does it ask before measuring the four profiles at 8%;
 #   4. the original profile, volume and mute are restored in a finally block,
 #      also after an error or Ctrl+C.
 #
@@ -273,7 +274,42 @@ namespace AnankeMeasure
 
         // The test programme: a 1 kHz check tone, or the full programme with
         // tones, level staircases, a level jump and left/right sweeps.
-        public static float[] Programme(int rate, bool full, List<Segment> schedule)
+        public static float[] Programme(int rate, bool full, List<Segment> schedule) { return Programme(rate, full ? 1 : 0, schedule); }
+
+        // Gain of each tone segment in dB, left channel, with the recording
+        // aligned on the first sample above the onset threshold.
+        public static double[] ToneGainsDb(float[] input, float[] recorded, List<Segment> schedule)
+        {
+            // Thresholds relative to each signal's own peak: with the volume
+            // applied before loopback the recording can be far quieter.
+            double inPeak = 0, recPeak = 0;
+            for (long i = 0; i < input.Length / 2; i++) inPeak = Math.Max(inPeak, Math.Abs(input[2 * i]));
+            for (long i = 0; i < recorded.Length / 2; i++) recPeak = Math.Max(recPeak, Math.Abs(recorded[2 * i]));
+            long inOnset = -1, recOnset = -1;
+            for (long i = 0; i < input.Length / 2; i++) if (Math.Abs(input[2 * i]) > 0.3 * inPeak) { inOnset = i; break; }
+            if (recPeak > 1e-7)
+                for (long i = 0; i < recorded.Length / 2; i++) if (Math.Abs(recorded[2 * i]) > 0.05 * recPeak) { recOnset = i; break; }
+            double[] gains = new double[schedule.Count];
+            for (int k = 0; k < schedule.Count; k++)
+            {
+                if (inOnset < 0 || recOnset < 0) { gains[k] = double.NaN; continue; }
+                Segment g = schedule[k];
+                long from = g.Start + g.Frames / 5, to = g.Start + g.Frames * 4 / 5, shift = recOnset - inOnset;
+                double a = 0, b = 0;
+                for (long i = from; i < to; i++)
+                {
+                    double x = input[2 * i];
+                    long j = i + shift;
+                    double y = (j >= 0 && 2 * j < recorded.Length) ? recorded[2 * j] : 0;
+                    a += x * x; b += y * y;
+                }
+                gains[k] = 10 * Math.Log10(Math.Max(b, 1e-20) / Math.Max(a, 1e-20));
+            }
+            return gains;
+        }
+
+        // mode 0: 1 kHz check tone; 1: full programme; 2: short probe.
+        public static float[] Programme(int rate, int mode, List<Segment> schedule)
         {
             List<float> s = new List<float>();
             Action<double> silence = delegate(double sec) { int n = (int)(rate * sec); for (int i = 0; i < 2 * n; i++) s.Add(0f); };
@@ -290,7 +326,12 @@ namespace AnankeMeasure
                 }
             };
             silence(0.5);
-            if (!full) { tone("check", 1000, -20, 1.0, "LR"); silence(0.5); return s.ToArray(); }
+            if (mode == 0) { tone("check", 1000, -20, 1.0, "LR"); silence(0.5); return s.ToArray(); }
+            if (mode == 2)
+            {
+                foreach (double f in new double[] { 1000, 4000, 400, 10000 }) { tone("probe", f, -30, 1.0, "LR"); silence(0.5); }
+                return s.ToArray();
+            }
             double[] thirds = { 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000 };
             foreach (double f in thirds) { tone("tone", f, -30, 0.3, "LR"); silence(0.05); }
             double[] steps = { 63, 125, 250, 500, 1000, 2000, 4000, 8000 };
@@ -360,7 +401,7 @@ function Restart-Nahimic {
 
 Write-Host "Ananke Nahimic measurement" -ForegroundColor Cyan
 Write-Host "Output device: $([AnankeMeasure.Audio]::DeviceId())"
-$answer = Read-Host "Headphones unplugged and the built-in speakers are the default output? [y/N]"
+$answer = Read-Host "Nothing in the headphone jack and the built-in speakers are the default output? [y/N]"
 if ($answer -ne "y") { Write-Host "Stopped; nothing changed."; exit 0 }
 
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
@@ -378,56 +419,59 @@ $log = New-Object System.Collections.Generic.List[string]
 $log.Add("rate=$rate original_volume=$($saved.Volume) original_mute=$($saved.Mute) original_profile=$($saved.Global)/$($saved.Default) use_global=$($saved.Use)")
 
 try {
-    # 3. Does loopback record while muted?
-    $check = New-Object System.Collections.Generic.List[AnankeMeasure.Segment]
-    $checkSignal = [AnankeMeasure.Audio]::Programme($rate, $false, $check)
-    Assert-Muted
-    [AnankeMeasure.Audio]::SetVolume(1.0)
-    Assert-Muted
-    $mutedFull = [AnankeMeasure.Audio]::PeakDb([AnankeMeasure.Audio]::PlayAndRecord($checkSignal))
-    [AnankeMeasure.Audio]::SetVolume(0.5)
-    Assert-Muted
-    $mutedHalf = [AnankeMeasure.Audio]::PeakDb([AnankeMeasure.Audio]::PlayAndRecord($checkSignal))
-    $log.Add("check muted: volume 100% peak $([math]::Round($mutedFull,2)) dBFS, volume 50% peak $([math]::Round($mutedHalf,2)) dBFS")
-    Write-Host "Muted check: $([math]::Round($mutedFull,1)) dBFS at 100%, $([math]::Round($mutedHalf,1)) dBFS at 50%"
-
-    $muted = $mutedFull -gt -60
-    if ($muted) {
-        # Silent: measure at three volumes when loopback follows the volume.
-        $volumes = if ([math]::Abs($mutedFull - $mutedHalf) -gt 1) { @(1.0, 0.5, 0.2) } else { @(1.0) }
-    } else {
-        Write-Host "Loopback is silent while muted. The test can run at 8% volume: tones will be faintly audible." -ForegroundColor Yellow
-        $answer = Read-Host "Continue at 8% volume? [y/N]"
-        if ($answer -ne "y") { throw "Stopped by the user before measuring" }
+    # 3. Short probe, not muted, at 8%: is Nahimic visible in loopback?
+    #    The silent run of the first version recorded the signal unprocessed.
+    $low = [float]0.08
+    function Set-LowVolume {
+        [AnankeMeasure.Audio]::SetVolume($low)
         [AnankeMeasure.Audio]::SetMute($false)
-        $volumes = @(0.08)
+        if ([AnankeMeasure.Audio]::GetVolume() -gt 0.09) { throw "Volume is above 8%; stopping before playing anything" }
     }
-    $log.Add("muted=$muted volumes=$($volumes -join ',')")
+    Write-Host "Short probe: about 6 seconds of faint tones at 8% volume." -ForegroundColor Yellow
+    $answer = Read-Host "Play the probe? [y/N]"
+    if ($answer -ne "y") { throw "Stopped by the user before the probe" }
 
-    $schedule = New-Object System.Collections.Generic.List[AnankeMeasure.Segment]
-    $signal = [AnankeMeasure.Audio]::Programme($rate, $true, $schedule)
-    [AnankeMeasure.Audio]::WriteWav("$Out\programme.wav", $signal, $rate)
-    [AnankeMeasure.Audio]::WriteSchedule("$Out\schedule.csv", $schedule)
-
-    foreach ($name in $profiles.Keys) {
-        Write-Host "Profile $name..." -ForegroundColor Cyan
-        Set-ItemProperty -Path $nahimic -Name "UseGlobalProfile" -Value 1 -Type DWord
-        Set-ItemProperty -Path $nahimic -Name "GlobalProfileId" -Value $profiles[$name] -Type String
-        if (Test-Path "$nahimic\Default") { Set-ItemProperty -Path "$nahimic\Default" -Name "ProfileId" -Value $profiles[$name] -Type String }
-        Restart-Nahimic
-        foreach ($v in $volumes) {
-            [AnankeMeasure.Audio]::SetVolume([float]$v)
-            if ($muted) { Assert-Muted }
-            elseif ([AnankeMeasure.Audio]::GetVolume() -gt 0.09) { throw "Volume is above 8%; stopping" }
-            $recorded = [AnankeMeasure.Audio]::PlayAndRecord($signal)
-            $file = "{0}_v{1:000}.wav" -f $name, [int]($v * 100)
-            [AnankeMeasure.Audio]::WriteWav("$Out\$file", $recorded, $rate)
-            $log.Add("$file peak $([math]::Round([AnankeMeasure.Audio]::PeakDb($recorded),2)) dBFS")
-            Write-Host "  $file"
+    Set-ItemProperty -Path $nahimic -Name "UseGlobalProfile" -Value 1 -Type DWord
+    Set-ItemProperty -Path $nahimic -Name "GlobalProfileId" -Value $profiles["Music"] -Type String
+    if (Test-Path "$nahimic\Default") { Set-ItemProperty -Path "$nahimic\Default" -Name "ProfileId" -Value $profiles["Music"] -Type String }
+    Restart-Nahimic
+    $probeSchedule = New-Object System.Collections.Generic.List[AnankeMeasure.Segment]
+    $probe = [AnankeMeasure.Audio]::Programme($rate, 2, $probeSchedule)
+    Set-LowVolume
+    $probeRecorded = [AnankeMeasure.Audio]::PlayAndRecord($probe)
+    [AnankeMeasure.Audio]::WriteWav("$Out\probe_Music_v008.wav", $probeRecorded, $rate)
+    $gains = [AnankeMeasure.Audio]::ToneGainsDb($probe, $probeRecorded, $probeSchedule)
+    $text = "probe gains dB (1k, 4k, 400, 10k): " + (($gains | ForEach-Object { [math]::Round($_, 2) }) -join ", ")
+    $log.Add($text); Write-Host $text
+    $visible = ($gains[1] - $gains[0]) -gt 6
+    $log.Add("nahimic visible=$visible (4 kHz minus 1 kHz = $([math]::Round($gains[1] - $gains[0], 2)) dB)")
+    if (-not $visible) {
+        Write-Host "Nahimic is not visible in loopback even when not muted: stopping here." -ForegroundColor Yellow
+    } else {
+        Write-Host "Nahimic is visible in loopback." -ForegroundColor Green
+        $answer = Read-Host "Measure the 4 profiles at 8% volume (about 4 minutes of faint tones)? [y/N]"
+        if ($answer -eq "y") {
+            $schedule = New-Object System.Collections.Generic.List[AnankeMeasure.Segment]
+            $signal = [AnankeMeasure.Audio]::Programme($rate, 1, $schedule)
+            [AnankeMeasure.Audio]::WriteWav("$Out\programme.wav", $signal, $rate)
+            [AnankeMeasure.Audio]::WriteSchedule("$Out\schedule.csv", $schedule)
+            foreach ($name in $profiles.Keys) {
+                Write-Host "Profile $name..." -ForegroundColor Cyan
+                Set-ItemProperty -Path $nahimic -Name "UseGlobalProfile" -Value 1 -Type DWord
+                Set-ItemProperty -Path $nahimic -Name "GlobalProfileId" -Value $profiles[$name] -Type String
+                if (Test-Path "$nahimic\Default") { Set-ItemProperty -Path "$nahimic\Default" -Name "ProfileId" -Value $profiles[$name] -Type String }
+                Restart-Nahimic
+                Set-LowVolume
+                $recorded = [AnankeMeasure.Audio]::PlayAndRecord($signal)
+                $file = "{0}_v008.wav" -f $name
+                [AnankeMeasure.Audio]::WriteWav("$Out\$file", $recorded, $rate)
+                $log.Add("$file peak $([math]::Round([AnankeMeasure.Audio]::PeakDb($recorded),2)) dBFS")
+                Write-Host "  $file"
+            }
         }
     }
     $log.Add("completed")
-    Write-Host "Measurement complete." -ForegroundColor Green
+    Write-Host "Done." -ForegroundColor Green
 }
 catch {
     $log.Add("error: $($_.Exception.Message)")
@@ -442,7 +486,7 @@ finally {
     [AnankeMeasure.Audio]::SetVolume([float]$saved.Volume)
     [AnankeMeasure.Audio]::SetMute([bool]$saved.Mute)
     $log.Add("restored profile=$(Read-Value $nahimic 'GlobalProfileId')/$(Read-Value "$nahimic\Default" 'ProfileId') volume=$([AnankeMeasure.Audio]::GetVolume()) mute=$([AnankeMeasure.Audio]::GetMute())")
-    $log | Set-Content -Path "$Out\log.txt" -Encoding UTF8
-    Write-Host "Original Nahimic profile, volume and mute restored. Log: $Out\log.txt"
+    $log | Set-Content -Path "$Out\log-probe.txt" -Encoding UTF8
+    Write-Host "Original Nahimic profile, volume and mute restored. Log: $Out\log-probe.txt"
     Write-Host "Go back to Fedora with Restart (not Shut down)."
 }
