@@ -1004,3 +1004,31 @@ toni a −20 dBFS su preset Flat:
 - Picco a piena scala (4 kHz e rumore bianco), tutti i profili e Music +
   Movie/Calls: −1,00 dBFS. RMS rumore a piena scala: senza EE −4,80,
   profili da −9,99 a −9,34 dBFS (sempre sotto il livello senza correzione).
+
+## Profili Nahimic: cosa è documentato e cosa no (verifica 15 nov 2026)
+
+Fonti lette: `NH3ProductSettings0/1.cab` (pacchetto avolutenh3ext, partizione
+Windows in sola lettura), `Global.nsx`, `Metadata.nsx`, i quattro profili, il
+file dispositivo 17AA3DFA; stringhe di `NahimicAPO4.dll`/`NahimicAPO4API.dll`;
+ricerca web (nessuna documentazione pubblica A-Volute/Lenovo dei parametri).
+
+Dichiarato nei file Lenovo (fatti): FIR 2048 tap; bass 250 Hz, 0,707 ottave;
+voice 500–4000 Hz; guadagni dei profili; compressore 2 bande
+(`kSet_CompressorBandNbr`=2 in Global.nsx), incrocio 200 Hz, soglia −36 dB,
+Rate 0,5, rilascio 0,15/0,05 s, ReferenceDB −12; limitatore master attivo
+(`Limiter1FreqHz` 300); profilo predefinito Music; APO di destinazione
+NahimicAPO4.
+
+Non dichiarato da nessuna parte: `kSet_TrebleBoostFrequencyHz` e
+`kSet_TrebleBoostBandWidthOctave` esistono in Nahimic ma nessun file Lenovo
+li imposta (valore interno al driver; quindi il treble è con ogni probabilità
+una campana, non uno shelf); attacco, PreGain e OutputGain del compressore;
+significato esatto di Reference e Rate (il makeup 12 dB della release 31 è
+una derivazione di Ananke).
+
+Non riprodotto: `kSet_AttenuatorState`=1, attenuatore spettrale FFT di
+Nahimic (`fft_fwd_attenuator_stage`) con soglie per banda −7, −12, −18, −22,
+−20, −15, −8 dB e risposta del dispositivo L/R (−17…−32 dB); frequenze
+delle bande e algoritmo non dichiarati. Su Windows riduce il livello in
+quelle bande; Ananke ha solo il limitatore −1 dBFS sul picco. Il picco non
+supera mai quello che Linux invia senza Ananke.
