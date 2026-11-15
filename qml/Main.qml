@@ -81,7 +81,19 @@ ApplicationWindow {
  readonly property bool spectrumVisible: !window.isDemo && (quickPanel.visible ||
                            (window.visible && window.visibility !== Window.Minimized && [0, 3].includes(window.currentPage)))
  onSpectrumVisibleChanged: spectrum.setMonitoring(spectrumVisible)
- Component.onCompleted: spectrum.setMonitoring(spectrumVisible)
+ // Brightness is shown only on Display & battery, the microphone and
+ // touchpad only on Keyboard and in the quick panel: read them there only.
+ readonly property bool brightnessVisible: !window.isDemo && window.visible &&
+                           window.visibility !== Window.Minimized && window.currentPage === 4
+ onBrightnessVisibleChanged: screenBrightness.setMonitoring(brightnessVisible)
+ readonly property bool inputVisible: !window.isDemo && (quickPanel.visible ||
+                           (window.visible && window.visibility !== Window.Minimized && window.currentPage === 3))
+ onInputVisibleChanged: inputControls.setMonitoring(inputVisible)
+ Component.onCompleted: {
+  spectrum.setMonitoring(spectrumVisible)
+  screenBrightness.setMonitoring(brightnessVisible)
+  inputControls.setMonitoring(inputVisible)
+ }
  readonly property bool canForceFans: !window.isDemo && !performanceControl.busy &&
      window.snapshotData.profile === "custom" && window.reading("Alimentazione esterna") === "online"
  function useFanMode(mode) {
@@ -89,11 +101,26 @@ ApplicationWindow {
   else if (canForceFans && performanceControl.fanMode === 0) performanceControl.setFanMode(mode)
  }
  Timer {
+  // Only an override started from here can be active, and each request
+  // reads the state when it finishes: poll the countdown only while one runs.
   interval: 1000
   repeat: true; triggeredOnStart: true
-  running: !window.isDemo && (quickPanel.visible || (window.visible && [0, 2].includes(window.currentPage)))
+  running: !window.isDemo && performanceControl.fanMode !== 0 &&
+           (quickPanel.visible || (window.visible && [0, 2].includes(window.currentPage)))
   onTriggered: performanceControl.refreshFans()
  }
+ Timer {
+  // The RTX has no hwmon sensor with the NVIDIA driver: its temperature and
+  // power come from nvidia-smi. SystemHealth decides whether it may be asked.
+  // Each run costs tens of milliseconds of CPU, so it stays slow.
+  interval: 10000
+  repeat: true; triggeredOnStart: true
+  running: !window.isDemo && (quickPanel.visible || telemetryOverlay.visible ||
+           (window.visible && window.visibility !== Window.Minimized && [0, 2, 4].includes(window.currentPage)))
+  onTriggered: systemHealth.refreshRtx()
+ }
+ readonly property var rtxReading: !window.isDemo && systemHealth.rtx && systemHealth.rtx.access === "read"
+                                   ? systemHealth.rtx : ({})
  SystemPalette { id: desktopPalette; colorGroup: SystemPalette.Active }
  // Default bindings follow palette changes delivered by the KDE platform theme.
  property bool lightTheme: desktopPalette.window.hslLightness > 0.5
@@ -166,7 +193,8 @@ ApplicationWindow {
  readonly property string profileName: ({"balanced":"Balanced","low-power":"Quiet","performance":"Performance","max-power":"Extreme","custom":"Custom"})[snapshotData.profile] || "—"
  function reading(name, fallback) { for (let r of readings) if (r.name===name) return r.value; return fallback === undefined ? "—" : fallback }
  readonly property string cpu: isDemo ? "46" : reading("k10temp / Tctl")
- readonly property string gpu: isDemo ? "43" : reading("nvidia / temp1_input")
+ readonly property string gpu: isDemo ? "43" : rtxReading.temperature !== undefined
+                                ? Math.round(rtxReading.temperature).toString() : reading("nvidia / temp1_input")
  readonly property string fan: isDemo ? "0" : reading("lenovo_wmi_other / fan1_input")
  readonly property string battery: isDemo ? "97" : reading("Batteria")
  readonly property string powerLabel: isDemo ? "Plugged in" : ({"online":"Plugged in","offline":"On battery"})[reading("Alimentazione esterna")] || "Power source unknown"
@@ -174,7 +202,8 @@ ApplicationWindow {
      reading("Capacità piena")+" / "+reading("Capacità nominale")+" Wh · "+reading("Cicli batteria")+" cycles"
  readonly property string batteryPower: isDemo ? "0.0 W" : withUnit(reading("Potenza batteria"), "W")
  readonly property string socPower: isDemo ? "8.0 W" : withUnit(reading("AMD SoC power"), "W")
- readonly property string nvidiaPower: isDemo ? "5.0 W" : withUnit(reading("NVIDIA power"), "W")
+ readonly property string nvidiaPower: isDemo ? "5.0 W" : rtxReading.power !== undefined
+                                       ? Number(rtxReading.power).toFixed(1) + " W" : withUnit(reading("NVIDIA power"), "W")
  readonly property string firmwarePowerSummary: {
   const cpuLimit = firmwareLimit("ppt_pl1_spl")
   const gpuLimit = reading("gpu_nv_ctgp", "")
@@ -184,6 +213,7 @@ ApplicationWindow {
   return entries.length ? entries.join(" · ") : "Current limits unavailable"
  }
  function withUnit(value, unit) { return value === "—" ? value : value + " " + unit }
+ function degrees(value) { return value === "—" ? value : value + "°" }
  function firmwareLimit(id) {
   for(let item of (snapshotData.firmwareLimits || [])) if(item.id===id) return item;
   return null;
@@ -914,6 +944,17 @@ ApplicationWindow {
     property var draft: ({})
     property var expected: ({})
     readonly property bool hasDraft: Object.keys(draft).length > 0
+    // The service refuses a sustained limit above the boost limit; say so
+    // here rather than after the authorization prompt.
+    function planned(id) {
+     if (draft[id] !== undefined) return draft[id]
+     const limit = window.firmwareLimit(id)
+     return limit ? limit.current : null
+    }
+    readonly property bool boostOrderValid: {
+     const sustained = planned("ppt_pl1_spl"), boost = planned("ppt_pl2_sppt")
+     return sustained === null || boost === null || sustained <= boost
+    }
     onCanEditChanged: if (!canEdit) clear()
     function clear() { draft = ({}); expected = ({}) }
     function stage(id, value) {
@@ -992,7 +1033,9 @@ ApplicationWindow {
     }
     Small {
      x: 36; y: parent.height-72; width: panel.iw-420; height: 48; wrapMode: Text.WordWrap
-     text: performanceControl.status || (performancePage.canEdit
+     text: performancePage.canEdit && !performancePage.boostOrderValid
+           ? "Sustained power cannot be higher than short boost."
+           : performanceControl.status || (performancePage.canEdit
            ? "Review the limits, then apply them to Custom." : "Select Custom on mains to edit supported limits.")
     }
     Chip {
@@ -1002,7 +1045,8 @@ ApplicationWindow {
     }
     Chip {
      x: parent.width-236; y: parent.height-76; width: 200; height: 48; text: "Apply to Custom"
-     available: performancePage.canEdit && performancePage.hasDraft && !performanceControl.busy
+     available: performancePage.canEdit && performancePage.hasDraft && performancePage.boostOrderValid &&
+                !performanceControl.busy
      selected: available
      onClicked: performanceControl.apply(performancePage.expected, performancePage.draft)
     }
@@ -1658,13 +1702,6 @@ Column {
  readonly property bool measured: rtx.access === "read"
  function value(key, unit, digits) {
   return measured && rtx[key] !== undefined ? Number(rtx[key]).toFixed(digits) + " " + unit : "—"
- }
- Timer {
-  // Read only while this page is on screen; SystemHealth decides whether
-  // the RTX may be asked at all.
-  interval: 3000; repeat: true; triggeredOnStart: true
-  running: !window.isDemo && window.currentPage === 4 && window.visible && window.visibility !== Window.Minimized
-  onTriggered: systemHealth.refreshRtx()
  }
  Setting {
   width: parent.width; height: 58; trailing: ""
@@ -2568,7 +2605,8 @@ Item {
    Image { x: 18; y: 22; width: 48; height: 48; source: desktop.trayAvailable ? "qrc:/packaging/icons/ananke-256.png" : "" }
    Txt { x: 76; y: 22; width: 300; height: 28; text: "Project Ananke"; font.pixelSize: 24 }
    Small { x: 76; y: 54; width: 302; text: window.powerLabel + " · " + window.battery + "%" }
-   Small { x: 18; y: 92; width: 364; text: "CPU " + window.cpu + "°    GPU " + window.gpu + "°    " + window.fan + " rpm" }
+   Small { x: 18; y: 92; width: 364; text: "CPU " + window.degrees(window.cpu) + "    GPU " + window.degrees(window.gpu)
+                                           + "    " + window.withUnit(window.fan, "rpm") }
    Grid {
     x: 18; y: 132
     columns: 2; spacing: 8

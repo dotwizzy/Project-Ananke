@@ -119,6 +119,8 @@ class PowerPreview(QObject):
 power = PowerPreview()
 engine.rootContext().setContextProperty("powerProfiles", power)
 class ScreenBrightnessPreview(QObject):
+    @Slot(bool)
+    def setMonitoring(self, enabled): pass
     @Property(int, constant=True)
     def percent(self): return 95
     @Property(bool, constant=True)
@@ -196,6 +198,8 @@ class DesktopPreview(QObject):
 desktop = DesktopPreview()
 engine.rootContext().setContextProperty("desktop", desktop)
 class InputPreview(QObject):
+    @Slot(bool)
+    def setMonitoring(self, enabled): pass
     @Property(int, constant=True)
     def fnLock(self): return 0
     @Property(bool, constant=True)

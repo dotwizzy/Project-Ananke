@@ -1135,3 +1135,29 @@ file modificati dall'utente mantenuti) e l'opzione di avvio diventa
 `ENABLE_VKBASALT=1 VKBASALT_CONFIG_FILE="…" %command%`. Prova con vkcube:
 il log di vkBasalt riporta "applying smaa effect" con smaa.conf ed effetti
 applicati con cas.conf e fxaa.conf.
+
+## Review completa e consumi — release 36
+
+Review dell'intero branch: build con -Wextra -Wshadow -Wconversion (14 avvisi
+minori), 13/13 CTest, 22 test Python, avvio offscreen del binario reale in demo
+e su dati live senza errori QML, 158 riferimenti QML→C++ tutti presenti.
+
+Correzioni:
+- RTX: con il driver NVIDIA non c'è hwmon, quindi Overview, pannello rapido,
+  overlay e grafico Fans mostravano sempre "—". Ora usano nvidia-smi ogni 10 s
+  sulle viste aperte, con la stessa regola di SystemHealth (mai su GPU
+  sospendibile). Live: 43 °C, 4,8 W.
+- Luminosità (pagina 4) e input (pagina 3 e pannello rapido) letti solo lì;
+  ReadFanMode solo durante un override.
+- PowerProfiles segue PropertiesChanged di tuned-ppd (emesso su
+  org.freedesktop.DBus.Properties), fallback 30 s; changed() solo se cambia
+  qualcosa. Nuovo test, con controllo negativo.
+- Performance: PL1 > PL2 bloccato prima della richiesta polkit.
+
+Misura offscreen sull'Overview, 45 s, CPU inclusi i processi figli:
+release 35 0,53 % e 5,2 risvegli/s; release 36 0,82 % e 2,7 risvegli/s
+(+0,3 % = nvidia-smi). Nel tray resta solo il fallback dei profili.
+
+Aperto: RTX mai in D3 (runtime_suspended_time 0, circa 6 W a riposo);
+tutte le pagine istanziate (circa 256 MB RSS reali); ThermalGuard e
+validateCurve non usati; servizi root residenti dopo l'attivazione.

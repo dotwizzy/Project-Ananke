@@ -39,6 +39,8 @@ public:
     QString chargeStatus() const { return chargeStatus_; }
 
     void setMonitoring(bool enabled);
+    // The latest RTX temperature read by nvidia-smi, or an invalid value.
+    void setRtxTemperature(const QVariant& celsius);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void refreshDisks();
     Q_INVOKABLE void setConservation(bool enabled);
@@ -65,6 +67,8 @@ private:
     QVariantMap snapshot_;
     QElapsedTimer sampleClock_;
     QVariantList thermalHistory_;
+    QVariant rtxTemperature_;
+    qint64 rtxTime_ = 0;
     QFutureWatcher<ananke::Snapshot> watcher_;
     QFutureWatcher<QVariantList> diskWatcher_;
     QVariantList disks_;

@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QThread>
+#include <QTimer>
 #include <QTemporaryDir>
 
 #include <functional>
@@ -134,6 +135,31 @@ int main(int argc, char** argv) {
         waitFor([&] { return !profiles.busy(); }, "Change did not finish");
         require(fake.writes == 2 && profiles.active() == "power-saver" &&
                 profiles.status() == "System profile confirmed", "Confirmed profile not shown");
+
+        // A read that finds nothing new does not wake the interface.
+        int notifications = 0;
+        const auto counter = QObject::connect(&profiles, &PowerProfiles::changed, [&] { ++notifications; });
+        bool reading = true;
+        const auto settledRead = [&] { reading = false; };
+        QTimer::singleShot(300, settledRead);
+        profiles.refresh();
+        waitFor([&] { return !reading; }, "Quiet read did not finish");
+        require(notifications == 0, "An unchanged profile was announced");
+
+        // A change made elsewhere arrives through PropertiesChanged, long
+        // before the fallback poll.
+        fake.active = "balanced";
+        auto announced = QDBusMessage::createSignal(path, "org.freedesktop.DBus.Properties", "PropertiesChanged");
+        announced << QString(name) << QVariantMap{{"ActiveProfile", QString("balanced")}} << QStringList{};
+        server.send(announced);
+        waitFor([&] { return profiles.active() == "balanced"; }, "Profile change signal not followed");
+        require(notifications == 1, "Profile change not announced once");
+        fake.active = "power-saver";
+        server.send(announced);
+        waitFor([&] { return profiles.active() == "power-saver"; }, "Second profile signal not followed");
+        require(notifications == 2, "Second profile change not announced once");
+        QObject::disconnect(counter);
+
         PowerProfiles demo(true, QDBusConnection::sessionBus());
         demo.select("power-saver");
         require(!demo.busy() && demo.active() == "balanced", "Demo attempted a real change");

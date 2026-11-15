@@ -142,6 +142,13 @@ void Backend::finishProbe() {
     emit chargeChanged();
 }
 
+void Backend::setRtxTemperature(const QVariant& celsius) {
+    bool valid = false;
+    const double value = celsius.toDouble(&valid);
+    rtxTemperature_ = valid && std::isfinite(value) ? QVariant(value) : QVariant{};
+    rtxTime_ = sampleClock_.elapsed();
+}
+
 void Backend::updateThermalHistory(const ananke::Snapshot& snapshot) {
     const auto time = sampleClock_.elapsed();
     if (!thermalHistory_.isEmpty() && time - thermalHistory_.last().toMap().value("time").toLongLong() < 1000)
@@ -160,7 +167,8 @@ void Backend::updateThermalHistory(const ananke::Snapshot& snapshot) {
         {"fan2", reading("lenovo_wmi_other / fan2_input")},
         {"cpu", reading("k10temp / Tctl")},
         {"radeon", reading("amdgpu / edge")},
-        {"nvidia", reading("nvidia / temp1_input")},
+        {"nvidia", rtxTemperature_.isValid() && time - rtxTime_ <= 15000 ? rtxTemperature_
+                                                                          : reading("nvidia / temp1_input")},
     });
     while (thermalHistory_.size() > 121 ||
            time - thermalHistory_.first().toMap().value("time").toLongLong() > 120000)

@@ -362,6 +362,10 @@ void PowerAutomation::applyTarget() {
         submittingGame_ = targetIsGame_;
         submitted_ = std::exchange(target_, {});
         updateStatus(submittingGame_ ? tr("Applying the game profile…") : tr("Applying the power source profile…"));
+    } else {
+        // Every lasting reason was checked above: the profile service is
+        // only reading right now, and a quiet read no longer signals.
+        retry_.start();
     }
 }
 

@@ -32,6 +32,9 @@ signals:
     void changed();
     void profileSettled();
 
+private slots:
+    void propertiesChanged(const QString& interface, const QVariantMap& values, const QStringList& invalidated);
+
 private:
     void read(bool forChange);
     void apply();
@@ -41,6 +44,7 @@ private:
     QDBusConnection bus_;
     QTimer timer_;
     bool reading_ = false;
+    bool readAgain_ = false;
     bool held_ = false;
     bool interactive_ = true;
     std::function<bool()> approve_;

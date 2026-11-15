@@ -77,6 +77,12 @@ int main(int argc,char** argv) {
         desktop.setStatus(labels.value(profile).toString());
     });
     QObject::connect(&powerProfiles, &PowerProfiles::profileSettled, &backend, &Backend::refresh);
+    // The NVIDIA driver has no hwmon sensor: the RTX line of the fan chart
+    // takes the temperature nvidia-smi gave, when it was allowed to ask.
+    QObject::connect(&systemHealth, &SystemHealth::rtxChanged, &backend, [&] {
+        const auto rtx = systemHealth.rtx();
+        backend.setRtxTemperature(rtx.value("access") == "read" ? rtx.value("temperature") : QVariant{});
+    });
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend",&backend);
     engine.rootContext()->setContextProperty("displayInfo", &displayInfo);
@@ -103,9 +109,8 @@ int main(int argc,char** argv) {
     const auto updateMonitoring = [&] {
         const bool mainVisible = window->isVisible() && window->visibility() != QWindow::Minimized;
         const bool quickVisible = quickPanel && quickPanel->isVisible();
+        // Brightness and input follow the page that shows them, from Main.qml.
         backend.setMonitoring(mainVisible || quickVisible || (overlay && overlay->isVisible()));
-        screenBrightness.setMonitoring(mainVisible);
-        inputControls.setMonitoring(mainVisible || quickVisible);
     };
     QObject::connect(window, &QWindow::visibilityChanged, &monitoringContext, updateMonitoring);
     if (quickPanel) QObject::connect(quickPanel, &QWindow::visibleChanged, &monitoringContext, updateMonitoring);

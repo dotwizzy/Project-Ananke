@@ -1,6 +1,6 @@
 Name:           ananke-linux
 Version:        0.1.0
-Release:        35%{?dist}
+Release:        36%{?dist}
 Summary:        Ananke Linux diagnostic preview for Lenovo Legion
 # Private local package. No public redistribution license has been selected.
 License:        LicenseRef-Proprietary
@@ -71,6 +71,15 @@ ctest --test-dir %{_vpath_builddir} --output-on-failure
 %{_datadir}/polkit-1/actions/io.github.dotwizzy.ananke-linux.policy
 
 %changelog
+* Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-36
+- Show the RTX temperature and power from nvidia-smi on the Overview, quick
+  panel, overlay and fan chart, only when reading cannot keep it awake.
+- Read brightness and input only on the pages that show them, and the fan
+  override countdown only while one runs.
+- Follow power profile changes through PropertiesChanged instead of a
+  3-second poll, and announce only real changes.
+- Refuse a sustained CPU limit above the boost limit before authorization.
+
 * Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-35
 - Add Easy Effects autoload rules for HDMI and Bluetooth outputs as Ananke
   sees them, so they get the preset without the Lenovo speaker filter.

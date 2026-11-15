@@ -17,7 +17,7 @@ public:
     bool busy() const { return busy_; }
     QString status() const { return status_; }
 
-    void setMonitoring(bool enabled);
+    Q_INVOKABLE void setMonitoring(bool enabled);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void setPercent(int percent);
 

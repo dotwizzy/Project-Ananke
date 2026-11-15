@@ -19,7 +19,7 @@ public:
     int fnLock() const { return state_.fnLock; }
     bool busy() const { return writing_; }
     QString status() const { return status_; }
-    void setMonitoring(bool enabled);
+    Q_INVOKABLE void setMonitoring(bool enabled);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void toggleMicrophone();
     Q_INVOKABLE void toggleTouchpad();

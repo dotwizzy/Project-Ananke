@@ -7,6 +7,7 @@
 #include <QDBusVariant>
 
 #include <optional>
+#include <tuple>
 #include <utility>
 
 namespace {
@@ -40,9 +41,19 @@ PowerProfiles::PowerProfiles(bool demo, QDBusConnection bus)
         choices_ = desktopProfiles;
         return;
     }
+    // The daemon announces profile and hold changes; the timer is only a
+    // fallback for a missed signal or a daemon restart.
+    bus_.connect(service, path, "org.freedesktop.DBus.Properties", "PropertiesChanged", this,
+                 SLOT(propertiesChanged(QString,QVariantMap,QStringList)));
     connect(&timer_, &QTimer::timeout, this, &PowerProfiles::refresh);
-    timer_.start(3000);
+    timer_.start(30000);
     refresh();
+}
+
+void PowerProfiles::propertiesChanged(const QString&, const QVariantMap&, const QStringList&) {
+    if (demo_) return;
+    if (reading_ || busy()) readAgain_ = true;
+    else read(false);
 }
 
 bool PowerProfiles::allowed(const QString& profile) const {
@@ -77,6 +88,7 @@ void PowerProfiles::read(bool forChange) {
         const QDBusPendingReply<QVariantMap> reply = *call;
         call->deleteLater();
         reading_ = false;
+        const auto before = std::make_tuple(active_, choices_, held_, status_);
         const auto values = reply.isError() ? QVariantMap{} : reply.value();
         const auto profiles = profileArray(values.value("Profiles"));
         const auto holds = profileArray(values.value("ActiveProfileHolds"));
@@ -91,6 +103,7 @@ void PowerProfiles::read(bool forChange) {
         active_ = offered.contains(current) ? current : QString{};
         choices_ = offered;
         held_ = holds && !holds->isEmpty();
+        bool settled = false;
         if (forChange) {
             const auto approval = std::exchange(approve_, {});
             if (active_ == expected_ && allowed(requested_) && (!approval || approval())) {
@@ -99,6 +112,7 @@ void PowerProfiles::read(bool forChange) {
             }
             status_ = tr("The current profile changed or is unavailable. Check the profile and try again.");
             requested_.clear();
+            settled = true;
             emit profileSettled();
         } else if (busy()) {
             if (active_ == requested_) {
@@ -107,9 +121,12 @@ void PowerProfiles::read(bool forChange) {
                 status_ = tr("The system did not confirm the requested profile");
             }
             requested_.clear();
+            settled = true;
             emit profileSettled();
         }
-        emit changed();
+        // A periodic read that found nothing new stays silent.
+        if (settled || before != std::make_tuple(active_, choices_, held_, status_)) emit changed();
+        if (std::exchange(readAgain_, false) && !busy() && !reading_) read(false);
     });
 }
 
