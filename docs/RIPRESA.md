@@ -573,3 +573,5 @@ Colore SDR Lenovo, profilo HDR, correzione altoparlanti Lenovo con
 attenuazione −12 dB e limitatore. Dettaglio in docs/STATUS.md. Da fare con
 l'utente: ascolto della correzione e valutazione visiva dei profili; poi,
 se richiesto, cambio automatico della correzione per porta (cuffie).
+Release 29 installata tramite pkexec; `rpm -V` passato, servizi attivi,
+app normale riavviata sulla 29.
