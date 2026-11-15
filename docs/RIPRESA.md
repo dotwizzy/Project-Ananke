@@ -525,3 +525,11 @@ RPM `artifacts/ananke-linux-0.1.0-25.fc45.x86_64.rpm` costruito con %check
 `rpm -V ananke-linux` passato, servizi hardware e Spectrum attivi, demo
 installata aperta su Fans. Prossimi passi grafici in
 docs/UI_REFERENCE.md, sezione Controlli condivisi.
+
+
+## Ultimo blocco chiuso: release 26 — 15 novembre 2026
+
+Frequenze a pulsanti, grafico equalizzatore con curve calcolate dai preset,
+valori HDR dell'EDID (1015/508/0,0006 nit verificati sul Legion). Dettaglio
+in docs/STATUS.md. Per la grafica restano solo font ed editor curva ventole,
+entrambi legati a limiti esterni (licenza font, driver).

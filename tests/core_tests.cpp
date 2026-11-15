@@ -5,8 +5,20 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string>
+#include <vector>
 int count=0, failures=0;
 void check(bool b,const char* name) { ++count; if(!b) { ++failures; std::cerr<<"FAIL "<<name<<'\n'; } }
+std::string syntheticEdid(std::vector<unsigned char> blockData) {
+    std::string base(128,'\0');
+    const unsigned char header[]={0x00,0xff,0xff,0xff,0xff,0xff,0xff,0x00};
+    for(int i=0;i<8;++i) base[i]=static_cast<char>(header[i]);
+    base[18]=1; base[19]=4; base[126]=1;
+    std::string cta(128,'\0'); cta[0]=2; cta[1]=3; cta[2]=static_cast<char>(4+blockData.size());
+    for(std::size_t i=0;i<blockData.size();++i) cta[4+i]=static_cast<char>(blockData[i]);
+    for(auto* b:{&base,&cta}) { unsigned sum=0; for(int i=0;i<127;++i) sum+=static_cast<unsigned char>((*b)[i]); (*b)[127]=static_cast<char>((256-sum%256)%256); }
+    return base+cta;
+}
 template<typename F> void rejects(F f,const char* name) { try { f(); check(false,name); } catch(const std::exception&) { check(true,name); } }
 int main(int argc,char** argv) {
     using namespace ananke;
@@ -76,6 +88,19 @@ int main(int argc,char** argv) {
     check(conservation && conservation->current=="Long_Life","conservation selected");
     for(const auto& invalid:{"","Fast Standard","[Fast] [Standard]","[Fast] Fast","Fast [Future]","Fast [Standard","[Standard]]"})
         check(!parseChargeTypes(invalid),"ambiguous or malformed charge mode refused");
+    auto hdr=parseEdidHdr(syntheticEdid({0xe6,0x06,0x05,0x01,139,107,2}));
+    check(hdr && hdr->maxNits && std::lround(*hdr->maxNits)==1015,"EDID peak luminance decoded");
+    check(hdr && hdr->frameAverageNits && std::lround(*hdr->frameAverageNits)==508,"EDID full-frame luminance decoded");
+    check(hdr && hdr->minNits && std::abs(*hdr->minNits-0.000624)<0.00001,"EDID black luminance decoded");
+    check(hdr && hdr->pq && !hdr->hlg,"EDID transfer functions decoded");
+    auto partial=parseEdidHdr(syntheticEdid({0xe4,0x06,0x05,0x01,139}));
+    check(partial && partial->maxNits && !partial->frameAverageNits && !partial->minNits,"absent EDID luminance not invented");
+    check(!parseEdidHdr(syntheticEdid({0x43,0x01,0x02,0x03})),"EDID without HDR block has no metadata");
+    auto corrupt=syntheticEdid({0xe6,0x06,0x05,0x01,139,107,2}); corrupt[200]^=1;
+    check(!parseEdidHdr(corrupt),"EDID checksum enforced");
+    check(!parseEdidHdr(syntheticEdid({0xe6,0x06,0x05,0x01,139,107,2}).substr(0,200)),"truncated EDID refused");
+    auto overrun=syntheticEdid({0xea,0x06,0x05,0x01,139,107,2});
+    check(!parseEdidHdr(overrun),"EDID data block beyond its area refused");
     if(argc==2) {
         auto root=std::filesystem::path(argv[1])/"sysroot"; auto s=Probe(root).read();
         check(s.targetHardware && s.bios=="RGCN36WW","DMI fixture read");
@@ -116,6 +141,8 @@ int main(int argc,char** argv) {
         check(value(Probe(std::filesystem::path(argv[1])/"backlight-zero").read(),"Luminosità display")=="0","zero brightness is a valid reading");
 
         check(value(s,"Capacità rispetto al nominale")=="95","capacity ratio is not a hardware health verdict");
+        check(value(s,"Panel peak luminance")=="1015" && value(s,"Panel full-frame luminance")=="508","internal panel HDR values read");
+        check(value(s,"Panel black luminance")=="0.0006" && value(s,"Panel HDR transfer")=="PQ","panel black level and transfer read");
         auto fixtures=std::filesystem::path(argv[1]);
         check(value(Probe(fixtures/"power-offline").read(),"Alimentazione esterna")=="offline","all known supplies offline");
         check(value(Probe(fixtures/"power-unknown").read(),"Alimentazione esterna")=="unknown","malformed online is not offline");

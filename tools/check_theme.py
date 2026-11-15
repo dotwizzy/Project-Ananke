@@ -252,7 +252,34 @@ class AudioPreview(QObject):
     @Property(str, constant=True)
     def outputName(self): return "speakers"
     @Property(int, constant=True)
-    def preset(self): return -1
+    def preset(self): return 1
+    @Property("QVariantList", constant=True)
+    def presetGains(self): return [[0]*10, [0,1,2,1,0,0,0,1,1,0], [0,-1,-2,-1,0,0,1,2,1,0], [0,-2,-2,-1,0,1,2,1,0,0]]
+    @Property("QVariantList", constant=True)
+    def presetPeaks(self): return [0.0, 2.37, 2.33, 2.35]
+    @Property(int, constant=True)
+    def inputGain(self): return -3
+    @Slot(int, int, result="QVariantList")
+    def presetCurve(self, index, points):
+        # Preview only: the same RBJ peaking sum as src/equaliser.cpp.
+        import math
+        bands = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+        gains = self.presetGains[index]
+        out = []
+        for k in range(points):
+            f = 31.25 * 2 ** (k / (points - 1) * 10 - 0.5)
+            db = 0.0
+            for b, g in zip(bands, gains):
+                if not g: continue
+                a = 10 ** (g / 40); w0 = 2 * math.pi * b / 48000; al = math.sin(w0) / 2.8; c = math.cos(w0)
+                b0, b1, b2, a0, a1, a2 = 1 + al * a, -2 * c, 1 - al * a, 1 + al / a, -2 * c, 1 - al / a
+                w = 2 * math.pi * f / 48000
+                cr, ci, c2r, c2i = math.cos(w), -math.sin(w), math.cos(2 * w), -math.sin(2 * w)
+                nr, ni = b0 + b1 * cr + b2 * c2r, b1 * ci + b2 * c2i
+                dr, di = a0 + a1 * cr + a2 * c2r, a1 * ci + a2 * c2i
+                db += 10 * math.log10((nr * nr + ni * ni) / (dr * dr + di * di))
+            out.append(db)
+        return out
     @Property(int, constant=True)
     def volume(self): return 35
     @Property(bool, constant=True)

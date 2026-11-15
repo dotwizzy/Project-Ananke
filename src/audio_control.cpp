@@ -1,4 +1,5 @@
 #include "audio_control.hpp"
+#include "equaliser.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -25,21 +26,12 @@ constexpr auto wpctl = "/usr/bin/wpctl";
 constexpr auto pactl = "/usr/bin/pactl";
 constexpr auto effects = "/usr/bin/easyeffects";
 constexpr auto readPreset = "get_last_loaded_preset:output\n";
-struct Preset {
-    const char* name;
-    std::array<int, 10> gain;
-};
-constexpr std::array presets{
-    Preset{"Ananke Flat", {}},
-    Preset{"Ananke Music", {0, 1, 2, 1, 0, 0, 0, 1, 1, 0}},
-    Preset{"Ananke Gaming", {0, -1, -2, -1, 0, 0, 1, 2, 1, 0}},
-    Preset{"Ananke Voice", {0, -2, -2, -1, 0, 1, 2, 1, 0, 0}},
-};
+constexpr auto& presets = ananke::eqPresets;
 
 QByteArray presetDocument(int index) {
     QJsonObject output{{"blocklist", QJsonArray{}}, {"plugins_order", QJsonArray{}}};
     if (index != 0) {
-        constexpr std::array frequencies{31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
+        constexpr auto& frequencies = ananke::eqBands;
         QJsonObject bands;
         for (size_t band = 0; band < frequencies.size(); ++band) {
             bands.insert("band" + QString::number(band), QJsonObject{
@@ -49,7 +41,7 @@ QByteArray presetDocument(int index) {
         }
         output["plugins_order"] = QJsonArray{"equalizer#0"};
         output["equalizer#0"] = QJsonObject{
-            {"input-gain", -3}, {"mode", "IIR"}, {"split-channels", false},
+            {"input-gain", ananke::eqInputGain}, {"mode", "IIR"}, {"split-channels", false},
             {"num-bands", int(frequencies.size())}, {"left", bands}, {"right", bands},
         };
     }
@@ -113,6 +105,8 @@ QVariantList availableOutputs() {
 AudioControl::AudioControl(bool demo) : demo_(demo) {
     if (demo_) state_ = {"", 35, false, "Built-in speakers", true, "speakers",
                        {QVariantMap{{"name", "speakers"}, {"label", "Built-in speakers"}}}};
+    // The demo shows a preset curve, as the Windows screenshots do.
+    if (demo_) preset_ = 1;
     connect(&watcher_, &QFutureWatcher<State>::finished, this, [this] {
         state_ = watcher_.result();
         if (!writing_ && effectsAvailable()) {
@@ -260,4 +254,35 @@ AudioControl::State AudioControl::query(Operation operation, int value, QString 
     result.confirmed = wrote && (operation == Operation::Output ? result.name == outputName :
                                  operation == Operation::Volume ? result.volume == value : result.muted == bool(value));
     return result;
+}
+
+QVariantList AudioControl::presetGains() const {
+    QVariantList all;
+    for (const auto& preset : presets) {
+        QVariantList gains;
+        for (int gain : preset.gain) gains.append(gain);
+        all.append(QVariant(gains));
+    }
+    return all;
+}
+
+QVariantList AudioControl::presetPeaks() const {
+    QVariantList peaks;
+    for (const auto& preset : presets) peaks.append(ananke::eqPeak(preset.gain));
+    return peaks;
+}
+
+int AudioControl::inputGain() const { return ananke::eqInputGain; }
+
+QVariantList AudioControl::presetCurve(int index, int points) const {
+    QVariantList curve;
+    if (index < 0 || index >= int(presets.size()) || points < 2 || points > 2000) return curve;
+    // Same horizontal scale as Ananke Windows: each band sits at the centre
+    // of its column, 31.25 Hz doubled once per column.
+    const int columns = int(ananke::eqBands.size());
+    for (int k = 0; k < points; ++k) {
+        const double position = double(k) / (points - 1) * columns;
+        curve.append(ananke::eqResponse(presets[index].gain, 31.25 * std::pow(2.0, position - 0.5)));
+    }
+    return curve;
 }

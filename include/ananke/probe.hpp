@@ -21,6 +21,13 @@ struct ChargeModes {
     std::string current;
 };
 std::optional<ChargeModes> parseChargeTypes(const std::string& text);
+// HDR static metadata from the CTA-861 extension of an EDID: the panel's
+// declared luminance in cd/m2 and the transfer functions it accepts.
+struct HdrStaticMetadata {
+    std::optional<double> maxNits, frameAverageNits, minNits;
+    bool pq{}, hlg{};
+};
+std::optional<HdrStaticMetadata> parseEdidHdr(const std::string& edid);
 struct Snapshot {
     std::string vendor, model, bios, system, profile, mode;
     bool targetHardware{};
@@ -39,6 +46,7 @@ private:
     std::filesystem::path root_;
     std::filesystem::path path(const std::string& relative) const;
     std::optional<std::string> readText(const std::string& relative) const;
+    std::optional<std::string> readBinary(const std::string& relative, std::size_t limit) const;
     std::vector<std::filesystem::path> entries(const std::string& relative) const;
 };
 Snapshot demoSnapshot();

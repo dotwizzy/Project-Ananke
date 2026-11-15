@@ -727,3 +727,29 @@ RPM 0.1.0-25 costruito con %check, digest verificati, anteprima DNF
 dell'aggiornamento dalla release 24 riuscita. Log in build/rpm-ui-parity/build.log.
 Release 25 installata, `rpm -V ananke-linux` passato, binari posseduti dall'RPM 25,
 servizi hardware e Spectrum attivi. Demo installata aperta su Fans.
+
+## Frequenza, equalizzatore e valori HDR — release 26
+
+- Display & battery: le frequenze del pannello (da 2 a 4) sono scelte a
+  pulsante come in Windows, con spunta sulla frequenza attiva. Ogni scelta
+  usa la stessa anteprima a 15 secondi con conferma. Oltre quattro frequenze
+  resta il menu.
+- Colour & sound: grafico dell'equalizzatore in sola lettura sul modello di
+  `EqualiserView` (scala ±12 dB, colonne di banda di Windows). Le curve dei
+  preset Ananke sono calcolate in `src/equaliser.cpp` con il filtro peaking
+  RBJ a 48 kHz usato da Windows; Easy Effects usa un filtro Bell proprio,
+  quindi il grafico mostra la forma del preset, non una misura dell'uscita.
+  I preset sono definiti solo in `equaliser.hpp`. Picchi calcolati: Music
+  2,37 dB, Gaming 2,33 dB, Voice 2,35 dB, entro i −3 dB di guadagno in
+  ingresso; il test `equaliser` lo verifica. Righe Headroom, Mute ed Easy
+  Effects raggruppate come in Windows.
+- HDR: il probe legge i metadati HDR statici CTA-861.3 dall'EDID dell'unico
+  pannello eDP collegato, con verifica di intestazione, checksum e limiti dei
+  blocchi. Riscontro reale su card1-eDP-1: 1015 nit di picco, 508 a schermo
+  intero, 0,0006 di nero, PQ, uguali ai valori mostrati da Windows. La UI li
+  presenta come valori dichiarati dal pannello, non misurati.
+- Radeon Screen: righe VRR e Refresh rate sollevate come le altre.
+
+Verifiche: dieci CTest (101 controlli core, nuovo test equaliser), 22 test
+Python, dodici transizioni tema, 24 rendering demo e live a 1280×800 e
+1024×640, anteprima con il JSON KDE reale.

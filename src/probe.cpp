@@ -2,6 +2,8 @@
 #include "ananke/core.hpp"
 #include <algorithm>
 #include <charconv>
+#include <cmath>
+#include <iomanip>
 #include <fstream>
 #include <sstream>
 #include <system_error>
@@ -17,6 +19,56 @@ std::optional<std::string> Probe::readText(const std::string& rel) const {
     while(result.size()<65536 && in.get(c)) result+=c;
     if(in.bad() || result.size()==65536) return std::nullopt;
     return trim(result);
+}
+std::optional<std::string> Probe::readBinary(const std::string& rel, std::size_t limit) const {
+    std::ifstream in(path(rel),std::ios::binary);
+    if(!in) return std::nullopt;
+    std::string result(limit+1,'\0');
+    in.read(result.data(),static_cast<std::streamsize>(result.size()));
+    if(in.bad()) return std::nullopt;
+    result.resize(static_cast<std::size_t>(in.gcount()));
+    if(result.size()>limit) return std::nullopt;
+    return result;
+}
+std::optional<HdrStaticMetadata> parseEdidHdr(const std::string& edid) {
+    constexpr std::size_t block=128;
+    if(edid.size()<2*block || edid.size()%block!=0) return std::nullopt;
+    auto byte=[&](std::size_t i){ return static_cast<unsigned char>(edid[i]); };
+    static constexpr unsigned char header[]={0x00,0xff,0xff,0xff,0xff,0xff,0xff,0x00};
+    for(std::size_t i=0;i<8;++i) if(byte(i)!=header[i]) return std::nullopt;
+    const std::size_t blocks=edid.size()/block;
+    for(std::size_t b=0;b<blocks;++b) {
+        unsigned sum=0;
+        for(std::size_t i=0;i<block;++i) sum+=byte(b*block+i);
+        if(sum%256!=0) return std::nullopt;
+    }
+    const std::size_t extensions=std::min<std::size_t>(byte(126),blocks-1);
+    for(std::size_t b=1;b<=extensions;++b) {
+        const std::size_t base=b*block;
+        if(byte(base)!=0x02 || byte(base+1)<3) continue;
+        const std::size_t end=byte(base+2);
+        if(end==0) continue;
+        if(end<4 || end>block-1) return std::nullopt;
+        for(std::size_t i=4;i<end;) {
+            const unsigned tag=byte(base+i)>>5, length=byte(base+i)&0x1f;
+            if(i+1+length>end) return std::nullopt;
+            if(tag==7 && length>=3 && byte(base+i+1)==6) {
+                HdrStaticMetadata hdr;
+                const unsigned eotf=byte(base+i+2);
+                hdr.pq=(eotf&0x04)!=0; hdr.hlg=(eotf&0x08)!=0;
+                // CTA-861.3: 50 * 2^(CV/32); minimum is relative to maximum.
+                if(length>=4 && byte(base+i+4)) hdr.maxNits=50.0*std::pow(2.0,byte(base+i+4)/32.0);
+                if(length>=5 && byte(base+i+5)) hdr.frameAverageNits=50.0*std::pow(2.0,byte(base+i+5)/32.0);
+                if(length>=6 && hdr.maxNits) {
+                    const double cv=byte(base+i+6)/255.0;
+                    hdr.minNits=*hdr.maxNits*cv*cv/100.0;
+                }
+                return hdr;
+            }
+            i+=1+length;
+        }
+    }
+    return std::nullopt;
 }
 std::vector<fs::path> Probe::entries(const std::string& rel) const {
     std::error_code ec; std::vector<fs::path> result;
@@ -228,6 +280,30 @@ Snapshot Probe::read() const {
     s.capabilities.push_back({"brightness","Luminosità display",brightnessAvailable?"read-only":"unavailable",
         brightnessAvailable?"Livello hardware letto; modifiche gestite da KDE":
         candidates.size()>1?"Più interfacce display: selezione da verificare":"Livello hardware assente o non valido"});
+    // HDR luminance declared by the internal panel, only when exactly one
+    // eDP connector is connected and its EDID is valid.
+    std::vector<std::string> panels;
+    for(const auto& e:entries("sys/class/drm")) {
+        const auto name=e.string();
+        if(name.find("-eDP-")!=std::string::npos && readText("sys/class/drm/"+name+"/status")=="connected") panels.push_back(name);
+    }
+    if(panels.size()==1) {
+        const auto edidPath="sys/class/drm/"+panels.front()+"/edid";
+        if(auto raw=readBinary(edidPath,32768)) if(auto hdr=parseEdidHdr(*raw)) {
+            auto nits=[](double value){
+                std::ostringstream out; out.imbue(std::locale::classic());
+                if(value<1) out<<std::fixed<<std::setprecision(4)<<value;
+                else out<<static_cast<long long>(std::lround(value));
+                return out.str();
+            };
+            if(hdr->maxNits) s.readings.push_back({"Panel peak luminance",nits(*hdr->maxNits),"nits",edidPath});
+            if(hdr->frameAverageNits) s.readings.push_back({"Panel full-frame luminance",nits(*hdr->frameAverageNits),"nits",edidPath});
+            if(hdr->minNits) s.readings.push_back({"Panel black luminance",nits(*hdr->minNits),"nits",edidPath});
+            std::string transfer=hdr->pq?"PQ":"";
+            if(hdr->hlg) transfer+=transfer.empty()?"HLG":" · HLG";
+            if(!transfer.empty()) s.readings.push_back({"Panel HDR transfer",transfer,"",edidPath});
+        }
+    }
     std::vector<std::string> firmwareHandlers;
     if(s.targetHardware) for(const auto& e:entries("sys/class/firmware-attributes"))
         if(e.string()=="lenovo-wmi-other" || e.string().starts_with("lenovo-wmi-other-"))
@@ -304,7 +380,9 @@ Snapshot demoSnapshot() {
     s.system="Dati simulati — nessun accesso hardware"; s.profile="balanced";
     s.profileChoices={"low-power","balanced","performance","max-power","custom"};
     s.readings={{"CPU", "42.0","°C","demo"},{"Ventola CPU","1800","rpm","demo"},
-        {"Ventola GPU","1800","rpm","demo"},{"Batteria","78","%","demo"},{"NVIDIA runtime power","suspended","","demo"}};
+        {"Ventola GPU","1800","rpm","demo"},{"Batteria","78","%","demo"},{"NVIDIA runtime power","suspended","","demo"},
+        {"Panel peak luminance","1015","nits","demo"},{"Panel full-frame luminance","508","nits","demo"},
+        {"Panel black luminance","0.0006","nits","demo"},{"Panel HDR transfer","PQ","","demo"}};
     s.capabilities=Probe(fs::path("__ananke_no_hardware__")).read().capabilities;
     return s;
 }

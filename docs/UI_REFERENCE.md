@@ -74,7 +74,8 @@ finestre Wayland.
 
 Portati da `Pixel.cs`: interruttore Material (`DrawSwitch`), cursore `ESlider`,
 `WavyBar`, `BatteryGauge`, righe `ListRow` con angoli di gruppo e variante
-Raised. Restano da confrontare: font Segoe UI (fallback su Fedora), editor curva
-ventole (non esposto dal driver), selettore 60/165 Hz a chip nella pagina
-Display, scheda Sound con equalizzatore grafico e valori HDR del pannello,
-schede Radeon Screen/Advanced nel dettaglio.
+Raised. Release 26: selettore frequenze a pulsanti, grafico equalizzatore e
+valori HDR del pannello. Schede Radeon Screen/Advanced confrontate con la
+struttura di `RadeonPage.cs` (nessuno screenshot Windows disponibile).
+Restano: font Segoe UI (fallback su Fedora) ed editor curva ventole, non
+esposto dal driver Lenovo attuale.

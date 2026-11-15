@@ -335,7 +335,8 @@ ApplicationWindow {
   bottomLeftRadius: groupLast ? 24 : 4; bottomRightRadius: bottomLeftRadius
   color: raised ? (hot ? window.track : window.tile) : (hot ? window.tile : window.card)
   Txt { x: 22; y: Math.round(parent.height/2) - 22; height: 24; width: parent.width-120; text: parent.heading }
-  Small { x: 22; y: Math.round(parent.height/2) + 2; width: parent.width-Math.max(100, trailingText.implicitWidth+66); height: 20; text: parent.detail }
+  property real reserve: 0
+  Small { x: 22; y: Math.round(parent.height/2) + 2; width: parent.width-Math.max(100, trailingText.implicitWidth+66, settingRow.reserve); height: 20; text: parent.detail }
   Txt { id: trailingText; anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter; text: parent.destination>=0 ? "›" : parent.trailing; font.pixelSize: parent.destination>=0 ? 28 : 15 }
   MouseArea { id: rowArea; anchors.fill: parent; enabled: parent.destination>=0; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: window.currentPage=parent.destination }
  }
@@ -614,6 +615,100 @@ ApplicationWindow {
     radius: 16; color: window.card
     border.width: 1; border.color: window.outlineVariant
    }
+  }
+ }
+ // ColorSoundPage.cs EqualiserView, read only: the ten bands and the curve
+ // they make together, on the same +/-12 dB scale and band columns as
+ // Windows. The curve comes from AudioControl, from the gains Ananke writes.
+ component EqView: Rectangle {
+  id: eq
+  property int preset: -1
+  readonly property var gains: preset >= 0 ? ((audioControl.presetGains || [])[preset] || []) : []
+  readonly property var curve: preset >= 0 && typeof audioControl.presetCurve === "function"
+                               ? audioControl.presetCurve(preset, 161) : []
+  readonly property bool shown: gains.length === 10
+  readonly property real limit: 12
+  readonly property real plotX: 10
+  readonly property real plotY: 16
+  readonly property real plotW: width - 20
+  readonly property real plotH: height - 66
+  readonly property real band: plotW / 10
+  readonly property color ink: shown ? window.accent : window.outline
+  function yFor(db) { return plotY + plotH / 2 - Math.max(-limit, Math.min(limit, db)) / limit * plotH / 2 }
+  radius: 18; color: window.tile
+  Accessible.name: shown ? "Equaliser curve " + gains.join(" ") + " dB" : "Equaliser curve unavailable"
+  Repeater {
+   model: 10
+   Rectangle {
+    required property int index
+    x: eq.plotX + eq.band * (index + 0.5) - 2; y: eq.plotY
+    width: 4; height: eq.plotH; radius: 2; color: window.track
+   }
+  }
+  Canvas {
+   id: eqCanvas
+   anchors.fill: parent
+   readonly property var watch: [eq.curve, eq.ink, window.outline, window.tile, eq.width, eq.height]
+   onWatchChanged: requestPaint()
+   onPaint: {
+    const ctx = getContext("2d")
+    ctx.reset()
+    const zero = eq.yFor(0)
+    ctx.strokeStyle = window.outline; ctx.lineWidth = 1
+    ctx.setLineDash([4, 4])
+    ctx.beginPath(); ctx.moveTo(eq.plotX, zero); ctx.lineTo(eq.plotX + eq.plotW, zero); ctx.stroke()
+    ctx.setLineDash([])
+    const points = eq.curve
+    if (!eq.shown || points.length < 2) return
+    const step = eq.plotW / (points.length - 1)
+    ctx.beginPath()
+    for (let i = 0; i < points.length; ++i) {
+     const x = eq.plotX + i * step, y = eq.yFor(points[i])
+     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
+    }
+    ctx.lineTo(eq.plotX + eq.plotW, zero); ctx.lineTo(eq.plotX, zero); ctx.closePath()
+    ctx.fillStyle = Qt.rgba((eq.ink.r + window.tile.r) / 2, (eq.ink.g + window.tile.g) / 2, (eq.ink.b + window.tile.b) / 2, 1)
+    ctx.fill()
+    ctx.beginPath()
+    for (let i = 0; i < points.length; ++i) {
+     const x = eq.plotX + i * step, y = eq.yFor(points[i])
+     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
+    }
+    ctx.strokeStyle = eq.ink; ctx.lineWidth = 2.5; ctx.lineJoin = "round"
+    ctx.stroke()
+   }
+  }
+  Repeater {
+   model: 10
+   Item {
+    required property int index
+    readonly property real gain: eq.shown ? Number(eq.gains[index]) : 0
+    readonly property int hz: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000][index]
+    x: eq.plotX + eq.band * index; width: eq.band; height: eq.height
+    Rectangle {
+     visible: eq.shown
+     width: 20; height: 20; radius: 10; color: window.tile
+     x: (parent.width - width) / 2; y: eq.yFor(parent.gain) - height / 2
+     Rectangle { anchors.centerIn: parent; width: 16; height: 16; radius: 8; color: eq.ink }
+    }
+    Txt {
+     y: eq.plotY + eq.plotH + 8; width: parent.width; height: 18
+     horizontalAlignment: Text.AlignHCenter; font.pixelSize: 12; font.weight: Font.DemiBold
+     color: eq.shown ? window.ink : window.faint
+     text: eq.shown ? (parent.gain > 0 ? "+" : "") + parent.gain : "—"
+    }
+    Small {
+     y: eq.plotY + eq.plotH + 28; width: parent.width; height: 18
+     horizontalAlignment: Text.AlignHCenter; font.pixelSize: 11
+     text: parent.hz >= 1000 ? parent.hz / 1000 + "k" : String(parent.hz)
+    }
+   }
+  }
+  Small {
+   visible: !eq.shown
+   anchors.horizontalCenter: parent.horizontalCenter
+   y: eq.yFor(0) - 30
+   text: "No Ananke preset loaded in Easy Effects"
   }
  }
  component Meter: Item {
@@ -1395,16 +1490,45 @@ Dialog {
 }
 Card { x: 48+panel.cw; y: 92; width: panel.cw; height: 296; heading: "Screen"
 Setting {
+ id: refreshRow
  x: 12; y: 58; width: parent.width-24; height: 60
  heading: "Refresh rate"
- trailing: window.canPreviewRefresh ? "" : window.panelRefresh
+ // Windows shows the panel's rates as a row of choices. A panel with more
+ // rates than fit keeps the menu.
+ readonly property var rates: (window.panelMode.refreshRates || []).slice().sort((a, b) => a - b)
+ readonly property bool asChoices: rates.length >= 2 && rates.length <= 4
+ trailing: asChoices || window.canPreviewRefresh ? "" : window.panelRefresh
+ reserve: asChoices ? refreshChoices.width + 34 : 0
  detail: displayInfo.changeStatus || (window.panelResolution
-         ? window.panelResolution + " · " + window.panelMode.refreshRates.map(window.formatHz).join(" / ") + " Hz"
+         ? (asChoices ? window.panelResolution + " · lower saves battery"
+                      : window.panelResolution + " · " + rates.map(window.formatHz).join(" / ") + " Hz")
          : "Internal display unavailable")
+ Row {
+  id: refreshChoices
+  objectName: "refreshChoices"
+  visible: refreshRow.asChoices
+  spacing: 6
+  anchors.right: parent.right; anchors.rightMargin: 16
+  anchors.verticalCenter: parent.verticalCenter
+  Repeater {
+   model: refreshRow.asChoices ? refreshRow.rates : []
+   Chip {
+    required property real modelData
+    height: 36; implicitWidth: Math.max(72, contentItem.implicitWidth + 24)
+    text: window.formatHz(modelData) + " Hz"
+    selected: Math.abs(modelData - window.panelMode.refreshRate) < 0.1
+    showSelectionMark: true
+    available: window.canPreviewRefresh && !displayInfo.changeBusy
+               && (window.panelMode.switchRates || []).indexOf(modelData) >= 0
+    Accessible.name: "Refresh rate " + text
+    onClicked: displayInfo.requestRefreshRate(modelData)
+   }
+  }
+ }
  Chip {
   id: refreshControl
   objectName: "refreshControl"
-  visible: window.canPreviewRefresh
+  visible: window.canPreviewRefresh && !refreshRow.asChoices
   available: !displayInfo.changeBusy
   width: 106; height: 34
   anchors.right: parent.right; anchors.rightMargin: 16
@@ -1551,14 +1675,50 @@ Card { x: 36; y: 92; width: panel.cw; height: 306; heading: "Colour"
  }
 }
 Card { x: 36; y: 410; width: panel.cw; height: panel.height-438; heading: "HDR"
-ToggleRow {
- x: 12; y: 58; width: parent.width-24; height: 60; heading: "HDR"
-  detail: reportedState < 0 ? "Unavailable" : reportedState ? "On" : "Off"
- reportedState: hdrControl.state
- actionable: !window.isDemo && !hdrControl.busy && reportedState >= 0 && !displayInfo.changeBusy
- onActivated: hdrControl.toggle()
+id: hdrCard
+readonly property var figures: [
+ [window.reading("Panel peak luminance", ""), "nits peak"],
+ [window.reading("Panel full-frame luminance", ""), "nits full screen"],
+ [window.reading("Panel black luminance", ""), "nits black"]
+]
+readonly property bool hasFigures: figures.some(entry => entry[0] !== "")
+Rectangle {
+ visible: hdrCard.hasFigures
+ anchors.right: parent.right; anchors.rightMargin: 20; y: 18
+ width: badgeText.implicitWidth + 24; height: 28; radius: 14
+ color: window.selection
+ Txt { id: badgeText; anchors.centerIn: parent; text: "Panel's own values"; font.pixelSize: 12; font.weight: Font.DemiBold }
 }
-ToggleRow { x: 12; y: 120; width: parent.width-24; height: 60; heading: "Auto HDR" }Small { x: 24; y: 208; text: "Panel values and calibration not verified" }
+Column {
+ x: 12; y: 58; width: parent.width-24; spacing: 2
+ ToggleRow {
+  width: parent.width; height: 58; raised: true; heading: "HDR"
+  detail: reportedState < 0 ? "Unavailable" : reportedState ? "On" : "Off"
+  reportedState: hdrControl.state
+  actionable: !window.isDemo && !hdrControl.busy && reportedState >= 0 && !displayInfo.changeBusy
+  onActivated: hdrControl.toggle()
+ }
+ ToggleRow { width: parent.width; height: 58; raised: true; heading: "Auto HDR" }
+}
+Row {
+ x: 12; y: 192; width: parent.width-24; spacing: 8
+ visible: hdrCard.hasFigures
+ Repeater {
+  model: hdrCard.figures
+  Rectangle {
+   required property var modelData
+   width: (parent.width - 16) / 3; height: 64; radius: 16; color: window.tile
+   Txt { x: 14; y: 8; height: 28; text: modelData[0] || "—"; font.pixelSize: 20; font.weight: Font.DemiBold }
+   Small { x: 14; y: 38; height: 18; text: modelData[1]; font.pixelSize: 12 }
+  }
+ }
+}
+Small {
+ x: 24; y: hdrCard.hasFigures ? 264 : 192; width: parent.width-48; wrapMode: Text.WordWrap
+ text: hdrCard.hasFigures
+       ? "Declared in the panel EDID" + (window.reading("Panel HDR transfer", "") ? " · " + window.reading("Panel HDR transfer") : "") + ". Not measured."
+       : "Panel HDR values unavailable"
+}
 }
 Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading: "Audio by Harman"
  Picker {
@@ -1605,25 +1765,8 @@ Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading
    }
   }
  }
- ToggleRow {
-  x: 12; y: 210; width: parent.width-24; heading: "Mute output"
-  detail: "PipeWire"
-  reportedState: audioControl.volume < 0 ? -1 : audioControl.muted ? 1 : 0
-  actionable: !window.isDemo && !audioControl.busy && reportedState >= 0
-  onActivated: audioControl.toggleMute()
- }
- Setting {
-  x: 12; y: 292; width: parent.width-24; heading: "Equaliser"
-  detail: audioControl.effectsAvailable ? "Ananke presets · Easy Effects" : "Easy Effects unavailable"
-  trailing: ""
-  Chip {
-   anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
-   text: "Open"; available: !window.isDemo && audioControl.effectsAvailable
-   onClicked: audioControl.openEffects()
-  }
- }
  Flow {
-  x: 24; y: 370; width: parent.width-48; spacing: 8
+  x: 24; y: 190; width: parent.width-48; spacing: 8
   Repeater {
    model: ["Flat", "Music", "Gaming", "Voice"]
    Chip {
@@ -1636,9 +1779,35 @@ Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading
    }
   }
  }
- Small {
-  x: 24; y: 470; width: parent.width-48; wrapMode: Text.WordWrap
-  text: audioControl.status || (audioControl.effectsAvailable ? "Selecting a preset replaces the Easy Effects output chain." : "")
+ EqView { x: 24; y: 242; width: parent.width-48; height: 196; preset: audioControl.preset }
+ Column {
+  x: 12; y: 450; width: parent.width-24; spacing: 2
+  Setting {
+   width: parent.width; height: 58; raised: true; trailing: ""
+   heading: "Headroom"
+   readonly property real peak: audioControl.preset >= 0 ? Number((audioControl.presetPeaks || [])[audioControl.preset] ?? -1) : -1
+   detail: audioControl.preset === 0 ? "Flat: nothing boosted, input unchanged"
+           : peak >= 0 ? "Input lowered " + (-audioControl.inputGain) + " dB, boosts peak at +" + peak.toFixed(1) + " dB"
+           : "No Ananke preset loaded"
+  }
+  ToggleRow {
+   width: parent.width; height: 58; raised: true; heading: "Mute output"
+   detail: "PipeWire"
+   reportedState: audioControl.volume < 0 ? -1 : audioControl.muted ? 1 : 0
+   actionable: !window.isDemo && !audioControl.busy && reportedState >= 0
+   onActivated: audioControl.toggleMute()
+  }
+  Setting {
+   width: parent.width; height: 58; raised: true; trailing: ""
+   heading: "Easy Effects"
+   detail: audioControl.status || (audioControl.effectsAvailable ? "Presets replace the output chain" : "Easy Effects unavailable")
+   reserve: 110
+   Chip {
+    anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
+    text: "Open"; available: !window.isDemo && audioControl.effectsAvailable
+    onClicked: audioControl.openEffects()
+   }
+  }
  }
 
 }
@@ -1785,12 +1954,12 @@ Item {
      model: ["Virtual Super Resolution", "GPU scaling", "Integer scaling"]
      ToggleRow { required property string modelData; width: parent.width; raised: true; height: 56; heading: modelData; detail: radeonPage.unavailable }
     }
-    Setting { width: parent.width; height: 56; heading: "Adaptive sync (VRR)"; detail: radeonPage.vrrLabel; trailing: "" }
+    Setting { width: parent.width; height: 56; raised: true; heading: "Adaptive sync (VRR)"; detail: radeonPage.vrrLabel; trailing: "" }
    }
    RadeonChoices { x: 24; y: 302; width: parent.width-48; label: "Scaling mode"; names: ["Keep aspect", "Full panel", "Centred"] }
    ToggleRow { x: 12; y: 374; width: parent.width-24; raised: true; height: 56; heading: "Video Super Resolution"; detail: radeonPage.unavailable }
    Setting {
-    x: 12; y: 427; width: parent.width-24; height: 62; heading: "Refresh rate"
+    x: 12; y: 427; width: parent.width-24; height: 62; raised: true; heading: "Refresh rate"
     detail: window.panelResolution ? window.panelResolution + " · " + window.panelRefresh : "Internal panel unavailable"
     destination: 4
    }

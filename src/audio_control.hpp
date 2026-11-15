@@ -15,6 +15,9 @@ class AudioControl final : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool effectsAvailable READ effectsAvailable NOTIFY changed)
     Q_PROPERTY(int preset READ preset NOTIFY changed)
+    Q_PROPERTY(QVariantList presetGains READ presetGains CONSTANT)
+    Q_PROPERTY(QVariantList presetPeaks READ presetPeaks CONSTANT)
+    Q_PROPERTY(int inputGain READ inputGain CONSTANT)
 
 public:
     explicit AudioControl(bool demo);
@@ -27,6 +30,11 @@ public:
     QString status() const { return status_; }
     bool effectsAvailable() const;
     int preset() const { return preset_; }
+    QVariantList presetGains() const;
+    QVariantList presetPeaks() const;
+    int inputGain() const;
+    // The preset's curve sampled across the ten band columns, in dB.
+    Q_INVOKABLE QVariantList presetCurve(int index, int points) const;
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void setVolume(int percent);
     Q_INVOKABLE void toggleMute();
