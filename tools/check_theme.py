@@ -297,6 +297,40 @@ class AudioPreview(QObject):
 
 audio = AudioPreview()
 engine.rootContext().setContextProperty("audioControl", audio)
+class SystemHealthPreview(QObject):
+    changed = Signal()
+    @Property("QVariantList", constant=True)
+    def drives(self): return [{"model": "SK hynix HFS001TEM4X182N", "verdict": "Healthy", "detail": "1% worn · 26 °C · 79 h on", "reasons": []},
+                              {"model": "SK hynix HFS001TEM4X182N", "verdict": "Healthy", "detail": "1% worn · 27 °C · 141 h on", "reasons": []}]
+    @Property("QVariantMap", constant=True)
+    def rtx(self): return {"access": "read", "temperature": 45.0, "load": 3.0, "clock": 210.0, "power": 5.1}
+    @Property(int, constant=True)
+    def fullscreenQuiet(self): return 1
+    @Property(bool, constant=True)
+    def fullscreenBusy(self): return False
+    @Property(float, constant=True)
+    def shaderCacheBytes(self): return 9.6 * 1024 * 1024
+    @Property(bool, constant=True)
+    def shaderCacheBusy(self): return False
+    @Property(str, constant=True)
+    def shaderCacheStatus(self): return ""
+    @Slot()
+    def refreshDrives(self): pass
+    @Slot()
+    def refreshRtx(self): pass
+    @Slot()
+    def refreshFullscreen(self): pass
+    @Slot(bool)
+    def setFullscreenQuiet(self, enabled): pass
+    @Slot()
+    def refreshShaderCache(self): pass
+    @Slot()
+    def resetShaderCache(self): pass
+    @Slot(result=bool)
+    def openHdrCalibration(self): return False
+
+systemHealth = SystemHealthPreview()
+engine.rootContext().setContextProperty("systemHealth", systemHealth)
 engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1]/'qml/Main.qml')))
 assert engine.rootObjects(), 'QML load failed'
 window=engine.rootObjects()[0]

@@ -772,3 +772,38 @@ GUI all'apertura di Keyboard, ha ricevuto "A Spectrum operation is already
 in progress". Il servizio rifiuta le richieste concorrenti invece di metterle
 in coda; la GUI non ne è stata colpita, ma un secondo client lo vedrebbe.
 Resta da ripetere su batteria e con sospensioni più lunghe (piano: dieci cicli).
+
+## Salute dischi, RTX, Quiet in full screen, shader cache — release 27
+
+Nuovo oggetto `SystemHealth` (src/system_health.cpp) con regole pure e
+testate in `src/health_rules.cpp` (test `health`).
+
+- Disks: UDisks2 senza privilegi per ogni disco non rimovibile. Avvisi
+  critici, riserva sotto soglia, errori di supporto o usura al 100% danno
+  "Check"; senza dati SMART "Unknown". I seriali (presenti nel percorso
+  D-Bus) non arrivano alla UI. Riscontro reale: due SK hynix, Healthy, 1%
+  di usura, 26 e 29 °C.
+- RTX su Display & battery: temperatura, carico, clock e potenza da
+  nvidia-smi solo se la scheda è attiva e non può essere trattenuta dalla
+  lettura: runtime D3 disattivato, oppure un altro processo la tiene aperta.
+  Con D3 attivo e nessun utilizzatore resta "Awake, not read so it can
+  sleep"; se sospesa non viene toccata. Riscontro: 47 °C, 0%, 180 MHz, 5,1 W.
+- Osservazione: il driver NVIDIA riporta "Runtime D3 status: Disabled by
+  default" con NVreg_DynamicPowerManagement=3: la RTX resta alimentata
+  anche senza utilizzatori. Da valutare a parte (consumo a batteria);
+  nessuna modifica di sistema eseguita.
+- Quiet in full screen: legge e scrive `DoNotDisturb/WhenFullscreen` di
+  plasmanotifyrc con kreadconfig6/kwriteconfig6 --notify e rilettura.
+  Riguarda le notifiche di KDE; gli OSD (Caps Lock ecc.) non sono coperti.
+  Scrittura provata su una configurazione finta via XDG_CONFIG_HOME.
+- Shader cache (Radeon → Games): dimensione e reset delle cache Mesa
+  (mesa_shader_cache, _db, _sf, radv_builtin_shaders) sotto
+  MESA_SHADER_CACHE_DIR e XDG_CACHE_HOME o ~/.cache, solo cartelle reali
+  dell'utente, senza seguire link. Conferma prima del reset. Provato su un
+  albero finto con link interni ed esterni: bersagli esterni intatti.
+  La cache reale (5,8 MB) non è stata cancellata.
+- HDR: "Calibrate in KDE" apre le impostazioni schermo di KDE, dove si
+  trova la calibrazione HDR; attivo solo con HDR acceso.
+
+Verifiche: 11 CTest, 22 test Python, dodici transizioni tema, 24 rendering
+demo e live a due dimensioni, prova live in sola lettura di SystemHealth.

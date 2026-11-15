@@ -16,7 +16,7 @@ ApplicationWindow {
  property bool exiting: false
  function showMain() {
   if (visibility === Window.Minimized || !visible) showNormal()
-  if (currentPage === 7) backend.refreshDisks()
+  if (currentPage === 7) { backend.refreshDisks(); systemHealth.refreshDrives() }
   if (currentPage === 5) { hdrControl.refresh(); audioControl.refresh() }
   if (currentPage === 6) { hdrControl.refresh(); displayInfo.refresh() }
   if (currentPage === 4) desktopApps.refresh()
@@ -76,7 +76,7 @@ ApplicationWindow {
   if (currentPage === 4) { screenBrightness.refresh(); desktopApps.refresh() }
   if (currentPage === 6) { hdrControl.refresh(); displayInfo.refresh() }
   if (currentPage === 5) { hdrControl.refresh(); audioControl.refresh() }
-  if (currentPage === 7) { powerProfiles.refresh(); backend.refreshDisks() }
+  if (currentPage === 7) { powerProfiles.refresh(); backend.refreshDisks(); systemHealth.refreshDrives() }
  }
  readonly property bool spectrumVisible: !window.isDemo && (quickPanel.visible ||
                            (window.visible && window.visibility !== Window.Minimized && [0, 3].includes(window.currentPage)))
@@ -1627,9 +1627,36 @@ ChargeModeRow {
 Card { x: 48+panel.cw; y: 400; width: panel.cw; height: panel.height-428; heading: "RTX 5060 Laptop"
 Column {
  x: 12; y: 58; width: parent.width-24; spacing: 2
- Setting { width: parent.width; heading: "Runtime power"; detail: window.reading("NVIDIA runtime power"); trailing: "" }
- Setting { width: parent.width; heading: "Temperature"; detail: window.withUnit(window.gpu,"°C"); trailing: "" }
- Setting { width: parent.width; heading: "Power draw"; detail: window.nvidiaPower; trailing: "" }
+ id: rtxColumn
+ readonly property var rtx: systemHealth.rtx || ({})
+ readonly property bool measured: rtx.access === "read"
+ function value(key, unit, digits) {
+  return measured && rtx[key] !== undefined ? Number(rtx[key]).toFixed(digits) + " " + unit : "—"
+ }
+ Timer {
+  // Read only while this page is on screen; SystemHealth decides whether
+  // the RTX may be asked at all.
+  interval: 3000; repeat: true; triggeredOnStart: true
+  running: !window.isDemo && window.currentPage === 4 && window.visible && window.visibility !== Window.Minimized
+  onTriggered: systemHealth.refreshRtx()
+ }
+ Setting {
+  width: parent.width; height: 58; trailing: ""
+  heading: "Runtime power"
+  detail: {
+   const access = parent.rtx.access
+   if (window.isDemo) return "suspended"
+   if (access === "asleep") return "Asleep, nothing read"
+   if (access === "letSleep") return "Awake, not read so it can sleep"
+   if (access === "read") return "Awake · read with nvidia-smi"
+   return window.reading("NVIDIA runtime power")
+  }
+ }
+ Setting { width: parent.width; height: 58; heading: "Temperature"; detail: parent.measured ? parent.value("temperature", "°C", 0) : window.withUnit(window.gpu,"°C"); trailing: "" }
+ Setting { width: parent.width; height: 58; heading: "Load and clock"; trailing: ""
+           detail: parent.measured ? parent.value("load", "%", 0) + " · " + parent.value("clock", "MHz", 0) : "—" }
+ Setting { width: parent.width; height: 58; heading: "Power draw"; trailing: ""
+           detail: parent.measured ? parent.value("power", "W", 1) : window.nvidiaPower }
 }
 }
 }
@@ -1718,6 +1745,13 @@ Small {
  text: hdrCard.hasFigures
        ? "Declared in the panel EDID" + (window.reading("Panel HDR transfer", "") ? " · " + window.reading("Panel HDR transfer") : "") + ". Not measured."
        : "Panel HDR values unavailable"
+}
+Chip {
+ x: 24; y: hdrCard.hasFigures ? 288 : 220; height: 36
+ text: "Calibrate in KDE"
+ available: !window.isDemo && hdrControl.state === 1
+ ToolTip.visible: hovered; ToolTip.text: hdrControl.state === 1 ? "Opens KDE display settings, where HDR calibration lives" : "Turn HDR on to calibrate it"
+ onClicked: systemHealth.openHdrCalibration()
 }
 }
 Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading: "Audio by Harman"
@@ -1874,8 +1908,34 @@ Item {
    }
   }
   Card {
+   id: shaderCard
    x: 36; y: 578; width: panel.cw; height: 60; heading: "Shader cache"
-   Chip { anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter; text: "Reset" }
+   onVisibleChanged: if (visible) systemHealth.refreshShaderCache()
+   Component.onCompleted: if (visible) systemHealth.refreshShaderCache()
+   Small {
+    x: 160; width: parent.width - 160 - 110; anchors.verticalCenter: parent.verticalCenter
+    text: systemHealth.shaderCacheBusy ? "Working…"
+          : systemHealth.shaderCacheStatus || (systemHealth.shaderCacheBytes >= 0
+             ? "Mesa · " + Qt.locale("en_GB").formattedDataSize(systemHealth.shaderCacheBytes, 1) : "Mesa cache size unavailable")
+   }
+   Chip {
+    anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
+    text: "Reset"; available: !window.isDemo && !systemHealth.shaderCacheBusy && systemHealth.shaderCacheBytes > 0
+    onClicked: shaderReset.open()
+   }
+   Dialog {
+    id: shaderReset
+    title: "Reset the Radeon shader cache?"
+    anchors.centerIn: Overlay.overlay
+    width: Math.min(460, window.width - 40)
+    modal: true
+    standardButtons: Dialog.Cancel | Dialog.Reset
+    Label {
+     width: parent.width; wrapMode: Text.WordWrap
+     text: "Deletes Mesa's shader cache for this user. Close games first: they rebuild it on their next run, so the first minutes can stutter. Steam's own shader caches are left alone."
+    }
+    onReset: { systemHealth.resetShaderCache(); close() }
+   }
   }
   Card {
    x: 36; y: 650; width: panel.cw; height: parent.height-y-28
@@ -2111,34 +2171,42 @@ Column { x: 36; y: 312; width: panel.cw; spacing: 2; ToggleRow {
  reportedState: desktop.awake ? 1 : 0
  actionable: !window.isDemo && !desktop.awakeBusy
  onActivated: desktop.toggleAwake()
-}ToggleRow { width: parent.width; heading: "In-game overlay"; reportedState: desktop.overlay ? 1 : 0; detail: desktop.overlay ? "On" : "Off"; actionable: true; onActivated: desktop.toggleOverlay() }ToggleRow { width: parent.width; heading: "Quiet in full screen" }}
+}ToggleRow { width: parent.width; heading: "In-game overlay"; reportedState: desktop.overlay ? 1 : 0; detail: desktop.overlay ? "On" : "Off"; actionable: true; onActivated: desktop.toggleOverlay() }ToggleRow {
+ width: parent.width; heading: "Quiet in full screen"
+ detail: reportedState < 0 ? "KDE setting unavailable" : "KDE: no notification popups over full-screen apps"
+ reportedState: window.isDemo ? 1 : systemHealth.fullscreenQuiet
+ actionable: !window.isDemo && !systemHealth.fullscreenBusy && reportedState >= 0
+ onActivated: systemHealth.setFullscreenQuiet(reportedState === 0)
+ onVisibleChanged: if (visible) systemHealth.refreshFullscreen()
+ Component.onCompleted: if (visible) systemHealth.refreshFullscreen()
+}}
 Card { x: 36; y: 538; width: panel.cw; height: panel.height-566; heading: "Disks"
+id: disksCard
 readonly property var volumes: window.isDemo
     ? [{name: "System & home", type: "btrfs", free: "925 GiB", total: "952 GiB", usedFraction: 0.027}]
     : backend.disks
+onVisibleChanged: if (visible) systemHealth.refreshDrives()
+Component.onCompleted: if (visible) systemHealth.refreshDrives()
 Column {
- x: 24; y: 58; width: parent.width-48; spacing: 12
+ x: 12; y: 58; width: parent.width-24; spacing: 2
  Repeater {
-  model: parent.parent.volumes
-  delegate: Item {
+  model: systemHealth.drives
+  Setting {
    required property var modelData
-   width: parent.width; height: 64
-   Txt { text: modelData.name + " · " + modelData.type; width: parent.width }
-   Small { y: 22; width: parent.width; text: modelData.free + " available of " + modelData.total }
-   ProgressBar {
-    id: diskUsage
-    y: 45; width: parent.width; height: 8; padding: 0
-    value: modelData.usedFraction
-    Accessible.name: modelData.name + " used space"
-    background: Rectangle { radius: height / 2; color: window.tile }
-    contentItem: Item {
-     Rectangle { width: parent.width * diskUsage.visualPosition; height: parent.height; radius: height / 2; color: window.accent }
-    }
-   }
+   width: parent.width; height: 54; raised: true
+   heading: modelData.model
+   detail: modelData.reasons && modelData.reasons.length ? modelData.reasons.join(" · ") : modelData.detail
+   trailing: modelData.verdict
   }
  }
 }
-Small { x: 24; y: 64; visible: parent.volumes.length === 0; text: "Storage information unavailable" }
+Small {
+ x: 24; y: 58 + systemHealth.drives.length * 56 + 8; width: parent.width-48
+ visible: disksCard.volumes.length > 0
+ text: disksCard.volumes.length ? disksCard.volumes[0].name + " · " + disksCard.volumes[0].type + " · "
+       + disksCard.volumes[0].free + " free of " + disksCard.volumes[0].total : ""
+}
+Small { x: 24; y: 64; visible: disksCard.volumes.length === 0 && systemHealth.drives.length === 0; text: "Storage information unavailable" }
 }
 Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading: "Automation"
 ToggleRow {

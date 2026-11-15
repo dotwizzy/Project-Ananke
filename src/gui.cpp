@@ -11,6 +11,7 @@
 #include "input_controls.hpp"
 #include "hdr_control.hpp"
 #include "audio_control.hpp"
+#include "system_health.hpp"
 
 #include <QApplication>
 #include <QDBusConnection>
@@ -62,6 +63,7 @@ int main(int argc,char** argv) {
     InputControls inputControls(demo);
     HdrControl hdr(demo);
     AudioControl audio(demo);
+    SystemHealth systemHealth(demo);
     Desktop desktop(icon, powerProfiles, demo);
     DesktopApps desktopApps(demo);
     desktopApps.refresh();
@@ -89,6 +91,7 @@ int main(int argc,char** argv) {
     engine.rootContext()->setContextProperty("performanceControl", &performance);
     engine.rootContext()->setContextProperty("hdrControl", &hdr);
     engine.rootContext()->setContextProperty("audioControl", &audio);
+    engine.rootContext()->setContextProperty("systemHealth", &systemHealth);
     engine.setInitialProperties({{"showAtStartup", !startup || !desktop.trayAvailable()}});
     engine.loadFromModule("Ananke","Main");
     if(engine.rootObjects().isEmpty()) return 1;

@@ -545,3 +545,14 @@ valori HDR del pannello. Demo installata aperta.
 Ciclo s2idle reale superato: stato 1, 9/9 conservato e mostrato dalla GUI
 al risveglio, Fn+Spazio funzionante dopo la ripresa. Il servizio rifiuta le
 letture concorrenti invece di accodarle (vedi docs/STATUS.md).
+
+
+## Ultimo blocco chiuso: punto 1 della parità — release 27
+
+Salute dischi, telemetria RTX con regola anti-risveglio, Quiet in full
+screen, reset shader cache Mesa, collegamento calibrazione HDR. Dettaglio in
+docs/STATUS.md. Prossimi punti concordati: 2) equalizzatore personalizzabile
+e attenuazione durante le chiamate; 3) profili di fabbrica Lenovo (serve
+consenso all'invio del seriale); 4) modulo kernel per curva ventole, Win
+key, overdrive, cTGP/PPAB, modalità grafica. Segnalato all'utente: runtime
+D3 della RTX disattivato dal driver.

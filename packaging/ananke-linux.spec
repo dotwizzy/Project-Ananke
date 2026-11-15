@@ -1,6 +1,6 @@
 Name:           ananke-linux
 Version:        0.1.0
-Release:        26%{?dist}
+Release:        27%{?dist}
 Summary:        Ananke Linux diagnostic preview for Lenovo Legion
 # Private local package. No public redistribution license has been selected.
 License:        LicenseRef-Proprietary
@@ -71,6 +71,10 @@ ctest --test-dir %{_vpath_builddir} --output-on-failure
 %{_datadir}/polkit-1/actions/io.github.dotwizzy.ananke-linux.policy
 
 %changelog
+* Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-27
+- Show NVMe drive health, RTX telemetry that never holds the GPU awake,
+  KDE quiet-in-full-screen, a Mesa shader cache reset and HDR calibration.
+
 * Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-26
 - Offer refresh rates as choices and draw the equaliser preset curves.
 - Read the panel's HDR luminance from its EDID.
