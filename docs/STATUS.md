@@ -831,3 +831,31 @@ aggiunta alla UI.
 Verifiche: 11 CTest, 22 test Python, dodici transizioni tema, rendering demo e
 live, anche con il preset Custom. Caricamento reale in Easy Effects da provare
 dall'app installata.
+
+## Profili di fabbrica: ricognizione — 15 novembre 2026
+
+Release 28 installata (`rpm -V` passato). Con consenso dell'utente:
+
+- Colore: richiesta a supportapi.lenovo.com con "1S" + 83M0 + seriale (letto
+  con pkexec, mai stampato). Lo zip di questo esemplare contiene sette ICC v4
+  per il pannello EDO 4245: sRGB, Display P3, DCI-P3, Adobe RGB e Rec. 709
+  con tag MHC2; Native e Default con vcgt; report ΔE2000 medi 0,18 (sRGB),
+  0,18 (P3), 0,23 (DCI-P3), 0,27 (Adobe RGB), 0,33 (Rec. 709), 0,43
+  (Native), 0,41 (Default). Identici byte per byte alla copia scaricata da
+  Ananke Windows. KWin 6.8 gestisce MHC2 e vcgt e ha un profilo ICC
+  separato per HDR (`hdrIccProfile` in kscreen-doctor).
+- HDR: Lenovo non fornisce profili HDR; PanelInfo.xml dichiara HDR, gamut
+  DCI-P3, gamma 2.2. Ananke Windows aveva provato un "Ananke HDR EDO4245.icm"
+  senza effetti visibili.
+- Audio: partizione Windows montata in sola lettura e poi smontata. Il codec
+  ALC257 (SUBSYS 17AA3DFA) usa NH3ProductSettings1.cab del pacchetto
+  avolutenh3ext; `Devices/17AA3DFA_InternalSpeakers.nsx` ("Lenovo /
+  Legion5-15AHP10 / v02") contiene un FIR di 2048 coefficienti a 48 kHz,
+  uguale sui due canali: −10,6 dB a 50 Hz, +2,4…+6,2 dB a 150–500 Hz,
+  +11,5 dB a 4 kHz, +7…+8 dB a 8–12 kHz; limitatore master e attenuatore
+  multibanda attivi. I profili Nahimic Music/Gaming/Movie/Communication
+  usano bass/treble/voice boost e compressore; surround virtuale e upmix
+  sono proprietari A-Volute.
+
+File Lenovo conservati solo in `~/.local/share/Ananke Linux/factory/`
+(permessi utente), non nel repository. Ananke Windows risulta installato.
