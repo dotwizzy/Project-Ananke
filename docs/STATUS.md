@@ -960,3 +960,17 @@ di livello a 1 kHz, sweep sinistro e destro. Risultati in
 C:\Users\Public\AnankeMeasure. Su questo modello l'INF Lenovo sposta l'EFX
 di Nahimic nella catena MFX, quindi il loopback dovrebbe includerlo: il
 +11,5 dB a 4 kHz del filtro noto fa da verifica.
+
+## Misura di Nahimic su Windows — risultato
+
+Eseguita dall'utente il 15 novembre 2026 (18:33–18:37). Il loopback registra
+anche da muto e non dipende dal volume (check 1 kHz −20 dBFS: −19,97 dBFS al
+100% e al 50%), quindi misura tutta silenziosa a un solo volume. Stato
+ripristinato: profilo Gaming, volume 50%, muto disattivato (log.txt).
+
+Esito: le registrazioni dei profili Music, Movie, Gaming, Calls sono
+identiche al segnale (risposta 0,0 dB a ogni terzo d'ottava, nessuna
+compressione oltre −0,13 dB vicino a 0 dBFS, nessuna diafonia). Manca anche
+il filtro altoparlanti noto (+11,5 dB a 4 kHz): il loopback WASAPI su
+questo sistema registra prima dell'elaborazione di Nahimic, oppure Nahimic
+non elabora con l'endpoint muto. Il metodo silenzioso non misura Nahimic.
