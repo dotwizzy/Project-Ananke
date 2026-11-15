@@ -1929,7 +1929,7 @@ Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading
    readonly property var tuning: audioControl.speakerTuning || ({})
    detail: window.isDemo ? "Factory filter for the built-in speakers"
            : !tuning.available ? "Factory tuning for this codec not found"
-           : reportedState === 1 ? "Built-in speakers only · input −" + tuning.attenuation + " dB, limiter −1 dB"
+           : reportedState === 1 ? "Built-in speakers only · factory level, limiter −1 dB"
            : "Factory filter for the built-in speakers"
    reportedState: window.isDemo ? 0 : tuning.available ? (audioControl.speakerCorrection ? 1 : 0) : -1
    actionable: !window.isDemo && tuning.available === true && audioControl.effectsAvailable && !audioControl.busy

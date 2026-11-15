@@ -185,7 +185,12 @@ AudioControl::AudioControl(bool demo) : demo_(demo) {
     if (const auto stored = toGains(anankeSettings().value("audio/customGains").toList())) custom_ = *stored;
     if (!demo_) {
         if (const auto tuning = loadSpeakerTuning()) {
-            correction_.attenuation = ananke::speakerSafetyAttenuation(*tuning);
+            // Factory level, as Nahimic runs it on Windows: no attenuation in
+            // front of the filter, the -1 dBFS limiter keeps every sample
+            // below full scale. Release 29 lowered the input by the peak.
+            correction_.attenuation = 0;
+            correction_.previousAttenuation = ananke::speakerSafetyAttenuation(*tuning);
+            tuningPeak_ = ananke::firPeakDb(tuning->left);
             correction_.wav = ananke::impulseWav(*tuning);
             tuningNote_ = tuning->note;
         }
@@ -250,7 +255,7 @@ void AudioControl::applyCustom() { applyPreset(customIndex); }
 
 QVariantMap AudioControl::speakerTuning() const {
     return {{"available", correction_.attenuation >= 0 && !correction_.wav.isEmpty()},
-            {"note", tuningNote_}, {"attenuation", correction_.attenuation}};
+            {"note", tuningNote_}, {"attenuation", correction_.attenuation}, {"peak", tuningPeak_}};
 }
 
 void AudioControl::setSpeakerCorrection(bool enabled) {
@@ -340,8 +345,21 @@ AudioControl::EffectsState AudioControl::queryEffects(int index, Gains custom, C
     const QByteArray name = presetName(index, corrected);
     const auto document = presetDocument(index, custom, corrected ? correction.attenuation : -1);
     QFile file(directory + "/" + QString::fromUtf8(name) + ".json");
-    if (index == customIndex) {
-        const QString digestKey = corrected ? "audio/customLenovoPresetDigest" : "audio/customPresetDigest";
+    if (corrected) {
+        // Lenovo presets are rewritten only while they are what this or an
+        // earlier release of Ananke wrote under that name.
+        const QString digestKey = "audio/digest/" + QString::fromUtf8(name);
+        QList<QByteArray> own{anankeSettings().value(digestKey).toByteArray()};
+        if (index == customIndex) own << anankeSettings().value("audio/customLenovoPresetDigest").toByteArray();
+        else own << ananke::presetDigest(presetDocument(index, custom, correction.previousAttenuation));
+        own.removeAll(QByteArray());
+        const auto stored = ananke::storeManagedPreset(file.fileName(), document, own);
+        if (stored == ananke::PresetStore::ChangedOutside)
+            return {previous, tr("%1 was changed outside Ananke; rename it in Easy Effects to keep it").arg(QString::fromUtf8(name)), previousCorrected};
+        if (stored == ananke::PresetStore::Failed) return {previous, tr("Could not save the speaker preset"), previousCorrected};
+        anankeSettings().setValue(digestKey, ananke::presetDigest(document));
+    } else if (index == customIndex) {
+        const QString digestKey = "audio/customPresetDigest";
         const auto stored = ananke::storeCustomPreset(file.fileName(), document, anankeSettings().value(digestKey).toByteArray());
         if (stored == ananke::PresetStore::ChangedOutside)
             return {previous, tr("Ananke Custom was changed outside Ananke; rename it in Easy Effects to keep it"), previousCorrected};

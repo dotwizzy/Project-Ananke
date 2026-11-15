@@ -271,7 +271,7 @@ class AudioPreview(QObject):
     @Property(int, constant=True)
     def inputGain(self): return -3
     @Property("QVariantMap", constant=True)
-    def speakerTuning(self): return {"available": True, "note": "Laptop / Lenovo / Legion5-15AHP10 / v02", "attenuation": 12}
+    def speakerTuning(self): return {"available": True, "note": "Laptop / Lenovo / Legion5-15AHP10 / v02", "attenuation": 0, "peak": 11.5}
     @Property(bool, constant=True)
     def speakerCorrection(self): return True
     @Slot(bool)

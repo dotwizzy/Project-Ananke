@@ -94,6 +94,13 @@ void testCustomStore() {
     writeRaw(foreign, "{\"user\":1}");
     expect(ananke::storeCustomPreset(foreign, first, {}) == PresetStore::ChangedOutside, "file without a digest left alone");
     expect(readAll(foreign) == "{\"user\":1}", "foreign content kept");
+    const auto managed = dir.filePath("managed.json");
+    writeRaw(managed, "{\"old\":1}");
+    expect(ananke::storeManagedPreset(managed, first, {ananke::presetDigest("{\"other\":1}")}) == PresetStore::ChangedOutside,
+           "unknown earlier version left alone");
+    expect(ananke::storeManagedPreset(managed, first, {ananke::presetDigest("{\"other\":1}"), ananke::presetDigest("{\"old\":1}")})
+           == PresetStore::Updated, "an earlier Ananke version is upgraded");
+    expect(readAll(managed) == first, "upgraded content");
 }
 }  // namespace
 

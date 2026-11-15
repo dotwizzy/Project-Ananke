@@ -575,3 +575,9 @@ l'utente: ascolto della correzione e valutazione visiva dei profili; poi,
 se richiesto, cambio automatico della correzione per porta (cuffie).
 Release 29 installata tramite pkexec; `rpm -V` passato, servizi attivi,
 app normale riavviata sulla 29.
+
+
+## Ultimo blocco chiuso: audio come Windows — release 30
+
+Correzione altoparlanti a livello di fabbrica con limitatore −1 dBFS,
+misurata (dettaglio in docs/STATUS.md). PSREF consultato e coerente.

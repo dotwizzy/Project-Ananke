@@ -926,3 +926,20 @@ Fonte: https://psref.lenovo.com/syspool/Sys/PDF/Legion/Legion_5_15AHP10/Legion_5
   con il file di taratura Nahimic per questo modello.
 - Il PSREF non documenta i parametri della taratura né l'uso dei profili
   su Linux.
+
+## Correzione altoparlanti a livello di fabbrica — release 30
+
+Richiesta dell'utente: audio come su Windows. Nahimic applica il filtro
+senza attenuazione (guadagno master 0 dB) con limitatore: Ananke ora fa lo
+stesso, Convolver a 0 dB e Limiter a −1 dBFS senza gain-boost. L'attenuatore
+multibanda di Nahimic non è riprodotto: il file non indica le frequenze delle
+sue 18 soglie. I preset "+ Lenovo speakers" della release 29 (−12 dB) sono
+riconosciuti come scritti da Ananke e aggiornati; un file diverso resta
+intatto (`storeManagedPreset`, coperto dal test `equaliser`).
+
+Misura digitale su uscita virtuale (nessun suono), aggiornamento eseguito
+con AudioControl: toni a −20 dBFS = curva Lenovo con scarto 0,00 dB (+11,50
+dB a 4 kHz, +6,21 a 400 Hz, −10,56 a 50 Hz). A piena scala nessun campione
+sopra −1 dBFS; RMS tono 4 kHz −5,10 dBFS (senza correzione −3,01), rumore
+−9,73 dBFS (senza correzione −4,74). Uscita, Easy Effects e moduli
+ripristinati al termine.

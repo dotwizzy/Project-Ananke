@@ -82,6 +82,7 @@ private:
     };
     struct Correction {
         int attenuation = -1;
+        int previousAttenuation = -1;
         QByteArray wav;
     };
     static EffectsState queryEffects(int index, std::array<int, 10> custom, Correction correction);
@@ -97,6 +98,7 @@ private:
     std::array<int, 10> custom_{};
     Correction correction_;
     QString tuningNote_;
+    double tuningPeak_ = 0;
     bool corrected_ = false;
     bool wantCorrection_ = false;
     QFutureWatcher<EffectsState> effectsWatcher_;

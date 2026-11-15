@@ -11,6 +11,10 @@ QByteArray presetDigest(const QByteArray& document) {
 }
 
 PresetStore storeCustomPreset(const QString& path, const QByteArray& document, const QByteArray& lastDigest) {
+    return storeManagedPreset(path, document, lastDigest.isEmpty() ? QList<QByteArray>{} : QList<QByteArray>{lastDigest});
+}
+
+PresetStore storeManagedPreset(const QString& path, const QByteArray& document, const QList<QByteArray>& ownDigests) {
     QFile file(path);
     if (file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
         const bool written = file.write(document) == document.size() && file.flush();
@@ -27,7 +31,7 @@ PresetStore storeCustomPreset(const QString& path, const QByteArray& document, c
     const bool truncated = !existing.atEnd();
     existing.close();
     if (!truncated && current == document) return PresetStore::Unchanged;
-    if (truncated || lastDigest.isEmpty() || presetDigest(current) != lastDigest) return PresetStore::ChangedOutside;
+    if (truncated || !ownDigests.contains(presetDigest(current))) return PresetStore::ChangedOutside;
     QSaveFile save(path);
     if (!save.open(QIODevice::WriteOnly) || save.write(document) != document.size() || !save.commit())
         return PresetStore::Failed;
