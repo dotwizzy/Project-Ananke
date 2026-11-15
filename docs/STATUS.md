@@ -974,3 +974,8 @@ compressione oltre −0,13 dB vicino a 0 dBFS, nessuna diafonia). Manca anche
 il filtro altoparlanti noto (+11,5 dB a 4 kHz): il loopback WASAPI su
 questo sistema registra prima dell'elaborazione di Nahimic, oppure Nahimic
 non elabora con l'endpoint muto. Il metodo silenzioso non misura Nahimic.
+Seconda prova (18:48): volume 8% senza muto, profilo Music, toni a −30 dBFS:
+guadagni −0,01 dB a 1 kHz, 4 kHz, 400 Hz e 10 kHz, indipendenti dal volume.
+Il loopback WASAPI su questa macchina registra prima di Nahimic in ogni
+caso. Stato ripristinato (profilo Gaming, volume 50%, muto disattivato).
+Si procede con la ricostruzione dai parametri dichiarati nei file .nsx.
