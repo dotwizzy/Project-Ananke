@@ -1,0 +1,9 @@
+/build*/
+/.tools/
+/artifacts/
+/reports/
+__pycache__/
+*.pyc
+*.rpm
+*.tar.gz
+*.user

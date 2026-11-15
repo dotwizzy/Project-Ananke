@@ -1,0 +1,2069 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Dialogs as Dialogs
+import org.kde.layershell as LayerShell
+import "Theme.js" as Theme
+import "KeyboardEffects.js" as Lighting
+
+ApplicationWindow {
+ id: window
+ width: 1280; height: 800; minimumWidth: 1024; minimumHeight: 640
+ property bool showAtStartup: true
+ visible: showAtStartup; title: "Project Ananke · Linux"
+ property int currentPage: 0
+ property bool closeAfterDisplayPreview: false
+ property bool exiting: false
+ function showMain() {
+  if (visibility === Window.Minimized || !visible) showNormal()
+  if (currentPage === 7) backend.refreshDisks()
+  if (currentPage === 5) { hdrControl.refresh(); audioControl.refresh() }
+  if (currentPage === 6) { hdrControl.refresh(); displayInfo.refresh() }
+  if (currentPage === 4) desktopApps.refresh()
+  raise()
+  requestActivate()
+ }
+ onClosing: function(event) {
+  if (displayInfo.changeBusy && (!displayInfo.automatedChange || exiting)) {
+   event.accepted = false
+   closeAfterDisplayPreview = true
+   displayInfo.revertRefreshRate()
+  } else if (!exiting && desktop.trayAvailable) {
+   event.accepted = false
+   hide()
+  }
+ }
+ onVisibilityChanged: {
+  desktopApps.monitor(currentPage === 8 && visible && visibility !== Window.Minimized)
+  if (window.visibility === Window.Minimized && desktop.trayAvailable && !exiting)
+   Qt.callLater(function() {
+    if (window.visibility === Window.Minimized && desktop.trayAvailable) window.close()
+   })
+ }
+ Connections {
+  target: desktop
+  function onOpenRequested() { window.showMain() }
+  function onQuickRequested() { quickPanel.show(); quickPanel.raise(); quickPanel.requestActivate() }
+  function onAboutRequested() { window.showMain(); about.open() }
+  function onExitRequested() {
+   window.exiting = true
+   quickPanel.hide()
+   if (desktop.overlay) desktop.toggleOverlay()
+   if (displayInfo.changeBusy) window.showMain()
+   window.close()
+   if (!displayInfo.changeBusy) Qt.quit()
+  }
+ }
+ Connections {
+  target: displayInfo
+  function onChangeChanged() {
+   if (displayInfo.awaitingConfirmation && !displayConfirmation.visible)
+    displayConfirmation.open()
+   else if (!displayInfo.awaitingConfirmation && displayConfirmation.visible)
+    displayConfirmation.close()
+   if (!displayInfo.changeBusy && window.closeAfterDisplayPreview) {
+    window.closeAfterDisplayPreview = false
+    Qt.callLater(function() {
+     window.close()
+     if (window.exiting) Qt.quit()
+    })
+   }
+  }
+ }
+ onCurrentPageChanged: {
+  desktopApps.monitor(currentPage === 8 && visible && visibility !== Window.Minimized)
+  if (currentPage === 0 || currentPage === 4) displayInfo.refresh()
+  if (currentPage === 4) { screenBrightness.refresh(); desktopApps.refresh() }
+  if (currentPage === 6) { hdrControl.refresh(); displayInfo.refresh() }
+  if (currentPage === 5) { hdrControl.refresh(); audioControl.refresh() }
+  if (currentPage === 7) { powerProfiles.refresh(); backend.refreshDisks() }
+ }
+ readonly property bool spectrumVisible: !window.isDemo && (quickPanel.visible ||
+                           (window.visible && window.visibility !== Window.Minimized && [0, 3].includes(window.currentPage)))
+ onSpectrumVisibleChanged: spectrum.setMonitoring(spectrumVisible)
+ Component.onCompleted: spectrum.setMonitoring(spectrumVisible)
+ readonly property bool canForceFans: !window.isDemo && !performanceControl.busy &&
+     window.snapshotData.profile === "custom" && window.reading("Alimentazione esterna") === "online"
+ function useFanMode(mode) {
+  if (performanceControl.fanMode === mode) performanceControl.setFanMode(0)
+  else if (canForceFans && performanceControl.fanMode === 0) performanceControl.setFanMode(mode)
+ }
+ Timer {
+  interval: 1000
+  repeat: true; triggeredOnStart: true
+  running: !window.isDemo && (quickPanel.visible || (window.visible && [0, 2].includes(window.currentPage)))
+  onTriggered: performanceControl.refreshFans()
+ }
+ SystemPalette { id: desktopPalette; colorGroup: SystemPalette.Active }
+ // Default bindings follow palette changes delivered by the KDE platform theme.
+ property bool lightTheme: desktopPalette.window.hslLightness > 0.5
+ property color accentSeed: desktopPalette.highlight
+ readonly property var tones: Theme.scheme(accentSeed, lightTheme)
+ readonly property color bg: tones.bg
+ readonly property color pane: tones.pane
+ readonly property color card: tones.card
+ readonly property color tile: tones.tile
+ readonly property color ink: tones.ink
+ readonly property color faint: tones.faint
+ readonly property color accent: tones.accent
+ readonly property color primaryInk: tones.primaryInk
+ readonly property color selection: tones.selection
+ readonly property var snapshotData: backend.snapshot
+ readonly property var readings: snapshotData.readings || []
+ readonly property bool isDemo: snapshotData.mode === "demo"
+ readonly property var panelMode: isDemo
+     ? ({width: 2560, height: 1600, refreshRate: 165, refreshRates: [60, 165]})
+     : displayInfo.panel
+ readonly property bool canPreviewRefresh: !isDemo && displayInfo.switchAvailable &&
+     (panelMode.switchRates || []).length > 0
+ readonly property var desktopProfiles: ["power-saver", "balanced", "performance"]
+ readonly property bool canCycleProfile: !window.isDemo && !powerProfiles.busy && !powerProfiles.held
+     && powerProfiles.active.length > 0 && powerProfiles.choices.length > 1
+ function canSelectProfile(profile) {
+  return !window.isDemo && profile && !powerProfiles.held && !powerProfiles.busy
+         && powerProfiles.active.length > 0 && powerProfiles.active !== profile
+         && powerProfiles.choices.indexOf(profile) >= 0
+         && (profile !== "performance" || reading("Alimentazione esterna") === "online")
+ }
+ function cycleProfile() {
+  const start = desktopProfiles.indexOf(powerProfiles.active)
+  for (let step = 1; step < desktopProfiles.length; ++step) {
+   const next = desktopProfiles[(start + step) % desktopProfiles.length]
+   if (powerProfiles.choices.indexOf(next) >= 0 &&
+       (next !== "performance" || window.reading("Alimentazione esterna") === "online")) {
+    powerProfiles.select(next)
+    return
+   }
+  }
+ }
+ function toggleRefresh() {
+  const rates = (panelMode.refreshRates || []).slice().sort((a, b) => a - b)
+  if (rates.length < 2 || !canPreviewRefresh || displayInfo.changeBusy) return
+  const target = Math.abs(panelMode.refreshRate - rates[0]) < 0.1
+                 ? rates[rates.length - 1] : rates[0]
+  if ((panelMode.switchRates || []).indexOf(target) >= 0) displayInfo.requestRefreshRate(target)
+ }
+ readonly property string panelResolution: panelMode.width ? panelMode.width + "×" + panelMode.height : ""
+ readonly property string panelRefresh: panelMode.refreshRate ? formatHz(panelMode.refreshRate) + " Hz" : "—"
+ readonly property var graphicsDevices: isDemo ? [
+   { name: "AMD Radeon 780M", primary: true, option: "" },
+   { name: "NVIDIA GeForce RTX 5060 Laptop GPU", primary: false, option: "" }
+ ] : desktopApps.graphicsDevices
+ readonly property string graphicsSummary: graphicsDevices.length > 1 && graphicsDevices[0].primary
+                                           ? "Hybrid graphics · " + graphicsDevices[0].name
+                                           : graphicsDevices.length ? graphicsDevices[0].name : "Graphics routing unavailable"
+ function formatHz(rate) {
+  return Number(rate).toLocaleString(Qt.locale(), 'f', Number.isInteger(rate) ? 0 : 2)
+ }
+ readonly property var pages: ["Overview","Performance","Fans","Keyboard","Display & battery","Colour & sound","Radeon","System","Apps"]
+ readonly property var notes: [profileName+" · "+cpu+"° · "+fan+" rpm","Profiles and power limits","RPM, temperatures, cleaning","Lighting slots and locks","Refresh rate, graphics, charge","Calibration, HDR, equaliser","Adrenalin: games, screen, quality","Power mode, automation, disks","Startup and GPU apps"]
+ readonly property var symbols: ["home","bolt","fan","keyboard","monitor","sound","gpu","chip","list"]
+ readonly property var iconBg: ["#512c08","#403700","#003d38","#4c234d","#512b0d","#003e4f","#5a202b","#13365e","#153f18"]
+ readonly property var iconInk: ["#ffca9e","#e1d57e","#63dfcf","#e6b6e5","#edbc98","#8edaf3","#f4b9c3","#b5cef6","#a6d99e"]
+ readonly property string profileName: ({"balanced":"Balanced","low-power":"Quiet","performance":"Performance","max-power":"Extreme","custom":"Custom"})[snapshotData.profile] || "—"
+ function reading(name, fallback) { for (let r of readings) if (r.name===name) return r.value; return fallback === undefined ? "—" : fallback }
+ readonly property string cpu: isDemo ? "46" : reading("k10temp / Tctl")
+ readonly property string gpu: isDemo ? "43" : reading("nvidia / temp1_input")
+ readonly property string fan: isDemo ? "0" : reading("lenovo_wmi_other / fan1_input")
+ readonly property string battery: isDemo ? "97" : reading("Batteria")
+ readonly property string powerLabel: isDemo ? "Plugged in" : ({"online":"Plugged in","offline":"On battery"})[reading("Alimentazione esterna")] || "Power source unknown"
+ readonly property string batteryDetail: isDemo ? "84.6 / 80.0 Wh · 13 cycles" :
+     reading("Capacità piena")+" / "+reading("Capacità nominale")+" Wh · "+reading("Cicli batteria")+" cycles"
+ readonly property string batteryPower: isDemo ? "0.0 W" : withUnit(reading("Potenza batteria"), "W")
+ readonly property string socPower: isDemo ? "8.0 W" : withUnit(reading("AMD SoC power"), "W")
+ readonly property string nvidiaPower: isDemo ? "5.0 W" : withUnit(reading("NVIDIA power"), "W")
+ readonly property string firmwarePowerSummary: {
+  const cpuLimit = firmwareLimit("ppt_pl1_spl")
+  const gpuLimit = reading("gpu_nv_ctgp", "")
+  const entries = []
+  if (cpuLimit && cpuLimit.current !== null) entries.push("CPU sustained " + cpuLimit.current + " W")
+  if (gpuLimit) entries.push("RTX cTGP " + gpuLimit + " W")
+  return entries.length ? entries.join(" · ") : "Current limits unavailable"
+ }
+ function withUnit(value, unit) { return value === "—" ? value : value + " " + unit }
+ function firmwareLimit(id) {
+  for(let item of (snapshotData.firmwareLimits || [])) if(item.id===id) return item;
+  return null;
+ }
+ component FirmwareMeter: Meter {
+  id: firmwareMeter
+  property string limitId: ""
+  property real demoValue: 0
+  property real demoMin: 0
+  property real demoMax: 1
+  property string unit: "W"
+  readonly property var limits: window.firmwareLimit(limitId)
+  readonly property bool editable: performancePage.canEdit && limits && limits.current !== null
+  readonly property real shown: editable && performancePage.draft[limitId] !== undefined
+                               ? performancePage.draft[limitId] : limits ? limits.current ?? 0 : 0
+  showBar: !editable
+  value: window.isDemo ? demoValue + " " + unit : limits && limits.current !== null ? shown + " " + limits.unit : "—"
+  low: window.isDemo ? demoMin + " " + unit : limits ? limits.minimum + " " + limits.unit + " · step " + limits.step : "Range unavailable"
+  high: window.isDemo ? demoMax + " " + unit : limits ? limits.maximum + " " + limits.unit : ""
+  fraction: window.isDemo ? (demoValue-demoMin)/(demoMax-demoMin)
+            : limits && limits.current !== null ? (shown-limits.minimum)/(limits.maximum-limits.minimum) : -1
+  Slider {
+   y: 29; width: parent.width
+   visible: firmwareMeter.editable
+   enabled: !performanceControl.busy
+   from: firmwareMeter.limits?.minimum ?? 0
+   to: firmwareMeter.limits?.maximum ?? 1
+   stepSize: firmwareMeter.limits?.step ?? 1
+   snapMode: Slider.SnapAlways
+   value: firmwareMeter.shown
+   Accessible.name: firmwareMeter.heading
+   onMoved: performancePage.stage(firmwareMeter.limitId, Math.round(value))
+  }
+ }
+ readonly property string pending: "Not yet available in Ananke Linux"
+ color: bg; font.family: "Segoe UI"; font.pixelSize: 15
+ component Txt: Text { color: window.ink; font.pixelSize: 15; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter }
+ component GlyphIcon: Image {
+  property string glyph: "home"
+  property color inkColor: window.ink
+  width: 24; height: 24
+  sourceSize.width: 48; sourceSize.height: 48
+  source: {
+   const paths = {
+    home: '<path fill="INK" stroke="none" d="M3 11L12 4L21 11V20H15V14H9V20H3Z"/>',
+    bolt: '<path d="M13 3L5 14H11L10 21L18 10H12Z"/>',
+    fan: '<circle cx="12" cy="12" r="2"/><path d="M12 10C13 4 18 3 17 8L14 11"/><path transform="rotate(120 12 12)" d="M12 10C13 4 18 3 17 8L14 11"/><path transform="rotate(240 12 12)" d="M12 10C13 4 18 3 17 8L14 11"/>',
+    keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h0M10 10h0M14 10h0M18 10h0M7 14H17"/>',
+    monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20H16M12 16V20"/>',
+    sound: '<path d="M4 10V14M8 6V18M12 9V15M16 4V20M20 8V16"/>',
+    gpu: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>',
+    chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3V6M12 3V6M15 3V6M9 18V21M12 18V21M15 18V21M3 9H6M3 12H6M3 15H6M18 9H21M18 12H21M18 15H21"/>',
+    list: '<path d="M4 7H20M4 12H14M4 17H10"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0V11"/>',
+    refresh: '<path d="M3 9a9 9 0 1 1 2 9M3 4V9H8"/>',
+    touchpad: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15H21M12 15V19"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/>',
+    plus: '<path d="M4 12H20M12 4V20"/>'
+   };
+   let body=(paths[glyph] || paths.chip).replace(/INK/g,inkColor.toString());
+   return "data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="'+inkColor+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+body+'</svg>');
+  }
+ }
+ component Small: Txt { font.pixelSize: 13; color: window.faint }
+ component Card: Rectangle {
+  property string heading: ""
+  color: window.card; radius: 28
+  Txt { x: 24; y: 20; width: parent.width-48; height: 26; text: parent.heading; font.pixelSize: 18; font.weight: Font.DemiBold }
+ }
+ component Chip: Button {
+  id: chipControl
+  property bool selected: false
+  property bool available: false
+  enabled: available
+  implicitHeight: 40; implicitWidth: Math.max(65, label.implicitWidth+36)
+  background: Rectangle { radius: height/2; color: parent.selected ? window.accent : window.tile; border.width: parent.activeFocus ? 2 : 0; border.color: window.accent }
+  property bool showSelectionMark: false
+  property bool fitText: false
+  contentItem: Txt {
+   id: label
+   text: chipControl.showSelectionMark && chipControl.selected ? "✓  " + chipControl.text : chipControl.text
+   color: chipControl.selected ? window.primaryInk : window.ink
+   horizontalAlignment: Text.AlignHCenter
+   font.weight: chipControl.selected ? Font.Normal : Font.DemiBold
+   fontSizeMode: chipControl.fitText ? Text.HorizontalFit : Text.FixedSize
+   minimumPixelSize: 11
+  }
+ }
+ component Options: Row {
+  id: options
+  property var items: []; property int selected: -1
+  property bool interactive: false
+  property bool showSelectionMark: false
+  property real buttonWidth: 0
+  signal chosen(int index)
+  spacing: 8
+  Repeater {
+   model: options.items
+   Chip {
+    required property string modelData
+    required property int index
+    width: options.buttonWidth > 0 ? options.buttonWidth : implicitWidth
+    text: modelData
+    selected: index === options.selected
+    showSelectionMark: options.showSelectionMark
+    fitText: options.buttonWidth > 0
+    available: options.interactive
+    onClicked: options.chosen(index)
+   }
+  }
+ }
+ component RadeonChoices: Item {
+  id: choiceGroup
+  property string label
+  property var names: []
+  property int columns: names.length
+  implicitHeight: 70
+  Txt { text: choiceGroup.label }
+  Grid {
+   x: 0; y: 26; width: parent.width; columns: choiceGroup.columns; spacing: 6
+   Repeater {
+    model: choiceGroup.names
+    Chip {
+     required property string modelData
+     width: (choiceGroup.width-(choiceGroup.columns-1)*parent.spacing)/choiceGroup.columns
+     height: 36
+     text: modelData
+     fitText: true
+    }
+   }
+  }
+ }
+ component Setting: Rectangle {
+  property string heading: ""; property string detail: window.pending
+  property string trailing: "—"; property int destination: -1
+  signal activated()
+  height: 70; radius: 5; color: window.card
+  Txt { x: 22; y: 14; height: 24; width: parent.width-120; text: parent.heading }
+  Small { x: 22; y: 38; width: parent.width-100; height: 20; text: parent.detail }
+  Txt { anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter; text: parent.destination>=0 ? "›" : parent.trailing; font.pixelSize: parent.destination>=0 ? 28 : 15 }
+  MouseArea { anchors.fill: parent; enabled: parent.destination>=0; cursorShape: Qt.PointingHandCursor; onClicked: window.currentPage=parent.destination }
+ }
+ component ToggleRow: Setting {
+  id: toggleRow
+  property int reportedState: -1
+  property bool actionable: false
+  property string controlName: ""
+  property string activeHint: "Turn off " + heading.toLowerCase()
+  trailing: ""
+  Button {
+   objectName: toggleRow.controlName
+   width: 50; height: 30
+   anchors.right: parent.right; anchors.rightMargin: 22
+   anchors.verticalCenter: parent.verticalCenter
+   enabled: toggleRow.actionable
+   Accessible.name: toggleRow.heading + (toggleRow.reportedState === 1 ? " on" : " off")
+   ToolTip.visible: hovered && enabled
+   ToolTip.text: toggleRow.reportedState === 1 ? toggleRow.activeHint : "Enable " + toggleRow.heading.toLowerCase()
+   background: Rectangle {
+    radius: 15
+    color: toggleRow.reportedState === 1 ? window.accent
+           : parent.hovered ? window.selection : window.tile
+    border.width: 2
+    border.color: parent.activeFocus ? window.accent : window.faint
+    opacity: toggleRow.reportedState < 0 ? 0.45 : 0.9
+   }
+   contentItem: Txt {
+    text: toggleRow.reportedState === 1 ? "✓" : toggleRow.reportedState === 0 ? "○" : "—"
+    color: toggleRow.reportedState === 1 ? window.primaryInk : window.ink
+    horizontalAlignment: Text.AlignHCenter
+    font.pixelSize: 16
+   }
+   onClicked: toggleRow.activated()
+  }
+ }
+ component ChargeModeRow: ToggleRow {
+  property string readingName
+  property string otherReading
+  property string otherLabel
+  activeHint: "Use standard charging"
+  reportedState: window.isDemo ? 0 : ({"on": 1, "off": 0})[window.reading(readingName, "unknown")] ?? -1
+  detail: {
+   if (reportedState < 0) return "State unavailable"
+   const state = reportedState === 1 ? "On" : "Off"
+   if (window.isDemo) return state + " · demo"
+   if (window.reading(otherReading) === "on") return "Turn off " + otherLabel + " first"
+   return actionable || backend.chargeBusy ? state : state + " · read only"
+  }
+ }
+ component Meter: Item {
+  property bool showBar: true
+  property string heading: ""; property string value: "—"; property real fraction: -1; property string low: ""; property string high: ""
+  height: 96
+  Txt { y: 0; width: parent.width-80; text: parent.heading }
+  Txt { anchors.right: parent.right; text: parent.value }
+  Rectangle { y: 44; width: parent.width; height: 16; radius: 8; visible: parent.showBar; color: window.tile; Rectangle { width: parent.width*Math.max(0,parent.parent.fraction); height: 16; radius: 8; color: window.accent; visible: parent.parent.fraction>=0 } }
+  Small { y: 75; text: parent.low }
+  Small { y: 75; anchors.right: parent.right; text: parent.high }
+ }
+ component KeyBrightness: Slider {
+  id: pill
+  objectName: home ? "overviewKeyboardBrightness" : "keyboardBrightness"
+  property bool home: false
+  property bool dragChanged: false
+  readonly property string valueLabel: spectrum.brightness >= 0
+      ? (home ? "Keyboard " : "") + Math.round(value) + " / 9"
+      : "—"
+  from: 0; to: 9; stepSize: 1; snapMode: Slider.SnapAlways
+  height: 56; padding: 0
+  enabled: spectrum.brightness >= 0 && !spectrum.busy
+  Accessible.name: "Keyboard brightness"
+  handle: Item { width: 0; height: 0 }
+  Binding {
+   target: pill; property: "value"; value: Math.max(0, spectrum.brightness)
+   when: !pill.pressed && !pill.dragChanged
+  }
+  background: Rectangle {
+   radius: height / 2
+   color: window.tile
+   border.width: pill.activeFocus ? 2 : 0
+   border.color: window.accent
+   Rectangle {
+    id: fill
+    width: Math.max(parent.height, pill.visualPosition * parent.width)
+    height: parent.height
+    radius: height / 2
+    color: spectrum.brightness >= 0 ? window.selection : window.tile
+   }
+   GlyphIcon { x: 18; width: 22; height: 22; anchors.verticalCenter: parent.verticalCenter; glyph: "sun"; inkColor: spectrum.brightness >= 0 ? window.ink : window.faint }
+   Txt {
+    readonly property bool inside: fill.width - implicitWidth > 72
+    x: (inside ? fill.width : parent.width) - width - 20
+    anchors.verticalCenter: parent.verticalCenter
+    text: pill.valueLabel
+    color: spectrum.brightness >= 0 ? window.ink : window.faint
+   }
+  }
+  onMoved: {
+   if (pressed) dragChanged = true
+   else spectrum.setBrightness(Math.round(value))
+  }
+  onPressedChanged: {
+   if (!pressed && dragChanged) {
+    const requested = Math.round(value)
+    dragChanged = false
+    spectrum.setBrightness(requested)
+   }
+  }
+ }
+ component QuickTile: Rectangle {
+  id: quickTile
+  property bool actionable: false
+  signal activated()
+  property string heading: ""; property string detail: window.pending; property string symbol: ""
+  property bool highlighted: false
+  property int destination: -1
+  height: 76; antialiasing: true; radius: highlighted ? 38 : 24; color: highlighted ? window.accent : window.tile
+  GlyphIcon { x: 18; y: 26; width: 24; height: 24; glyph: parent.symbol; inkColor: parent.highlighted ? window.primaryInk : window.ink }
+  Txt { x: 54; y: 18; width: parent.width-66; text: parent.heading; color: parent.highlighted ? window.primaryInk : window.ink; font.weight: Font.DemiBold }
+  Small { x: 54; y: 41; width: parent.width-66; text: parent.detail; color: parent.highlighted ? window.primaryInk : window.faint }
+  Button {
+   anchors.fill: parent
+   visible: quickTile.actionable || quickTile.destination >= 0
+   Accessible.name: parent.heading
+   background: Rectangle {
+    radius: parent.parent.radius
+    color: parent.hovered ? "#18000000" : "transparent"
+    border.width: parent.activeFocus ? 2 : 0
+    border.color: window.ink
+   }
+   onClicked: {
+    if (quickTile.actionable) quickTile.activated()
+    else window.currentPage = quickTile.destination
+   }
+  }
+ }
+ Item {
+  id: canvas
+  property real zoom: Math.min(window.width/1280,window.height/800)
+  width: window.width/zoom; height: window.height/zoom
+  scale: zoom; transformOrigin: Item.TopLeft
+  Item {
+   id: navigation; objectName: "navigation"; width: 312; height: parent.height
+   Txt { x: 28; y: 30; height: 56; text: "Ananke"; font.pixelSize: 40 }
+   Repeater { model: window.pages
+    Button {
+     required property string modelData; required property int index
+     x: 12; y: 104+index*68; width: 288; height: 64
+     background: Rectangle { radius: 32; antialiasing: true; color: window.currentPage===parent.index ? window.selection : parent.hovered ? window.tile : "transparent"; border.width: parent.activeFocus ? 2 : 0; border.color: window.accent }
+     contentItem: Item {
+      Rectangle { x: 14; y: 14; width: 36; height: 36; radius: 18; color: window.currentPage===index ? window.accent : window.iconBg[index]
+       GlyphIcon { anchors.centerIn: parent; width: 18; height: 18; glyph: window.symbols[index]; inkColor: window.currentPage===index ? window.primaryInk : window.iconInk[index] }
+      }
+      Txt { x: 66; y: 12; width: 214; height: 24; text: modelData; font.bold: window.currentPage===index }
+      Small { x: 66; y: 36; width: 214; height: 20; text: window.notes[index] }
+     }
+     padding: 0; Accessible.name: modelData; onClicked: window.currentPage=index
+    }
+   }
+   Button { x: 12; y: parent.height-68; width: 288; height: 56; text: "▦     About this machine"
+    background: Rectangle { radius: 28; color: parent.hovered ? window.tile : "transparent" }
+    contentItem: Txt { text: parent.text; leftPadding: 20 }
+    onClicked: about.open()
+   }
+  }
+  Rectangle {
+   id: panel; objectName: "mainPanel"
+   x: 324; y: 12; width: canvas.width-336; height: canvas.height-24
+   radius: 28; color: window.pane; antialiasing: true
+   readonly property real iw: width-72
+   readonly property real cw: (iw-12)/2
+   Txt { x: 36; y: 28; height: 42; text: window.pages[window.currentPage]; visible: window.currentPage!==0; font.pixelSize: 32 }
+   Small { anchors.bottom: parent.bottom; anchors.bottomMargin: 5; x: 36; width: parent.width-72; horizontalAlignment: Text.AlignRight; font.pixelSize: 10; text: window.isDemo ? "DEMO · simulated values" : "Ananke Linux · preview" }
+
+   Item { visible: window.currentPage===0; anchors.fill: parent
+    Small { x: 36; y: 32; font.pixelSize: 16; text: window.powerLabel+" · "+window.battery+"%" }
+    Txt { x: 36; y: 65; width: panel.iw*0.6; height: 100; font.pixelSize: 72; color: window.accent; text: window.profileName }
+    Row { x: parent.width-352; y: 105; spacing: 12
+     Repeater { model: [[window.cpu+"°","CPU"],[(window.gpu==="—" ? "—" : window.gpu+"°"),"GPU"],[window.fan,"rpm"]]
+      Column { required property var modelData; width: 96; Txt { width: parent.width; horizontalAlignment: Text.AlignRight; text: modelData[0]; font.pixelSize: 38 } Small { text: modelData[1]; anchors.right: parent.right } }
+     }
+    }
+    Item { x: 36; y: 184; width: panel.iw; height: 160; property real cell: (width-24)/4
+     QuickTile { width: parent.cell*2+8; heading: "Profile"; detail: window.profileName; symbol: "bolt"; highlighted: true; actionable: window.canCycleProfile; onActivated: window.cycleProfile() }
+     QuickTile { x: (parent.cell+8)*2; width: parent.cell; heading: "Full speed"; symbol: "fan"
+      highlighted: performanceControl.fanMode === 120
+      detail: highlighted ? performanceControl.fanSeconds + " s" : "Custom · 120 s"
+      actionable: performanceControl.fanMode === 120 || (window.canForceFans && performanceControl.fanMode === 0)
+      onActivated: window.useFanMode(120) }
+     QuickTile { x: (parent.cell+8)*3; width: parent.cell; heading: "Dust clean"; symbol: "refresh"
+      highlighted: performanceControl.fanMode === 30
+      detail: highlighted ? performanceControl.fanSeconds + " s" : "30 s"
+      actionable: performanceControl.fanMode === 30 || (window.canForceFans && performanceControl.fanMode === 0)
+      onActivated: window.useFanMode(30) }
+     Repeater { model: [["Refresh","monitor"],["Overdrive","plus"],["Win key","lock"],["Lighting","keyboard"]]
+      QuickTile { required property var modelData; required property int index; x: index*(parent.cell+8); y: 84; width: parent.cell; heading: index===0 && window.panelMode.refreshRate ? window.panelRefresh : modelData[0]; symbol: modelData[1]; highlighted: window.isDemo && index===0; actionable: index === 3 ? spectrum.slot > 0 && !spectrum.busy : index === 0 && window.canPreviewRefresh && !displayInfo.changeBusy; onActivated: {
+       if (index === 0) window.toggleRefresh()
+       else if (index === 3) spectrum.selectSlot(spectrum.slot % 6 + 1)
+      } detail: index === 3 ? (spectrum.slot > 0 ? "Slot " + spectrum.slot + " / 6" : "Unavailable") : window.isDemo ? ["High","Not available","Unlocked"][index] : index === 0 && window.panelResolution ? window.panelResolution + " · KDE" : "Unavailable" }
+     }
+    }
+    KeyBrightness { x: 36; y: 364; width: panel.iw; home: true }
+    Small { x: 36; y: 423; width: panel.iw; text: spectrum.status }
+    Column { x: 36; y: 440; width: panel.iw; spacing: 2
+     Setting { width: parent.width; heading: "Graphics mode"; detail: window.isDemo ? "Hybrid · AMD Radeon 780M" : window.graphicsSummary; destination: 4 }
+     Setting { width: parent.width; heading: "Power limits"; detail: window.isDemo ? "CPU sustained 65 W · RTX cTGP 60 W" : window.firmwarePowerSummary; destination: 1 }
+     Setting { width: parent.width; heading: "Power draw"; detail: "AMD SoC " + window.socPower + " · RTX " + window.nvidiaPower + " · Battery " + window.batteryPower; trailing: "" }
+     Setting { width: parent.width; heading: "Battery"; detail: window.powerLabel+" · "+window.battery+"% · "+window.batteryDetail; destination: 4 }
+    }
+   }
+   Item {
+    id: performancePage
+    visible: window.currentPage === 1
+    anchors.fill: parent
+    readonly property bool onMains: window.reading("Alimentazione esterna") === "online"
+    readonly property bool canEdit: !window.isDemo && window.snapshotData.profile === "custom" && onMains
+    property var draft: ({})
+    property var expected: ({})
+    readonly property bool hasDraft: Object.keys(draft).length > 0
+    onCanEditChanged: if (!canEdit) clear()
+    function clear() { draft = ({}); expected = ({}) }
+    function stage(id, value) {
+     const limit = window.firmwareLimit(id)
+     if (!canEdit || !limit || limit.current === null) return
+     const edited = Object.assign({}, draft)
+     const before = Object.assign({}, expected)
+     if (value === limit.current) { delete edited[id]; delete before[id] }
+     else {
+      if (before[id] === undefined) before[id] = limit.current
+      edited[id] = value
+     }
+     draft = edited
+     expected = before
+    }
+    function stageFactory() {
+     clear()
+     for (const id of ["ppt_pl1_spl", "ppt_pl2_sppt", "cpu_temp", "gpu_temp"]) {
+      const limit = window.firmwareLimit(id)
+      if (limit && limit.factory !== null) stage(id, limit.factory)
+     }
+    }
+    function canSelect(model) {
+     if (window.isDemo || performanceControl.busy || powerProfiles.busy || powerProfiles.held ||
+         !(window.snapshotData.profileChoices || []).includes(model.firmware) ||
+         window.snapshotData.profile === model.firmware) return false
+     if (["max-power", "custom", "performance"].includes(model.firmware) && !onMains) return false
+     if (model.id.length === 0 || powerProfiles.active === model.id) return true
+     return window.canSelectProfile(model.id)
+    }
+    function select(model) {
+     if (model.id.length === 0 || powerProfiles.active === model.id)
+      performanceControl.select(window.snapshotData.profile, model.firmware)
+     else powerProfiles.select(model.id)
+    }
+    Connections {
+     target: performanceControl
+     function onLimitsApplied() { performancePage.clear() }
+    }
+    Row { x: 36; y: 92; spacing: 8
+     Repeater {
+      model: [
+       {name: "Quiet", id: "power-saver", firmware: "low-power"},
+       {name: "Balanced", id: "balanced", firmware: "balanced"},
+       {name: "Performance", id: "performance", firmware: "performance"},
+       {name: "Extreme", id: "", firmware: "max-power"},
+       {name: "Custom", id: "", firmware: "custom"}
+      ]
+      Chip {
+       required property var modelData
+       width: (panel.iw-32)/5; height: 56; text: modelData.name
+       selected: window.profileName === modelData.name
+       available: performancePage.canSelect(modelData)
+       onClicked: performancePage.select(modelData)
+      }
+     }
+    }
+    Card { x: 36; y: 168; width: panel.cw; height: panel.height-264; heading: "CPU"
+     Small { x: parent.width-170; y: 24; text: "Ryzen 7 260" }
+     Column { x: 24; y: 66; width: parent.width-48; spacing: 14
+      FirmwareMeter { width: parent.width; heading: "Sustained power"; limitId: "ppt_pl1_spl"; demoValue: 65; demoMin: 40; demoMax: 90 }
+      FirmwareMeter { width: parent.width; heading: "Short boost"; limitId: "ppt_pl2_sppt"; demoValue: 85; demoMin: 45; demoMax: 100 }
+      FirmwareMeter { width: parent.width; heading: "Temperature limit"; limitId: "cpu_temp"; demoValue: 100; demoMin: 85; demoMax: 100; unit: "°C" }
+     }
+    }
+    Card { x: 48+panel.cw; y: 168; width: panel.cw; height: panel.height-264; heading: "GPU"
+     Small { x: parent.width-170; y: 24; text: "RTX 5060 Laptop" }
+     Txt { x: 24; y: 66; text: "Power (cTGP)" }
+     Options { x: 24; y: 94; visible: window.isDemo; items: ["50 W","60 W","80 W","90 W"]; selected: window.isDemo ? 1 : -1 }
+     Small { x: 24; y: 104; visible: !window.isDemo; text: window.reading("gpu_nv_ctgp") === "—" ? "Unavailable" : window.reading("gpu_nv_ctgp") + " W" }
+     Txt { x: 24; y: 184; text: "Dynamic boost (PPAB)" }
+     Small { x: 24; y: 224; visible: !window.isDemo; text: window.reading("gpu_nv_ppab") === "—" ? "Unavailable" : window.reading("gpu_nv_ppab") + " W" }
+     Options { x: 24; y: 212; visible: window.isDemo; items: ["Off","10 W","15 W"]; selected: window.isDemo ? 2 : -1 }
+     FirmwareMeter { x: 24; y: 270; width: parent.width-48; heading: "Temperature limit"; limitId: "gpu_temp"; unit: "°C"; demoValue: 87; demoMin: 75; demoMax: 87 }
+    }
+    Small {
+     x: 36; y: parent.height-72; width: panel.iw-420; height: 48; wrapMode: Text.WordWrap
+     text: performanceControl.status || (performancePage.canEdit
+           ? "Review the limits, then apply them to Custom." : "Select Custom on mains to edit supported limits.")
+    }
+    Chip {
+     x: parent.width-428; y: parent.height-76; width: 180; height: 48
+     text: "Factory values"; available: performancePage.canEdit && !performanceControl.busy
+     onClicked: performancePage.stageFactory()
+    }
+    Chip {
+     x: parent.width-236; y: parent.height-76; width: 200; height: 48; text: "Apply to Custom"
+     available: performancePage.canEdit && performancePage.hasDraft && !performanceControl.busy
+     selected: available
+     onClicked: performanceControl.apply(performancePage.expected, performancePage.draft)
+    }
+   }
+   Item {
+    id: fansPage
+    objectName: "fansPage"
+    visible: window.currentPage===2; anchors.fill: parent
+    property int chartMode: 0
+    function targetText(id) {
+     const value = window.reading("lenovo_wmi_other / fan" + id + "_target", "")
+     return window.isDemo || value === "0" ? "Automatic" : value ? "Target " + value + " rpm" : ""
+    }
+    Card { x: 36; y: 92; width: panel.iw*0.63; height: panel.height-120; heading: "Fan telemetry"
+     Options {
+      x: parent.width-272; y: 14; width: 248
+      items: ["Fan RPM", "Temperature"]; buttonWidth: (width-spacing)/2
+      selected: fansPage.chartMode; interactive: true; showSelectionMark: true
+      onChosen: index => fansPage.chartMode = index
+     }
+     Rectangle { x: 24; y: 76; width: parent.width-48; height: parent.height-170; color: "transparent"
+      Item {
+       id: thermalChart
+       anchors.fill: parent
+       readonly property var samples: window.isDemo
+          ? Array.from({length: 25}, (_, i) => ({
+             time: i*5000,
+             fan1: i > 20 ? 0 : 1800+Math.round(Math.sin(i*.32)*500),
+             fan2: i > 20 ? 0 : 1400+Math.round(Math.sin(i*.32+1)*400),
+             cpu: i > 20 ? 46 : 60+Math.sin(i*.32)*10,
+             radeon: i > 20 ? 42 : 50+Math.sin(i*.32+1)*5,
+             nvidia: i > 20 ? 43 : 51+Math.sin(i*.32+1)*5
+          })) : backend.thermalHistory || []
+       readonly property bool temperatures: fansPage.chartMode === 1
+       readonly property var series: temperatures
+          ? [{field:"cpu", label:"CPU", color:window.accent},
+             {field:"radeon", label:"Radeon", color:secondInk},
+             {field:"nvidia", label:"RTX", color:thirdInk}]
+          : [{field:"fan1", label:"CPU fan", color:window.accent},
+             {field:"fan2", label:"GPU fan", color:secondInk}]
+       readonly property color secondInk: window.lightTheme ? "#884158" : window.iconInk[6]
+       readonly property color thirdInk: window.lightTheme ? "#204a82" : window.iconInk[7]
+       readonly property int ceiling: {
+        let maximum = temperatures ? 100 : 5000
+        for (const sample of samples)
+         for (const item of series) if (typeof sample[item.field] === "number") maximum = Math.max(maximum, sample[item.field])
+        return temperatures ? Math.ceil(maximum/20)*20 : Math.ceil(maximum/1000)*1000
+       }
+       readonly property bool hasData: samples.some(sample => series.some(item => typeof sample[item.field] === "number"))
+       Row {
+        x: 44; spacing: 16
+        Repeater {
+         model: thermalChart.series
+         Small { required property var modelData; text: modelData.label; color: modelData.color }
+        }
+       }
+       Item {
+        x: 44; y: 40; width: parent.width-52; height: parent.height-78
+        Repeater {
+         model: 5
+         Item {
+          required property int index
+          y: index*(parent.height-1)/4; width: parent.width
+          Rectangle { width: parent.width; height: 1; color: window.tile }
+          Small {
+           anchors.right: parent.left; anchors.rightMargin: 8; y: -8
+           text: Math.round(thermalChart.ceiling*(1-parent.index/4)).toString()
+          }
+         }
+        }
+        Canvas {
+         anchors.fill: parent
+         property var readings: thermalChart.samples
+         property var traces: thermalChart.series
+         property int maximum: thermalChart.ceiling
+         onReadingsChanged: requestPaint()
+         onTracesChanged: requestPaint()
+         onMaximumChanged: requestPaint()
+         onPaint: {
+          const ctx = getContext("2d")
+          ctx.clearRect(0, 0, width, height)
+          if (!readings.length) return
+          const newest = readings[readings.length-1].time
+          for (const trace of traces) {
+           ctx.strokeStyle = trace.color
+           ctx.fillStyle = trace.color
+           ctx.lineWidth = 2
+           let previous = null
+           for (const sample of readings) {
+            const value = sample[trace.field]
+            if (typeof value !== "number" || !Number.isFinite(value)) { previous = null; continue }
+            const x = 2 + (width-4)*(1-(newest-sample.time)/120000)
+            const y = 2 + (height-4)*(1-Math.max(0, value)/maximum)
+            if (previous && sample.time-previous.time <= 12000) {
+             ctx.beginPath(); ctx.moveTo(previous.x, previous.y); ctx.lineTo(x, y); ctx.stroke()
+            }
+            ctx.beginPath(); ctx.arc(x, y, 2.1, 0, Math.PI*2); ctx.fill()
+            previous = {x: x, y: y, time: sample.time}
+           }
+          }
+         }
+        }
+        Small { anchors.centerIn: parent; visible: !thermalChart.hasData; text: "Waiting for sensor readings" }
+        Small { anchors.top: parent.bottom; anchors.topMargin: 8; text: "−2 min" }
+        Small { anchors.top: parent.bottom; anchors.topMargin: 8; anchors.right: parent.right; text: "Now" }
+       }
+       Small { x: 10; y: 11; text: thermalChart.temperatures ? "°C" : "rpm" }
+      }
+     }
+     Small { x: 24; y: parent.height-65; width: parent.width-48; text: "Firmware curve editing unavailable on this driver" }
+    }
+    Card { x: 48+panel.iw*0.63; y: 92; width: panel.iw*0.37-12; height: 164; heading: "Right now"
+     Setting { x: 4; y: 50; width: parent.width-8; height: 55; heading: "CPU fan"; detail: fansPage.targetText(1); trailing: window.withUnit(window.fan,"rpm") }
+     Setting { x: 4; y: 104; width: parent.width-8; height: 55; heading: "GPU fan"; detail: fansPage.targetText(2); trailing: window.withUnit(window.isDemo ? "0" : window.reading("lenovo_wmi_other / fan2_input"),"rpm") }
+    }
+    Column { x: 48+panel.iw*0.63; y: 268; width: panel.iw*0.37-12; spacing: 2
+     ToggleRow {
+      width: parent.width; heading: "Full speed"
+      detail: reportedState ? performanceControl.fanSeconds + " s remaining" : "120 s · Custom on mains"
+      reportedState: performanceControl.fanMode === 120 ? 1 : 0
+      actionable: reportedState === 1 || (window.canForceFans && performanceControl.fanMode === 0)
+      onActivated: window.useFanMode(120)
+     }
+     ToggleRow {
+      width: parent.width; heading: "Dust cleaning"
+      detail: reportedState ? performanceControl.fanSeconds + " s remaining" : "30 s · Custom on mains"
+      reportedState: performanceControl.fanMode === 30 ? 1 : 0
+      actionable: reportedState === 1 || (window.canForceFans && performanceControl.fanMode === 0)
+      onActivated: window.useFanMode(30)
+     }
+     Small { width: parent.width; wrapMode: Text.WordWrap; text: performanceControl.status }
+    }
+   }
+
+   Item {
+    id: keyboardPage
+    visible: window.currentPage === 3
+    anchors.fill: parent
+    property int effect: window.isDemo ? 2 : -1
+    property int speed: 1
+    property int direction: 1
+    property int preset: window.isDemo ? 12 : -1
+
+    Dialogs.FileDialog {
+     id: lightingImport
+     title: "Import keyboard lighting"
+     nameFilters: ["Ananke lighting (*.ananke)", "All files (*)"]
+     onAccepted: spectrum.importProfiles(selectedFile)
+    }
+    Dialogs.FileDialog {
+     id: lightingExport
+     title: "Export keyboard lighting"
+     fileMode: Dialogs.FileDialog.SaveFile
+     nameFilters: ["Ananke lighting (*.ananke)"]
+     defaultSuffix: "ananke"
+     onAccepted: spectrum.exportProfiles(selectedFile)
+    }
+    Row {
+     anchors.right: parent.right; anchors.rightMargin: 36
+     y: 28; spacing: 8
+     Repeater {
+      model: ["Import", "Export"]
+      Button {
+       required property string modelData
+       width: 108; height: 40
+       enabled: !window.isDemo && spectrum.slot > 0 && !spectrum.busy
+       onClicked: {
+        if (modelData === "Import") lightingImport.open()
+        else lightingExport.open()
+       }
+       text: modelData
+       background: Rectangle { radius: 20; color: "transparent"; border.color: Qt.alpha(window.faint, 0.52) }
+       contentItem: Txt { text: parent.text; color: window.faint; horizontalAlignment: Text.AlignHCenter; font.weight: Font.DemiBold }
+      }
+     }
+    }
+    Card { x: 36; y: 92; width: panel.iw; height: 196
+     Rectangle {
+      id: keyDeck
+      anchors.fill: parent
+      anchors.margins: 18
+      radius: 8
+      color: "#12131a"
+      border.color: "#2a2d3c"
+      readonly property real gap: 3.5
+      readonly property real unitWidth: (width - 28 - gap * 18.5) / 19.5
+      readonly property real rowHeight: (height - 24 - gap * 5) / 6
+      Column {
+       x: 14; y: 12; spacing: keyDeck.gap
+       Repeater {
+        model: Lighting.keys
+        Row {
+         id: keyRow
+         required property var modelData
+         required property int index
+         spacing: keyDeck.gap
+         Repeater {
+          model: keyRow.modelData
+          Rectangle {
+           id: keycap
+           required property var modelData
+           width: modelData[1] * keyDeck.unitWidth + (modelData[1] - 1) * keyDeck.gap
+           height: keyDeck.rowHeight
+           radius: 8
+           antialiasing: true
+           readonly property var rgb: Lighting.keyColor(keyboardPage.effect, keyboardPage.preset,
+                 (x + keyRow.x + 14) / keyDeck.width, keyRow.index)
+           color: Qt.rgba(rgb[0]/255, rgb[1]/255, rgb[2]/255, 1)
+           Txt {
+            anchors.fill: parent
+            anchors.margins: 2
+            text: keycap.modelData[0]
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: keycap.height * 0.42
+            minimumPixelSize: 5
+            fontSizeMode: Text.Fit
+            font.weight: Font.DemiBold
+            color: keyboardPage.effect === 12 ? "#c3bdbe"
+                 : keycap.rgb[0]*0.299 + keycap.rgb[1]*0.587 + keycap.rgb[2]*0.114 > 140 ? "#191923" : "#ebebf2"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+    Card {
+     id: effectLibrary
+     x: 36; y: 302; width: panel.iw*0.56; height: panel.height-330
+
+     GridView {
+      id: effectGrid
+      x: 20; y: 18; width: parent.width-40; height: Math.max(67, parent.height-224)
+      model: Lighting.names
+      clip: true
+      cellWidth: width / 2; cellHeight: 59
+      boundsBehavior: Flickable.StopAtBounds
+      ScrollBar.vertical: ScrollBar { }
+      delegate: Button {
+       id: effectTile
+       required property int index
+       required property string modelData
+       objectName: "keyboardEffect" + index
+       readonly property bool selected: keyboardPage.effect === index
+       readonly property int previewPreset: selected ? keyboardPage.preset : Lighting.defaults[index]
+       readonly property int previewDirection: selected ? keyboardPage.direction : index === 8 ? 3 : 1
+       readonly property int previewSpeed: selected ? keyboardPage.speed : 1
+       width: effectGrid.cellWidth - 8; height: 51
+       hoverEnabled: true
+       Accessible.name: modelData
+       onClicked: {
+        if (selected) return
+        keyboardPage.effect = index
+        keyboardPage.speed = 1
+        keyboardPage.direction = index === 8 ? 3 : 1
+        keyboardPage.preset = Lighting.defaults[index]
+       }
+       background: Rectangle {
+        radius: 14; antialiasing: true
+        color: effectTile.selected ? window.selection : effectTile.hovered ? window.tile : window.card
+        border.width: effectTile.selected || effectTile.activeFocus ? 1.5 : 1
+        border.color: effectTile.selected || effectTile.activeFocus ? window.accent : Qt.alpha(window.faint, 0.10)
+       }
+       contentItem: Item {
+        Canvas {
+         id: thumbnail
+         objectName: "keyboardEffectThumbnail"
+         x: 3; width: 58; height: 36
+         anchors.verticalCenter: parent.verticalCenter
+         property real phase: 0.3
+         onPhaseChanged: requestPaint()
+         Connections {
+          target: effectTile
+          function onPreviewPresetChanged() { thumbnail.requestPaint() }
+          function onPreviewDirectionChanged() { thumbnail.requestPaint() }
+         }
+         onPaint: {
+          const ctx = getContext("2d")
+          ctx.clearRect(0, 0, width, height)
+          ctx.fillStyle = "#110e0c"
+          ctx.beginPath()
+          ctx.roundedRect(0, 0, width, height, 6, 6)
+          ctx.fill()
+          const gap = 1.5, pad = 3
+          const kw = (width - 2*pad - 8*gap) / 9
+          const kh = (height - 2*pad - 2*gap) / 3
+          for (let row=0; row<3; ++row) {
+           for (let col=0; col<9; ++col) {
+            const c = Lighting.led(effectTile.index, effectTile.previewPreset, effectTile.previewDirection,
+                  (col+0.5)/9, (row+0.5)/3, phase, col, row, width/height)
+            ctx.fillStyle = Qt.rgba(c[0], c[1], c[2], 1)
+            ctx.fillRect(pad + col * (kw + gap), pad + row * (kh + gap), kw, kh)
+           }
+          }
+         }
+         NumberAnimation on phase {
+          id: playback
+          running: false
+          from: 0; to: 2
+          duration: 2 * Lighting.period(effectTile.previewSpeed)
+          onFinished: thumbnail.phase = 0.3
+         }
+        }
+        Txt {
+         x: 76; width: parent.width - 76; anchors.verticalCenter: parent.verticalCenter
+         text: effectTile.modelData; font.weight: Font.DemiBold
+        }
+       }
+       onHoveredChanged: {
+        if (hovered && index !== 6 && index !== 12) playback.restart()
+        else {
+         playback.stop()
+         thumbnail.phase = 0.3
+        }
+       }
+      }
+     }
+
+     Column {
+      x: 22; y: effectGrid.y + effectGrid.height + 12; width: parent.width-44
+      spacing: 6
+      Item {
+       width: parent.width; height: 38
+       Small { text: "Speed"; anchors.verticalCenter: parent.verticalCenter }
+       Options {
+        x: 83; items: ["Slow","Medium","Fast"]
+        showSelectionMark: true
+        interactive: Lighting.hasSpeed(keyboardPage.effect)
+        selected: interactive ? keyboardPage.speed : -1
+        onChosen: index => keyboardPage.speed = index
+       }
+      }
+      Item {
+       width: parent.width; height: 38
+       Small { text: "Direction"; anchors.verticalCenter: parent.verticalCenter }
+       Options {
+        x: 83; items: ["←","→","↑","↓"]; buttonWidth: Math.min(54, (parent.width-109)/4)
+        interactive: Lighting.hasDirection(keyboardPage.effect)
+        selected: interactive ? keyboardPage.direction : -1
+        onChosen: index => keyboardPage.direction = index
+       }
+      }
+      Item {
+       width: parent.width; height: 38
+       Small { text: "Colours"; anchors.verticalCenter: parent.verticalCenter }
+       Row {
+        x: 83; width: parent.width-x; spacing: 2
+        Repeater {
+         model: Lighting.presets
+         Button {
+          id: swatch
+          required property var modelData
+          required property int index
+          width: (parent.width - 24) / 13; height: 38; padding: 2
+          enabled: keyboardPage.effect >= 0 && Lighting.defaults[keyboardPage.effect] >= 0
+          Accessible.name: Lighting.presetNames[index]
+          ToolTip.text: Accessible.name
+          ToolTip.visible: hovered
+          onClicked: keyboardPage.preset = index
+          background: Item { }
+          contentItem: Canvas {
+           onPaint: {
+            const ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            const colours = swatch.modelData.length ? swatch.modelData : Lighting.rainbow
+            const radius = Math.min(width, height) * 0.47
+            for (let i=0; i<colours.length; ++i) {
+             const c = Lighting.rgb(colours[i])
+             ctx.fillStyle = Qt.rgba(c[0]/255, c[1]/255, c[2]/255, 1)
+             ctx.beginPath()
+             ctx.moveTo(width/2, height/2)
+             ctx.arc(width/2, height/2, radius, 2*Math.PI*i/colours.length, 2*Math.PI*(i+1)/colours.length)
+             ctx.closePath()
+             ctx.fill()
+            }
+           }
+          }
+          Rectangle {
+           anchors.centerIn: parent
+           width: Math.min(parent.width, parent.height)
+           height: width
+           radius: width/2
+           color: "transparent"
+           border.width: 1.5; border.color: window.accent
+           visible: keyboardPage.preset === swatch.index || swatch.activeFocus
+          }
+         }
+        }
+       }
+      }
+     }
+     Chip {
+      anchors.right: parent.right; anchors.rightMargin: 20
+      anchors.bottom: parent.bottom; anchors.bottomMargin: 15
+      width: 200; height: 45
+      text: keyboardPage.effect < 0 ? "Choose an effect" : "Write to slot " + (spectrum.slot > 0 ? spectrum.slot : "—")
+      available: !window.isDemo && keyboardPage.effect >= 0 && spectrum.slot > 0 && !spectrum.busy
+      selected: available
+      onClicked: {
+       const effect = keyboardPage.effect
+       const colors = keyboardPage.preset >= 0 ? Lighting.presets[keyboardPage.preset] : []
+       const mode = keyboardPage.preset < 0 ? 0 : colors.length ? 2 : 1
+       spectrum.writeEffect(spectrum.slot, Lighting.codes[effect],
+                            Lighting.hasSpeed(effect) ? keyboardPage.speed + 1 : 0,
+                            [3, 4, 1, 2][keyboardPage.direction], mode, colors)
+      }
+     }
+    }
+    Column { x: 48+panel.iw*0.56; y: 302; width: panel.iw*0.44-12; spacing: 10
+     Options {
+      width: parent.width
+      items: ["1","2","3","4","5","6"]
+      buttonWidth: (width - 5 * spacing) / 6
+      selected: spectrum.slot - 1
+      interactive: spectrum.slot > 0 && !spectrum.busy
+      showSelectionMark: true
+      onChosen: index => spectrum.selectSlot(index + 1)
+     }
+     KeyBrightness { width: parent.width }
+     ToggleRow { width: parent.width; heading: "Windows key lock"; detail: "Unavailable through the Lenovo Linux driver" }
+     ToggleRow { width: parent.width; heading: "Touchpad lock"; detail: "Fn+F10"; reportedState: inputControls.touchpadLock
+      actionable: !window.isDemo && !inputControls.busy && reportedState >= 0; onActivated: inputControls.toggleTouchpad() }
+     ToggleRow { width: parent.width; heading: "Microphone"; detail: "Fn+F4 · every microphone at once"; reportedState: inputControls.microphone
+      actionable: !window.isDemo && !inputControls.busy && reportedState >= 0; onActivated: inputControls.toggleMicrophone() }
+     ToggleRow {
+      width: parent.width
+      heading: "Fn Lock"; detail: reportedState < 0 ? "Unavailable" : "Fn+Esc"
+      reportedState: inputControls.fnLock
+      actionable: !window.isDemo && !inputControls.busy && reportedState >= 0
+      onActivated: inputControls.toggleFnLock()
+     }
+     Small { width: parent.width; text: spectrum.status || inputControls.status; visible: text.length > 0 }
+    }
+   }
+Item { visible: window.currentPage===4; anchors.fill: parent
+Card { x: 36; y: 92; width: panel.cw; height: 296; heading: "Graphics mode"
+Options { x: 24; y: 64; items: ["Hybrid","iGPU only","Auto"] }
+Small { x: 24; y: 113; width: parent.width-48; text: "Firmware mode is configured in UEFI" }
+Column {
+ x: 12; y: 139; width: parent.width-24; spacing: 2
+ Repeater {
+  model: window.graphicsDevices.slice(0, 2)
+  Setting {
+   required property var modelData
+   width: parent.width; height: 58
+   heading: modelData.primary ? "Desktop GPU" : "Offload GPU"
+   detail: modelData.name
+   trailing: ""
+  }
+ }
+}
+Chip {
+ x: 24; y: 251; text: "Steam GPU options"
+ available: window.isDemo || window.graphicsDevices.some(device => device.option)
+ onClicked: {
+  steamGpu.deviceIndex = 0
+  copyGpu.text = "Copy"
+  steamGpu.open()
+ }
+}
+Dialog {
+ id: steamGpu
+ title: "GPU for a Steam game"
+ width: Math.min(560, window.width-40)
+ anchors.centerIn: Overlay.overlay
+ modal: true
+ standardButtons: Dialog.Close
+ property int deviceIndex: 0
+ readonly property var devices: window.isDemo ? [
+  {name: "AMD Radeon 780M", option: "DRI_PRIME=1 %command%"},
+  {name: "NVIDIA GeForce RTX 5060 Laptop GPU", option: "__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%"}
+ ] : window.graphicsDevices.filter(device => device.option)
+ contentItem: ColumnLayout {
+  spacing: 12
+  ComboBox {
+   Layout.fillWidth: true
+   Accessible.name: "Graphics device"
+   model: steamGpu.devices
+   textRole: "name"
+   currentIndex: steamGpu.deviceIndex
+   onActivated: index => { steamGpu.deviceIndex = index; copyGpu.text = "Copy" }
+  }
+  Small {
+   Layout.fillWidth: true; wrapMode: Text.WordWrap
+   text: "Steam (RPM) → Game properties → Launch options"
+  }
+  RowLayout {
+   Layout.fillWidth: true
+   TextField {
+    id: steamGpuOption
+    Layout.fillWidth: true
+    readOnly: true; selectByMouse: true
+    Accessible.name: "Steam GPU launch option"
+    text: steamGpu.devices[steamGpu.deviceIndex]?.option || ""
+   }
+   Chip {
+    id: copyGpu
+    text: "Copy"; available: steamGpuOption.text !== ""
+    onClicked: {
+     steamGpuOption.selectAll()
+     steamGpuOption.copy()
+     text = "Copied"
+    }
+   }
+  }
+ }
+}
+}
+Card { x: 48+panel.cw; y: 92; width: panel.cw; height: 296; heading: "Screen"
+Setting {
+ x: 12; y: 58; width: parent.width-24; height: 60
+ heading: "Refresh rate"
+ trailing: window.canPreviewRefresh ? "" : window.panelRefresh
+ detail: displayInfo.changeStatus || (window.panelResolution
+         ? window.panelResolution + " · " + window.panelMode.refreshRates.map(window.formatHz).join(" / ") + " Hz"
+         : "Internal display unavailable")
+ Chip {
+  id: refreshControl
+  objectName: "refreshControl"
+  visible: window.canPreviewRefresh
+  available: !displayInfo.changeBusy
+  width: 106; height: 34
+  anchors.right: parent.right; anchors.rightMargin: 16
+  anchors.verticalCenter: parent.verticalCenter
+  text: window.panelRefresh + " ▾"
+  Accessible.name: "Change refresh rate"
+  onClicked: refreshMenu.open()
+  Menu {
+   id: refreshMenu
+   y: refreshControl.height
+   Instantiator {
+    model: window.panelMode.switchRates || []
+    delegate: MenuItem {
+     required property real modelData
+     text: window.formatHz(modelData) + " Hz"
+     onTriggered: displayInfo.requestRefreshRate(modelData)
+    }
+    onObjectAdded: function(index, object) { refreshMenu.insertItem(index, object) }
+    onObjectRemoved: function(index, object) { refreshMenu.removeItem(object) }
+   }
+  }
+ }
+}
+ToggleRow { x: 12; y: 120; width: parent.width-24; height: 60; heading: "Overdrive" }
+Item {
+ id: brightnessRow
+ x: 24; y: 199; width: parent.width-48; height: 84
+ readonly property int level: window.isDemo ? 95 : screenBrightness.percent
+ readonly property string rawLevel: window.reading("Luminosità display")
+ Txt { text: "Screen brightness" }
+ Txt {
+  anchors.right: parent.right
+  text: slider.pressed ? Math.round(slider.value) + "%" : brightnessRow.level >= 0 ? brightnessRow.level + "%" :
+        brightnessRow.rawLevel !== "—" ? brightnessRow.rawLevel + "%" : "—"
+ }
+ Slider {
+  id: slider
+  objectName: "screenBrightnessControl"
+  y: 23; width: parent.width
+  from: 5; to: 100; stepSize: 1
+  visible: parent.level >= 0
+  enabled: !window.isDemo && !screenBrightness.busy
+  Accessible.name: "Internal screen brightness"
+  property bool movedWhilePressed: false
+  Binding { target: slider; property: "value"; value: Math.max(5, slider.parent.level); when: !slider.pressed && !slider.movedWhilePressed }
+  onMoved: {
+   if (pressed) movedWhilePressed = true
+   else screenBrightness.setPercent(Math.round(value))
+  }
+  onPressedChanged: {
+   if (!pressed && movedWhilePressed) {
+    const requested = Math.round(value)
+    movedWhilePressed = false
+    screenBrightness.setPercent(requested)
+   }
+  }
+ }
+ Small {
+  y: 63; width: parent.width
+  text: screenBrightness.busy ? "Reading back from KDE…" :
+        screenBrightness.status || (parent.level < 0 ? "Control unavailable" : "")
+ }
+}
+}
+Card { x: 36; y: 400; width: panel.cw; height: panel.height-428; heading: "Battery"
+Txt { x: 24; y: 64; text: window.battery+"%"; font.pixelSize: 46; color: window.accent }
+Small { x: 24; y: 125; width: parent.width-48; text: window.powerLabel+" · "+window.reading("Stato batteria")+" · "+window.batteryPower }
+Small { x: 24; y: 151; width: parent.width-48; text: window.batteryDetail }
+Small { x: 24; y: 174; width: parent.width-48; text: backend.chargeStatus }
+ChargeModeRow {
+ x: 12; y: 196; width: parent.width-24; height: 60
+ heading: "Conservation"
+ controlName: "conservationControl"
+ readingName: "Conservazione batteria"
+ otherReading: "Carica rapida"
+ otherLabel: "rapid charge"
+ actionable: backend.canChangeConservation
+ onActivated: backend.setConservation(reportedState === 0)
+}
+ChargeModeRow {
+ x: 12; y: 258; width: parent.width-24; height: 60
+ heading: "Rapid charge"
+ controlName: "rapidChargeControl"
+ readingName: "Carica rapida"
+ otherReading: "Conservazione batteria"
+ otherLabel: "conservation"
+ actionable: backend.canChangeRapidCharge
+ onActivated: backend.setRapidCharge(reportedState === 0)
+}
+}
+Card { x: 48+panel.cw; y: 400; width: panel.cw; height: panel.height-428; heading: "RTX 5060 Laptop"
+Column {
+ x: 12; y: 58; width: parent.width-24; spacing: 2
+ Setting { width: parent.width; heading: "Runtime power"; detail: window.reading("NVIDIA runtime power"); trailing: "" }
+ Setting { width: parent.width; heading: "Temperature"; detail: window.withUnit(window.gpu,"°C"); trailing: "" }
+ Setting { width: parent.width; heading: "Power draw"; detail: window.nvidiaPower; trailing: "" }
+}
+}
+}
+Item { visible: window.currentPage===5; anchors.fill: parent
+Card { x: 36; y: 92; width: panel.cw; height: 306; heading: "Colour"
+ id: colourCard
+ readonly property string source: window.isDemo ? "sRGB" : hdrControl.colourSource
+ readonly property bool canChange: !window.isDemo && !hdrControl.busy && hdrControl.state !== 1 &&
+                                   source !== "" && !displayInfo.changeBusy
+ Small {
+  x: 24; y: 58; width: parent.width-48; wrapMode: Text.WordWrap
+  text: colourCard.source === "ICC" ? hdrControl.activeIcc : colourCard.source === "EDID" ? "Panel EDID" :
+        colourCard.source || "Internal panel profile unavailable"
+ }
+ Flow {
+  x: 24; y: 94; width: parent.width-48; spacing: 8
+  Chip { text: "sRGB"; available: colourCard.canChange; selected: colourCard.source === "sRGB"; onClicked: hdrControl.setColourSource("sRGB") }
+  Chip { text: "Panel EDID"; available: colourCard.canChange; selected: colourCard.source === "EDID"; onClicked: hdrControl.setColourSource("EDID") }
+  Chip { text: "Choose ICC…"; available: colourCard.canChange; selected: colourCard.source === "ICC"; onClicked: iccDialog.open() }
+ }
+ ComboBox {
+  x: 24; y: 195; width: parent.width-48
+  objectName: "savedIccProfiles"
+  Accessible.name: "Saved ICC profiles"
+  model: hdrControl.savedProfiles
+  textRole: "name"; valueRole: "url"
+  displayText: "Saved ICC profiles"
+  currentIndex: -1
+  visible: count > 0
+  enabled: colourCard.canChange
+  onActivated: index => hdrControl.applyIcc(valueAt(index))
+ }
+ Small {
+  x: 24; y: 248; width: parent.width-48; wrapMode: Text.WordWrap
+  text: hdrControl.busy ? "Checking KDE settings…" : hdrControl.state === 1 ? "Switch to SDR to choose a colour profile" :
+        hdrControl.status || "Import a compatible Lenovo factory or calibration profile (.icc or .icm)."
+ }
+ Dialogs.FileDialog {
+  id: iccDialog
+  title: "Choose an SDR display profile"
+  nameFilters: ["ICC display profiles (*.icc *.icm *.ICC *.ICM)"]
+  onAccepted: if (colourCard.canChange) hdrControl.applyIcc(selectedFile)
+ }
+}
+Card { x: 36; y: 410; width: panel.cw; height: panel.height-438; heading: "HDR"
+ToggleRow {
+ x: 12; y: 58; width: parent.width-24; height: 60; heading: "HDR"
+  detail: reportedState < 0 ? "Unavailable" : reportedState ? "On" : "Off"
+ reportedState: hdrControl.state
+ actionable: !window.isDemo && !hdrControl.busy && reportedState >= 0 && !displayInfo.changeBusy
+ onActivated: hdrControl.toggle()
+}
+ToggleRow { x: 12; y: 120; width: parent.width-24; height: 60; heading: "Auto HDR" }Small { x: 24; y: 208; text: "Panel values and calibration not verified" }
+}
+Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading: "Audio by Harman"
+ ComboBox {
+  id: audioOutputs
+  objectName: "audioOutputs"
+  x: 24; y: 55; width: parent.width-48; height: 40
+  Accessible.name: "Default audio output"
+  model: audioControl.outputs
+  textRole: "label"; valueRole: "name"
+  currentIndex: indexOfValue(audioControl.outputName)
+  enabled: !window.isDemo && !audioControl.busy && count > 1
+  displayText: currentIndex >= 0 ? currentText : audioControl.output || "Default audio output unavailable"
+  onActivated: index => audioControl.selectOutput(valueAt(index))
+ }
+ Timer {
+  interval: 5000; repeat: true
+  running: !window.isDemo && window.currentPage === 5 && window.visible
+           && window.visibility !== Window.Minimized && !audioOutputs.popup.visible
+  onTriggered: audioControl.refresh()
+ }
+ Item {
+  x: 24; y: 105; width: parent.width-48; height: 92
+  Txt { text: "Volume" }
+  Txt { anchors.right: parent.right; text: audioControl.volume >= 0 ? audioControl.volume + "%" : "—" }
+  Slider {
+   id: volumeSlider
+   y: 29; width: parent.width
+   from: 0; to: 100; stepSize: 1; snapMode: Slider.SnapAlways
+   enabled: !window.isDemo && !audioControl.busy && audioControl.volume >= 0
+   Accessible.name: "Output volume"
+   property bool changedWhilePressed: false
+   Binding {
+    target: volumeSlider; property: "value"; value: Math.min(100, Math.max(0, audioControl.volume))
+    when: !volumeSlider.pressed && !volumeSlider.changedWhilePressed
+   }
+   onMoved: {
+    if (pressed) changedWhilePressed = true
+    else audioControl.setVolume(Math.round(value))
+   }
+   onPressedChanged: if (!pressed && changedWhilePressed) {
+    const level = Math.round(value)
+    changedWhilePressed = false
+    audioControl.setVolume(level)
+   }
+  }
+ }
+ ToggleRow {
+  x: 12; y: 210; width: parent.width-24; heading: "Mute output"
+  detail: "PipeWire"
+  reportedState: audioControl.volume < 0 ? -1 : audioControl.muted ? 1 : 0
+  actionable: !window.isDemo && !audioControl.busy && reportedState >= 0
+  onActivated: audioControl.toggleMute()
+ }
+ Setting {
+  x: 12; y: 292; width: parent.width-24; heading: "Equaliser"
+  detail: audioControl.effectsAvailable ? "Ananke presets · Easy Effects" : "Easy Effects unavailable"
+  trailing: ""
+  Chip {
+   anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
+   text: "Open"; available: !window.isDemo && audioControl.effectsAvailable
+   onClicked: audioControl.openEffects()
+  }
+ }
+ Flow {
+  x: 24; y: 370; width: parent.width-48; spacing: 8
+  Repeater {
+   model: ["Flat", "Music", "Gaming", "Voice"]
+   Chip {
+    required property int index
+    required property string modelData
+    text: modelData
+    available: !window.isDemo && audioControl.effectsAvailable && !audioControl.busy
+    selected: audioControl.preset === index
+    onClicked: audioControl.applyPreset(index)
+   }
+  }
+ }
+ Small {
+  x: 24; y: 470; width: parent.width-48; wrapMode: Text.WordWrap
+  text: audioControl.status || (audioControl.effectsAvailable ? "Selecting a preset replaces the Easy Effects output chain." : "")
+ }
+
+}
+}
+Item {
+ id: radeonPage
+ objectName: "radeonPage"
+ visible: window.currentPage === 6
+ anchors.fill: parent
+ property int section: 0
+ readonly property string unavailable: "Unavailable on Fedora"
+ readonly property int abm: window.isDemo ? 0 : hdrControl.backlightModulation
+ readonly property var abmLabels: ["Off", "Level 1", "Level 2", "Level 3", "Level 4"]
+ readonly property string vrr: window.isDemo ? "incapable" : hdrControl.vrrPolicy
+ readonly property string vrrLabel: vrr === "incapable" ? "Unavailable for this panel"
+                                    : vrr === "Never" ? "Off in KDE" : vrr || "State unavailable"
+ readonly property string device: {
+  if (window.isDemo) return "Radeon 780M · 42 °C · 3% · 800 MHz · 349 / 512 MiB"
+  const power = window.reading("Radeon runtime power", "")
+  if (!power) return "Radeon telemetry unavailable"
+  if (power !== "active") return "AMD Radeon · " + power
+  const readings = [["amdgpu / edge", " °C"], ["Radeon load", "%"], ["Radeon clock", " MHz"], ["Radeon VRAM", " MiB"]]
+  const parts = ["AMD Radeon"]
+  for (const entry of readings) {
+   const value = window.reading(entry[0], "")
+   if (value) parts.push(value + entry[1])
+  }
+  return parts.join(" · ")
+ }
+ Options {
+  id: radeonTabs
+  objectName: "radeonTabs"
+  x: parent.width-366; y: 30; width: 330
+  items: ["Games", "Screen", "Advanced"]
+  selected: radeonPage.section
+  interactive: true
+  showSelectionMark: true
+  buttonWidth: (width-2*spacing)/3
+  onChosen: index => {
+   radeonPage.section = index
+   if (index === 1) { hdrControl.refresh(); displayInfo.refresh() }
+  }
+ }
+ Small {
+  x: 186; y: 41; width: radeonTabs.x-x-12
+  text: radeonPage.device
+  horizontalAlignment: Text.AlignRight
+ }
+
+ Item {
+  anchors.fill: parent
+  visible: radeonPage.section === 0
+  Card {
+   x: 36; y: 92; width: panel.cw; height: 474; heading: "Features"
+   Column {
+    x: 12; y: 58; width: parent.width-24; spacing: 2
+    Repeater {
+     model: ["Fluid Motion Frames", "Super Resolution", "Anti-Lag", "Chill", "Boost", "Image Sharpening", "Frame rate target"]
+     ToggleRow {
+      required property string modelData
+      width: parent.width; height: 56; heading: modelData; detail: radeonPage.unavailable
+     }
+    }
+   }
+  }
+  Card {
+   x: 36; y: 578; width: panel.cw; height: 60; heading: "Shader cache"
+   Chip { anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter; text: "Reset" }
+  }
+  Card {
+   x: 36; y: 650; width: panel.cw; height: parent.height-y-28
+   Small {
+    x: 18; y: 12; width: parent.width-36; wrapMode: Text.WordWrap
+    text: "These Adrenalin settings require the Windows AMD driver. On Fedora, graphics settings are managed by the game and its Linux graphics stack."
+   }
+  }
+  Card {
+   x: 48+panel.cw; y: 92; width: panel.cw; height: 654; heading: "Settings"
+   RadeonChoices { x: 24; y: 58; width: parent.width-48; label: "Profile"; names: ["Custom", "HYPR-RX", "HYPR-RX Eco"] }
+   Meter { x: 24; y: 145; width: parent.width-48; heading: "Image Sharpening" }
+   Meter { x: 24; y: 223; width: parent.width-48; heading: "Super Resolution sharpness" }
+   Meter { x: 24; y: 301; width: (parent.width-64)/2; heading: "Chill lowest" }
+   Meter { x: 40+(parent.width-64)/2; y: 301; width: (parent.width-64)/2; heading: "Chill highest" }
+   Setting {
+    x: 12; y: 375; width: parent.width-24; height: 72; heading: "Frame rate target"
+    detail: desktop.mangoHudAvailable ? "MangoHud · Steam (RPM)" : "MangoHud unavailable"
+    trailing: ""
+    Chip {
+     anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
+     text: "Set FPS"; available: desktop.mangoHudAvailable
+     onClicked: steamGraphics.openFor("fps")
+    }
+   }
+   RadeonChoices { x: 24; y: 460; width: parent.width-48; label: "Boost lowest resolution"; names: ["50%", "67%", "84%"] }
+   RadeonChoices { x: 24; y: 536; width: parent.width-48; label: "Vertical sync"; names: ["Always off", "Off unless app", "On unless app", "Always on"]; columns: 3 }
+  }
+ }
+
+ Item {
+  objectName: "radeonScreen"
+  anchors.fill: parent
+  visible: radeonPage.section === 1
+  Card {
+   x: 36; y: 92; width: panel.iw; height: 150
+   Setting {
+    x: 12; y: 8; width: parent.width-24; height: 64; heading: "Adaptive backlight modulation"
+    detail: radeonPage.abm >= 0 ? "KDE · " + radeonPage.abmLabels[radeonPage.abm] : "Unavailable for this panel"
+    trailing: ""
+   }
+   Options {
+    x: 24; y: 84; width: parent.width-48
+    items: radeonPage.abmLabels
+    selected: radeonPage.abm
+    interactive: !window.isDemo && radeonPage.abm >= 0 && hdrControl.state === 0
+                 && !hdrControl.busy && !displayInfo.changeBusy
+    buttonWidth: (width-4*spacing)/5
+    showSelectionMark: true
+    onChosen: index => { if (index !== selected) hdrControl.setBacklightModulation(index) }
+   }
+   Small {
+    x: 24; y: 126; width: parent.width-48
+    text: hdrControl.busy ? "Checking KDE settings…" : hdrControl.status
+   }
+  }
+  Card {
+   x: 36; y: 254; width: panel.cw; height: parent.height-282; heading: "Colour"
+   Column {
+    x: 24; y: 66; width: parent.width-48
+    Repeater {
+     model: ["Temperature", "Saturation", "Contrast", "Colour brightness", "Hue"]
+     Meter { required property string modelData; width: parent.width; height: 70; heading: modelData }
+    }
+   }
+   Chip {
+    x: 24; y: 418; text: "Colour profiles"; available: true
+    onClicked: window.currentPage = 5
+   }
+  }
+  Card {
+   x: 48+panel.cw; y: 254; width: panel.cw; height: parent.height-282; heading: "Display"
+   Column {
+    x: 12; y: 60; width: parent.width-24; spacing: 2
+    Repeater {
+     model: ["Virtual Super Resolution", "GPU scaling", "Integer scaling"]
+     ToggleRow { required property string modelData; width: parent.width; height: 56; heading: modelData; detail: radeonPage.unavailable }
+    }
+    Setting { width: parent.width; height: 56; heading: "Adaptive sync (VRR)"; detail: radeonPage.vrrLabel; trailing: "" }
+   }
+   RadeonChoices { x: 24; y: 302; width: parent.width-48; label: "Scaling mode"; names: ["Keep aspect", "Full panel", "Centred"] }
+   ToggleRow { x: 12; y: 374; width: parent.width-24; height: 56; heading: "Video Super Resolution"; detail: radeonPage.unavailable }
+   Setting {
+    x: 12; y: 427; width: parent.width-24; height: 62; heading: "Refresh rate"
+    detail: window.panelResolution ? window.panelResolution + " · " + window.panelRefresh : "Internal panel unavailable"
+    destination: 4
+   }
+  }
+ }
+
+ Item {
+  objectName: "radeonAdvanced"
+  anchors.fill: parent
+  visible: radeonPage.section === 2
+  Card {
+   x: 36; y: 92; width: panel.cw; height: 416; heading: "Anti-aliasing"
+   RadeonChoices { x: 24; y: 58; width: parent.width-48; label: "Mode"; names: ["Use app", "Enhance app", "Override app"] }
+   RadeonChoices { x: 24; y: 140; width: parent.width-48; label: "Method"; names: ["Multisampling", "Adaptive", "Supersampling"] }
+   RadeonChoices { x: 24; y: 222; width: parent.width-48; label: "Level"; names: ["2×", "2× EQ", "4×", "4× EQ", "8×", "8× EQ"]; columns: 4 }
+   ToggleRow { x: 12; y: 344; width: parent.width-24; height: 60; heading: "Morphological AA"; detail: radeonPage.unavailable }
+  }
+  Card {
+   x: 36; y: 520; width: panel.cw; height: 184; heading: "Surfaces and OpenGL"
+   ToggleRow { x: 12; y: 58; width: parent.width-24; height: 56; heading: "Surface format optimization"; detail: radeonPage.unavailable }
+   ToggleRow { x: 12; y: 116; width: parent.width-24; height: 56; heading: "OpenGL triple buffering"; detail: radeonPage.unavailable }
+  }
+  Card {
+   x: 48+panel.cw; y: 92; width: panel.cw; height: 288; heading: "Texture filtering"
+   Setting {
+    x: 12; y: 56; width: parent.width-24; height: 60; heading: "Anisotropic filtering"
+    detail: "Mesa RADV · per Steam game"; trailing: ""
+    Chip {
+     anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
+     text: "Set level"
+     available: window.isDemo || window.reading("Radeon runtime power", "") !== ""
+     onClicked: steamGraphics.openFor("anisotropy")
+    }
+   }
+   Txt { x: 24; y: 128; text: "Level" }
+   Options {
+    x: 24; y: 154; width: parent.width-48
+    items: ["2×", "4×", "8×", "16×"]
+    interactive: window.isDemo || window.reading("Radeon runtime power", "") !== ""
+    buttonWidth: (width-3*spacing)/4
+    onChosen: index => steamGraphics.openFor("anisotropy", index)
+   }
+   RadeonChoices { x: 24; y: 206; width: parent.width-48; label: "Quality"; names: ["High", "Standard", "Performance"] }
+  }
+  Card {
+   x: 48+panel.cw; y: 392; width: panel.cw; height: 262; heading: "Tessellation"
+   RadeonChoices { x: 24; y: 58; width: parent.width-48; label: "Mode"; names: ["AMD optimised", "Use app", "Override app"] }
+   RadeonChoices { x: 24; y: 140; width: parent.width-48; label: "Highest level"; names: ["Off", "2×", "4×", "6×", "8×", "16×", "32×", "64×"]; columns: 4 }
+  }
+  Card {
+   x: 48+panel.cw; y: 666; width: panel.cw; height: parent.height-y-28
+   Small {
+    x: 16; y: 10; width: parent.width-32; wrapMode: Text.WordWrap
+    text: "Set anti-aliasing, texture filtering and tessellation in each game. Fedora has no common desktop control for these Adrenalin overrides."
+   }
+  }
+ }
+ Dialog {
+  id: steamGraphics
+  objectName: "steamGraphicsDialog"
+  modal: true
+  anchors.centerIn: Overlay.overlay
+  width: Math.min(540, window.width-40)
+  property string option: ""
+  readonly property bool fps: option === "fps"
+  title: fps ? "Frame rate target" : "Anisotropic filtering"
+  standardButtons: Dialog.Close
+  function openFor(value, level = -1) {
+   option = value
+   if (level >= 0) filterLevel.currentIndex = level
+   copyOption.text = "Copy"
+   open()
+  }
+  contentItem: ColumnLayout {
+   spacing: 12
+   Small {
+    Layout.fillWidth: true; wrapMode: Text.WordWrap
+    text: steamGraphics.fps ? "Limit FPS in a Steam game using MangoHud."
+         : "Force anisotropic filtering in a Vulkan game rendered by AMD Mesa RADV."
+   }
+   SpinBox {
+    id: fpsValue
+    visible: steamGraphics.fps
+    from: 30; to: 300; value: 60; editable: true
+    Accessible.name: "Frame rate limit"
+    onValueChanged: copyOption.text = "Copy"
+   }
+   ComboBox {
+    id: filterLevel
+    visible: !steamGraphics.fps
+    Accessible.name: "Anisotropic level"
+    model: [2, 4, 8, 16]
+    currentIndex: 2
+    onCurrentIndexChanged: copyOption.text = "Copy"
+   }
+   Small { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: "Steam → Game properties → Launch options" }
+   RowLayout {
+    Layout.fillWidth: true
+    TextField {
+     id: optionText
+     Layout.fillWidth: true
+     readOnly: true
+     selectByMouse: true
+     Accessible.name: "Steam launch option"
+     text: steamGraphics.fps ? "MANGOHUD_CONFIG=fps_limit=" + fpsValue.value + " mangohud %command%"
+                             : "RADV_TEX_ANISO=" + filterLevel.currentText + " %command%"
+    }
+    Chip {
+     id: copyOption
+     text: "Copy"; available: true
+     onClicked: {
+      optionText.selectAll()
+      optionText.copy()
+      text = "Copied"
+     }
+    }
+   }
+  }
+ }
+}
+Item { visible: window.currentPage===7; anchors.fill: parent
+Card { x: 36; y: 92; width: panel.cw; height: 208; heading: "Linux power mode"
+Row {
+ x: 24; y: 62; width: parent.width-48; spacing: 8
+ Repeater {
+  model: [{id: "power-saver", label: "Efficiency"}, {id: "balanced", label: "Balanced"},
+          {id: "performance", label: "Performance"}]
+  Chip {
+   required property var modelData
+   width: (parent.width-2*parent.spacing)/3
+   text: modelData.label
+   selected: powerProfiles.active === modelData.id
+   available: !window.isDemo && !selected && !powerProfiles.busy && !powerProfiles.held
+              && powerProfiles.choices.indexOf(modelData.id) >= 0 && powerProfiles.active !== ""
+   onClicked: powerProfiles.select(modelData.id)
+  }
+ }
+}
+Small {
+ x: 24; y: 113; width: parent.width-48; height: 36; wrapMode: Text.WordWrap
+ text: powerProfiles.held ? "Another app is temporarily holding a profile"
+       : powerProfiles.status || (powerProfiles.active ? "" : "System power profiles unavailable")
+}
+Small { x: 24; y: 163; width: parent.width-48; text: "Lenovo firmware · " + window.profileName }
+}
+Column { x: 36; y: 312; width: panel.cw; spacing: 2; ToggleRow {
+ width: parent.width; heading: "Keep awake"
+ detail: desktop.awakeStatus || "No sleep, and the screen stays on"
+ reportedState: desktop.awake ? 1 : 0
+ actionable: !window.isDemo && !desktop.awakeBusy
+ onActivated: desktop.toggleAwake()
+}ToggleRow { width: parent.width; heading: "In-game overlay"; reportedState: desktop.overlay ? 1 : 0; detail: desktop.overlay ? "On" : "Off"; actionable: true; onActivated: desktop.toggleOverlay() }ToggleRow { width: parent.width; heading: "Quiet in full screen" }}
+Card { x: 36; y: 538; width: panel.cw; height: panel.height-566; heading: "Disks"
+readonly property var volumes: window.isDemo
+    ? [{name: "System & home", type: "btrfs", free: "925 GiB", total: "952 GiB", usedFraction: 0.027}]
+    : backend.disks
+Column {
+ x: 24; y: 58; width: parent.width-48; spacing: 12
+ Repeater {
+  model: parent.parent.volumes
+  delegate: Item {
+   required property var modelData
+   width: parent.width; height: 64
+   Txt { text: modelData.name + " · " + modelData.type; width: parent.width }
+   Small { y: 22; width: parent.width; text: modelData.free + " available of " + modelData.total }
+   ProgressBar {
+    id: diskUsage
+    y: 45; width: parent.width; height: 8; padding: 0
+    value: modelData.usedFraction
+    Accessible.name: modelData.name + " used space"
+    background: Rectangle { radius: height / 2; color: window.tile }
+    contentItem: Item {
+     Rectangle { width: parent.width * diskUsage.visualPosition; height: parent.height; radius: height / 2; color: window.accent }
+    }
+   }
+  }
+ }
+}
+Small { x: 24; y: 64; visible: parent.volumes.length === 0; text: "Storage information unavailable" }
+}
+Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading: "Automation"
+ToggleRow {
+ x: 12; y: 58; width: parent.width-24; height: 60
+ heading: "Switch with the power source"; detail: automation.status || "Apply a profile when power changes"
+ reportedState: automation.enabled ? 1 : 0
+ actionable: !window.isDemo
+ onActivated: automation.setEnabled(!automation.enabled)
+}
+Txt { x: 24; y: 150; text: "On battery" }
+Options {
+ x: 24; y: 180; width: parent.width-48; items: ["Leave it", "Quiet", "Balanced"]
+ buttonWidth: (width - 2 * spacing) / 3
+ selected: automation.batteryChoice; interactive: !window.isDemo; showSelectionMark: true
+ onChosen: index => automation.setChoice(true, index)
+}
+Txt { x: 24; y: 260; text: "On mains" }
+Options {
+ x: 24; y: 290; width: parent.width-48; items: ["Leave it", "Quiet", "Balanced", "Performance"]
+ buttonWidth: (width - 3 * spacing) / 4
+ selected: automation.mainsChoice; interactive: !window.isDemo; showSelectionMark: true
+ onChosen: index => automation.setChoice(false, index)
+}
+ToggleRow {
+ x: 12; y: 372; width: parent.width-24; height: 60
+ heading: "Lowest refresh rate on battery"
+ detail: refreshAutomation.status || "Highest again on mains"
+ reportedState: refreshAutomation.available ? (refreshAutomation.enabled ? 1 : 0) : -1
+ actionable: refreshAutomation.available
+ onActivated: refreshAutomation.setEnabled(!refreshAutomation.enabled)
+}
+Setting {
+ x: 12; y: 434; width: parent.width-24; height: 60
+ heading: "Game profiles"
+ detail: automation.activeGame || (automation.gameRules.length
+         ? automation.gameRules.length + (automation.gameRules.length === 1 ? " rule" : " rules")
+         : "Choose a profile while a game runs")
+ trailing: ""
+ Chip {
+  anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
+  text: "Edit"; available: true
+  onClicked: gameRulesDialog.open()
+ }
+}
+}
+}
+Item {
+ visible: window.currentPage === 8
+ anchors.fill: parent
+ Card {
+  x: 36; y: 92; width: panel.cw; height: panel.height-120; heading: "Starts with Linux"
+  Chip {
+   anchors.right: parent.right; anchors.rightMargin: 18
+   y: 12; text: "KDE settings"; available: !window.isDemo
+   onClicked: desktopApps.openAutostart()
+  }
+  ScrollView {
+   id: autostartList
+   x: 12; y: 58; width: parent.width-24; height: parent.height-104
+   contentWidth: availableWidth
+   Column {
+    width: autostartList.availableWidth
+    spacing: 2
+    ToggleRow {
+     width: parent.width; height: 64
+     color: window.tile
+     heading: "Start Ananke at login"
+     detail: desktop.startupStatus || "Open in the system tray"
+     reportedState: desktop.startup ? 1 : 0
+     actionable: !window.isDemo
+     onActivated: desktop.toggleStartup()
+    }
+    Repeater {
+     model: window.isDemo ? [
+      {name: "Steam", id: "steam.desktop", user: true, state: 1},
+      {name: "KDE Connect", id: "kdeconnect.desktop", user: false, state: 1}
+     ] : desktopApps.startupEntries
+     ToggleRow {
+      required property var modelData
+      width: parent.width; height: 64
+      color: window.tile
+      heading: modelData.name
+      detail: modelData.state < 0 ? "Controlled by the session" : modelData.user ? "This user" : "System entry"
+      reportedState: modelData.state
+      actionable: !window.isDemo && !!modelData.editable && !desktopApps.busy
+      onActivated: desktopApps.toggleStartup(modelData.id, modelData.state === 1)
+     }
+    }
+   }
+  }
+  Small {
+   x: 24; y: parent.height-38; width: parent.width-48
+   text: desktopApps.status
+  }
+ }
+ Card {
+  id: rtxCard
+  x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading: "Keeping the RTX awake"
+  readonly property string runtime: window.isDemo ? "suspended" : desktopApps.runtime
+  Small {
+   x: 24; y: 58; width: parent.width-48; wrapMode: Text.WordWrap
+   text: "Processes with open RTX device handles for this user."
+  }
+  Setting {
+   x: 12; y: 94; width: parent.width-24
+   color: window.tile; radius: 22
+   heading: rtxCard.runtime === "suspended" ? "Nothing" : "Runtime power"
+   detail: rtxCard.runtime === "suspended" ? "The RTX is asleep"
+           : rtxCard.runtime === "active" ? "The RTX is active" : rtxCard.runtime || "RTX status unavailable"
+   trailing: ""
+  }
+  ScrollView {
+   id: gpuClientList
+   visible: rtxCard.runtime === "active"
+   x: 12; y: 169; width: parent.width-24; height: parent.height-187
+   contentWidth: availableWidth
+   Column {
+    width: gpuClientList.availableWidth
+    spacing: 2
+    Small {
+     x: 12; width: parent.width-24; visible: desktopApps.gpuClients.length === 0
+     text: "No accessible RTX device handles"
+    }
+    Repeater {
+     model: desktopApps.gpuClients
+     Setting {
+      required property var modelData
+      width: parent.width; height: 62
+      color: window.tile
+      heading: modelData.name
+      detail: "PID " + modelData.pid
+      trailing: ""
+     }
+    }
+   }
+  }
+ }
+}
+  }
+ }
+ Window {
+  id: quickPanel
+  objectName: "quickPanelWindow"
+  transientParent: null
+  width: 400; height: 568
+  title: "Project Ananke · Quick panel"
+  flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+  color: "transparent"
+  property real motion: 0
+  property bool activated: false
+  function dismiss() { if (visible && !quickOut.running) quickOut.start() }
+  onVisibleChanged: {
+   if (visible) {
+    activated = false
+    quickOut.stop()
+    quickIn.restart()
+    quickTimeout.restart()
+    displayInfo.refresh()
+    powerProfiles.refresh()
+   } else quickTimeout.stop()
+  }
+  onActiveChanged: {
+   if (active) activated = true
+   else if (activated) dismiss()
+  }
+  Timer { id: quickTimeout; interval: 6000; onTriggered: quickPanel.dismiss() }
+  NumberAnimation { id: quickIn; target: quickPanel; property: "motion"; from: 0; to: 1; duration: 180; easing.type: Easing.OutCubic }
+  NumberAnimation { id: quickOut; target: quickPanel; property: "motion"; to: 0; duration: 140; easing.type: Easing.InCubic; onFinished: quickPanel.hide() }
+  Shortcut { sequence: "Escape"; onActivated: quickPanel.dismiss() }
+  Rectangle {
+   id: quickSurface
+   width: parent.width; height: parent.height
+   y: 24 * (1 - quickPanel.motion)
+   opacity: quickPanel.motion
+   color: window.pane
+   radius: 24
+   HoverHandler { onPointChanged: if (quickPanel.visible && !quickOut.running) quickTimeout.restart() }
+   Image { x: 18; y: 22; width: 48; height: 48; source: desktop.trayAvailable ? "qrc:/packaging/icons/ananke-256.png" : "" }
+   Txt { x: 76; y: 22; width: 300; height: 28; text: "Project Ananke"; font.pixelSize: 24 }
+   Small { x: 76; y: 54; width: 302; text: window.powerLabel + " · " + window.battery + "%" }
+   Small { x: 18; y: 92; width: 364; text: "CPU " + window.cpu + "°    GPU " + window.gpu + "°    " + window.fan + " rpm" }
+   Grid {
+    x: 18; y: 132
+    columns: 2; spacing: 8
+    Repeater {
+     model: [
+      { title: "Profile", icon: "bolt", detail: window.profileName, ready: window.canCycleProfile },
+      { title: "Full speed", icon: "fan", detail: performanceControl.fanMode === 120 ? performanceControl.fanSeconds + " s" : "Custom · 120 s",
+        ready: performanceControl.fanMode === 120 || (window.canForceFans && performanceControl.fanMode === 0) },
+      { title: "Dust clean", icon: "refresh", detail: performanceControl.fanMode === 30 ? performanceControl.fanSeconds + " s" : "30 s",
+        ready: performanceControl.fanMode === 30 || (window.canForceFans && performanceControl.fanMode === 0) },
+      { title: "Refresh", icon: "monitor", detail: window.panelRefresh, ready: window.canPreviewRefresh },
+      { title: "Overdrive", icon: "plus", detail: "Unavailable", ready: false },
+      { title: "Win key", icon: "lock", detail: "Unavailable", ready: false },
+      { title: "Microphone", icon: "sound", detail: inputControls.microphone < 0 ? "Unavailable" : inputControls.microphone ? "On" : "Off",
+        ready: !window.isDemo && !inputControls.busy && inputControls.microphone >= 0 },
+      { title: "Touchpad", icon: "touchpad", detail: inputControls.touchpadLock < 0 ? "Unavailable" : inputControls.touchpadLock ? "Locked" : "Unlocked",
+        ready: !window.isDemo && !inputControls.busy && inputControls.touchpadLock >= 0 }
+     ]
+     QuickTile {
+      required property int index
+      required property var modelData
+      width: 178; height: 68
+      heading: modelData.title; detail: modelData.detail; symbol: modelData.icon
+      highlighted: index === 0
+      actionable: modelData.ready
+      onActivated: {
+       quickTimeout.restart()
+       if (index === 0) window.cycleProfile()
+       if (index === 1) window.useFanMode(120)
+       if (index === 2) window.useFanMode(30)
+       if (index === 6) inputControls.toggleMicrophone()
+       if (index === 7) inputControls.toggleTouchpad()
+       if (index === 3) {
+        quickPanel.dismiss()
+        window.showMain()
+        window.toggleRefresh()
+       }
+      }
+     }
+    }
+   }
+   KeyBrightness { x: 18; y: 442; width: 364; height: 52; home: true }
+   Chip {
+    anchors.right: parent.right; anchors.rightMargin: 18
+    y: 510; width: 160
+    text: "Open Ananke"; available: true
+    onClicked: { quickPanel.dismiss(); window.showMain() }
+   }
+  }
+ }
+ Window {
+  id: telemetryOverlay
+  objectName: "telemetryOverlayWindow"
+  transientParent: null
+  title: "Project Ananke · In-game overlay"
+  width: 315; height: 56
+  visible: desktop.overlay
+  color: "transparent"
+  flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint |
+         Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
+  LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+  LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorRight
+  LayerShell.Window.margins.top: 16
+  LayerShell.Window.margins.right: 16
+  LayerShell.Window.exclusionZone: -1
+  LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+  LayerShell.Window.scope: "project-ananke-overlay"
+  Rectangle {
+   anchors.fill: parent
+   radius: 14
+   color: Qt.alpha(window.pane, 0.92)
+   border.color: Qt.alpha(window.accent, 0.54)
+   Txt {
+    anchors.fill: parent
+    horizontalAlignment: Text.AlignHCenter
+    text: "CPU " + window.withUnit(window.cpu, "°C") + "    RTX " + window.withUnit(window.gpu, "°C")
+          + "    " + window.withUnit(window.fan, "rpm")
+   }
+  }
+ }
+ Dialog {
+  id: gameRulesDialog
+  objectName: "gameRulesDialog"
+  title: "Game profiles"
+  anchors.centerIn: parent
+  width: 568
+  modal: true
+  standardButtons: Dialog.Close
+  background: Rectangle { color: window.pane; radius: 20 }
+  readonly property var labels: ["Quiet", "Balanced", "Performance"]
+  property string feedback: ""
+  onClosed: feedback = ""
+  contentItem: Column {
+   spacing: 12
+   Small { width: parent.width; text: "Runs while Switch with the power source is on. Performance requires mains."; wrapMode: Text.WordWrap }
+   ListView {
+    id: gameList
+    width: parent.width; height: Math.min(contentHeight, 210)
+    clip: true; spacing: 5; model: automation.gameRules
+    ScrollBar.vertical: ScrollBar { }
+    delegate: Rectangle {
+     required property int index
+     required property var modelData
+     width: gameList.width; height: 44; radius: 10; color: window.tile
+     Txt { x: 12; width: parent.width - 185; anchors.verticalCenter: parent.verticalCenter; text: modelData.executable }
+     Small { anchors.right: removeGame.left; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: gameRulesDialog.labels[modelData.profile - 1] }
+     Chip {
+      id: removeGame
+      anchors.right: parent.right; anchors.rightMargin: 4
+      anchors.verticalCenter: parent.verticalCenter; height: 36
+      text: "Remove"; available: !window.isDemo
+      onClicked: automation.removeGameRule(index)
+     }
+    }
+   }
+   RowLayout {
+    width: parent.width
+    TextField {
+     id: gameExecutable
+     Layout.fillWidth: true
+     placeholderText: "Executable name"
+     Accessible.name: "Executable name"
+     selectByMouse: true
+     maximumLength: 120
+    }
+    ComboBox { id: gameProfile; Layout.preferredWidth: 137; model: gameRulesDialog.labels; Accessible.name: "Game power profile" }
+    Chip {
+     text: "Save"; selected: true
+     available: !window.isDemo && gameExecutable.text.trim().length > 0
+     onClicked: {
+      if (automation.saveGameRule(gameExecutable.text, gameProfile.currentIndex + 1)) {
+       gameExecutable.clear()
+       gameRulesDialog.feedback = ""
+      } else {
+       gameRulesDialog.feedback = "Could not save the rule. Check the name or remove a rule."
+      }
+     }
+    }
+   }
+   Small { visible: text.length > 0; width: parent.width; text: gameRulesDialog.feedback; wrapMode: Text.WordWrap }
+  }
+ }
+ Dialog {
+  id: displayConfirmation
+  objectName: "displayConfirmation"
+  title: "Keep this refresh rate?"
+  anchors.centerIn: parent
+  width: 440
+  modal: true
+  closePolicy: Popup.NoAutoClose
+  background: Rectangle { color: window.pane; radius: 20 }
+  contentItem: Small {
+   text: "Restoring the previous rate in " + displayInfo.secondsLeft + " s"
+  }
+  footer: RowLayout {
+   spacing: 10
+   Item { Layout.fillWidth: true }
+   Chip { text: "Revert"; available: true; onClicked: displayInfo.revertRefreshRate() }
+   Chip {
+    text: "Keep"; selected: true
+    available: displayInfo.secondsLeft > 0
+    onClicked: displayInfo.keepRefreshRate()
+   }
+  }
+ }
+ Dialog { id: about; title: "About this machine"; anchors.centerIn: parent; width: 520; modal: true; standardButtons: Dialog.Close
+  background: Rectangle { color: window.pane; radius: 20 }
+  contentItem: Column { spacing: 14
+   Txt { text: "Ananke Linux · 0.1.0"; font.pixelSize: 24 }
+   Small { text: (window.snapshotData.vendor||"")+" "+(window.snapshotData.model||"")+" · BIOS "+(window.snapshotData.bios||"—") }
+   Small { text: "Kernel "+(window.snapshotData.kernel||"—") }
+   Small { text: "Legion diagnostics · battery charge modes" }
+   Small { text: "Appearance and accent follow the KDE global theme" }
+   Chip { text: "Refresh readings"; available: !backend.busy; onClicked: { backend.refresh(); displayInfo.refresh() } }
+  }
+ }
+}

@@ -1,0 +1,32 @@
+ANANKE — NOTE DELLA PRIMA PROVA FEDORA
+
+Compila solo cio che hai effettivamente verificato: OK / PROBLEMA / NON PROVATO.
+Non e necessario eseguire tutte le prove prima di tornare su Windows.
+Le prove fisiche non vengono eseguite dallo script.
+
+Tipo sessione: INSTALLATA / LIVE
+Nome report su alimentatore:
+Nome eventuale report su batteria:
+Aggiornamenti ufficiali applicati e riavvio completato:
+Driver o strumenti extra eventualmente gia installati:
+Periferiche collegate durante la raccolta:
+
+Desktop: risoluzione e frequenza selezionabili nelle impostazioni KDE:
+Luminosita schermo e relativi tasti:
+Tastiera e touchpad:
+Wi-Fi: connessione e navigazione (non indicare nome rete/password):
+Audio dagli altoparlanti:
+Microfono:
+Bluetooth: attivazione e abbinamento periferica (senza indirizzi MAC):
+Steam Controller: eventuale connessione Bluetooth; Steam Input ancora da provare:
+Tasti Fn osservati (quali e risultato):
+Eventuali monitor esterni/dock (modello e collegamento, senza seriali):
+
+Sospensione: NON PROVATA di default.
+Se la provi, salva prima il report sulla chiavetta e rimuovila in sicurezza.
+Annota alimentatore/batteria, metodo sospensione, ripresa e problemi:
+
+Problemi visibili, messaggi di errore o differenze rispetto a Windows:
+
+Non avviare test ventole, modifiche EC, overclock, undervolt o ibernazione
+per completare questa scheda.

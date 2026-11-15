@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=io.github.dotwizzy.AnankeLinux.Hardware
+Exec=@CMAKE_INSTALL_FULL_LIBEXECDIR@/ananke-hardware-service
+User=root
+SystemdService=ananke-hardware.service

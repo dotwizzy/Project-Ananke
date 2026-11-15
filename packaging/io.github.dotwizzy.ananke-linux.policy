@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Ananke Linux</vendor>
+  <action id="io.github.dotwizzy.ananke-linux.set-charge-mode">
+    <description>Change the Legion battery charge mode</description>
+    <description xml:lang="it">Cambia la modalità di carica della batteria del Legion</description>
+    <message>Administrator authentication is required to change the Legion battery charge mode.</message>
+    <message xml:lang="it">Per cambiare la modalità di carica del Legion serve l’autenticazione di un amministratore.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.dotwizzy.ananke-linux.change-spectrum">
+    <description>Change the Legion keyboard lighting slot or brightness</description>
+    <message>Only the active local session may change the Legion keyboard lighting.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.dotwizzy.ananke-linux.set-performance">
+    <description>Change Lenovo firmware performance settings</description>
+    <message>Administrator authentication is required to change Lenovo firmware performance settings.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.dotwizzy.ananke-linux.set-fn-lock">
+    <description>Change Lenovo Fn Lock</description>
+    <description xml:lang="it">Cambia Fn Lock sul Lenovo</description>
+    <message>Only the active local session may change Fn Lock.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

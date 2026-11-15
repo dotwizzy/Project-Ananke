@@ -1,0 +1,18 @@
+[Unit]
+Description=Ananke Legion Spectrum status service
+
+[Service]
+Type=dbus
+BusName=io.github.dotwizzy.AnankeLinux.Spectrum
+ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/ananke-spectrum-service
+User=root
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+DevicePolicy=closed
+DeviceAllow=char-hidraw rw
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX

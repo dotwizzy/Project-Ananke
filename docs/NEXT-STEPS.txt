@@ -1,0 +1,67 @@
+ANANKE — PASSAGGIO DOPO LA PRIMA DIAGNOSI FEDORA
+
+Il report iniziale è stato analizzato. Questo kit prepara pacchetti Fedora,
+NVIDIA e Steam; non installa l'app Ananke e non modifica curve/limiti/RGB.
+Le transazioni DNF devono ancora essere provate su questa macchina:
+leggere il riepilogo prima di confermarle e fermarsi se una fase fallisce.
+
+1. Da Windows estrarre ananke-postinstall-kit.zip sulla chiavetta.
+2. Avviare Fedora, collegare alimentatore/rete e copiare la cartella estratta
+   nella propria home Linux, per esempio ~/ananke-postinstall-kit.
+3. Aprire Konsole in quella cartella. Eseguire una riga alla volta.
+
+FASE BASE
+
+   bash scripts/postinstall.sh --check --stage base
+
+I TODO relativi a pacchetti assenti sono attesi: la fase seguente li installa.
+Errori su modello/versione/sessione o gestori energetici vanno risolti prima.
+
+   sudo bash scripts/postinstall.sh --apply --stage base
+
+Attendere la frase "Selected stages completed". Riavviare manualmente
+se il kernel è stato aggiornato, prima di passare a NVIDIA.
+
+FASE NVIDIA
+
+   sudo bash scripts/postinstall.sh --apply --stage nvidia
+
+DNF mostra le transazioni e chiede conferma. La costruzione del modulo può
+richiedere minuti: non chiudere il terminale e non riavviare mentre lavora.
+Lo script verifica la licenza MIT/GPL e il modulo per il kernel di avvio.
+Se segnala errore, annotare l'output e fermarsi; non cercare di risolvere con
+--nogpgcheck, --allowerasing, moduli esterni o modifiche del BIOS.
+
+Solo dopo il completamento riuscito, riavviare manualmente. Poi:
+
+   bash scripts/postinstall.sh --check --stage nvidia
+
+Deve mostrare "Installed prerequisites passed". Il controllo richiede anche
+che la RTX sia associata al driver nvidia caricato. Non è una prova di Vulkan,
+sospensione o prestazioni dei giochi. Se segnala TODO, conservare l'output
+e raccogliere ugualmente il report; non considerare la fase convalidata.
+
+FASE STEAM (solo dopo verifica NVIDIA riuscita)
+
+   sudo bash scripts/postinstall.sh --apply --stage gaming
+
+Aprire Steam dal menu KDE come utente normale e completare i suoi aggiornamenti.
+Non occorre modificare Proton globalmente. L'app Ananke Linux arriverà con
+una build separata: non è necessario compilarla per questi passaggi.
+
+REPORT FINALE
+
+   python3 scripts/ananke-diagnose.py --output .
+
+Copiare il nuovo ananke-diagnostic-*.txt sulla chiavetta e annotare gli eventuali
+errori. Provare le funzioni base e, se disponibile, il controller in Steam Input.
+Ibernazione e controlli firmware personalizzati restano da predisporre.
+Tornare su Windows e allegare qui il nuovo report e le osservazioni.
+
+In caso di problemi di avvio Fedora: mantenere Windows e il supporto live
+disponibili. Un kernel precedente potrebbe comunque ricevere le opzioni di
+avvio dei pacchetti NVIDIA: non presumere che il solo cambio kernel annulli
+l'installazione del driver. La diagnosi del recupero va fatta sull'errore reale.
+
+Dettagli, ambito e limiti: docs/POSTINSTALL.md nel kit.
+Nessun riavvio, upload o installazione Windows viene eseguito dal kit.

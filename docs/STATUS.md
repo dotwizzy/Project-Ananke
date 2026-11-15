@@ -1,0 +1,696 @@
+# Stato reale — 10 novembre 2026
+
+Versione 0.1.0, anteprima diagnostica privata. Nessuna release remota pubblicata. Nessuna modifica al prodotto, configurazione o repository Ananke Windows.
+
+Prima diagnosi reale ricevuta: [baseline Fedora del 10 novembre](FEDORA-BASELINE-20261110.md). Confermati driver Lenovo nativi, cinque profili nel relativo handler, letture delle ventole e intervalli CPU. NVIDIA ancora su nouveau. Le funzioni di base sembravano funzionare secondo l'utente; sospensione/ripresa non provate. La presenza delle interfacce non costituisce collaudo delle scritture.
+
+| Area | Implementato | Prova ancora necessaria |
+|---|---|---|
+| Post-install | Fasi base/Steam/NVIDIA, controlli modello/OS, modalità read-only, transazioni interattive | DNF e riavvio su Fedora 45 |
+| UI | Nove pagine, temi chiaro/scuro, palette e nomi baseline | Build C++ Qt su Fedora, Wayland, DPI e confronto completo con Windows |
+| Telemetria | Lettura DMI non identificativa, profili kernel, hwmon, batteria, stato energetico NVIDIA | Mappatura sensori sul PC |
+| Profili Lenovo | Lettura profilo/scelte; codici wire 1/2/3/224/255 | Scritture coordinate con TuneD, rilettura, Fn+Q |
+| CPU/GPU e ventole | Validatori limiti/curve; logica guardia termica | Servizio, driver e attuatori; nessuna curva applicabile ora |
+| Tastiera Spectrum | Parser `.ananke`, encoder query e verifica risposta | Trasporto HID, permessi, letture/scritture e resume |
+| Batteria | Carica, stato, stima salute | Conservazione/carica rapida, autonomia, sospensione e ibernazione |
+| Display | Stato funzionale esplicito in UI | 60/165 Hz, luminosità, HDR/VRR, ICC, schermi esterni |
+| Audio/Radeon | Pagine presenti, funzioni non abilitate | PipeWire, speaker/mic/BT, accelerazione, calibrazione |
+| Steam Controller | Installazione pacchetto regole | BT/USB, gyro, trackpad, vibrazione, riconnessione e wake |
+| Automazioni | Specifica nel piano | Backend eventi, ripristino e test |
+| RPM | Spec e archivio sorgente predisposti | Build e installazione effettive Fedora |
+
+## Evidenze riproducibili
+
+- Kit diagnostico autonomo per Fedora installata/live: 12 test Python passati su fixture (sola lettura, dati identificativi esclusi, GPU sospesa, timeout, report distinti). Prima raccolta reale completata su Fedora installata. Vedere [DIAGNOSTICS.md](DIAGNOSTICS.md).
+
+- Core C++20 compilato con Zig 0.15.2 sul sistema di sviluppo: 51 controlli passati su fixture, inclusi curva piatta rifiutata, sensore perso, intervalli termici, slot/opcode HID errati, parser e probe.
+- Script: 10 test Python/Bash passati su fixture, inclusi read-only, rifiuto apply offline, modello/OS errati e `os-release` trattato come dati.
+- QML: 18 combinazioni pagina/tema renderizzate con Qt 6.8.3, senza errori runtime; controllo automatico della geometria principale e ispezione visiva. Dati simulati, non letture del Legion.
+- Queste prove **non** eseguono le transazioni installazione, il driver Linux o la GUI C++ finale.
+
+## Aggiornamento sul PC Fedora — 10 novembre 2026
+
+Fasi base, NVIDIA e gaming completate dall'utente. Report locale in
+`reports/fedora-postinstall-20261110.txt`: kernel 7.3.3-300.fc45, NVIDIA
+620.70.06 con modulo Dual MIT/GPL e RTX associata a nvidia; Steam e
+steam-devices installati. TuneD e tuned-ppd attivi, nessun concorrente attivo
+nel report. L'utente riferisce che una prima prova di sospensione/ripresa
+sembra riuscita; numero di cicli, alimentazione e prove dopo carico non documentati.
+
+Compilazione nativa C++/Qt completata su Fedora. CTest passato e 22 test
+Python passati. Probe reale salvato in `reports/ananke-probe-fedora.json`.
+Corretto il rilevamento energetico NVIDIA: la funzione audio PCI non viene
+più presentata come una seconda GPU. Test di regressione con GPU attiva e
+audio sospeso superato. Avvio offscreen senza errori QML per 8 secondi
+(interrotto dal timeout previsto); avvio nella sessione KDE richiesto ed
+eseguito senza errori iniziali. Aspetto visivo ancora da verificare.
+
+## Prossimo passaggio tecnico
+
+Su Fedora 45: compilare e testare il progetto, ottenere il JSON `ananke-cli --probe` e annotare kernel/driver effettivi. Usare questi riscontri per scegliere i backend nativi e implementare controlli privilegiati circoscritti. Le funzionalità Windows restano l'obiettivo; questa anteprima non le considera già portate.
+
+La matrice di accettazione completa è nel piano: prove fisiche, crash/ripristino, alimentatore/batteria, dieci resume, giochi e almeno sette giorni di uso reale. Nessuna garanzia di parità totale o assenza di errori può essere ricavata dalle fixture.
+
+## UI dopo il primo confronto nativo
+
+Sostituita la griglia diagnostica generica con la struttura delle nove pagine
+Windows e la Overview di riferimento. Consultati i sorgenti privati via
+GitHub; dettagli e differenze residue in `UI_REFERENCE.md`.
+Screenshot QA locali in `build/ui-new` (demo) e `build/ui-live` (letture reali).
+Le funzioni firmware non sono state abilitate da questo intervento grafico.
+
+
+Tema globale: integrati modalità chiara/scura e accento della palette KDE.
+Portati i ruoli tonali da Theme.cs; 12 transizioni palette e contrasti testati.
+Palette reale letta dalla sessione Wayland: scura, accento #3daee9.
+
+## Passaggio chiuso: alimentazione e batteria in sola lettura
+
+Probe esteso con alimentazione esterna (online/offline/unknown), capacità
+piena/nominale in Wh e cicli. Una sorgente online prevale sulle altre;
+assenza o errore di lettura non vengono interpretati come uso a batteria.
+Gli attributi energy_* sono convertiti da microWh; charge_* non sono
+presentati come energia. Rapporto capacità rinominato da Salute batteria a
+Capacità rispetto al nominale per evitare un giudizio di salute improprio.
+
+Overview e pagina Display & battery mostrano le nuove letture. Riscontro
+reale: alimentazione online, 97%, Full, 84.6/80.0 Wh, 13 cicli. Nessuna
+scrittura hardware eseguita. Conservazione/carica rapida restano disabilitate.
+
+Verifica: 61/61 controlli core, 22 test Python, dodici transizioni tema,
+18 rendering pagina/tema con dati reali e ispezione grafica batteria riusciti.
+Fonte unità: https://docs.kernel.org/power/power_supply_class.html.
+
+
+## Ultimo blocco chiuso: luminosità display
+
+Lettura actual_brightness/max_brightness collegata alla pagina Display & battery.
+Il backend enumera le interfacce e preferisce una sola interfaccia raw rispetto
+ai duplicati firmware; non sceglie arbitrariamente fra più interfacce raw.
+Zero è valido; denominatore nullo, valori fuori intervallo e dati mancanti
+restano indisponibili. Nessuna scrittura; la modifica resta gestita da KDE.
+Riscontro reale: amdgpu_bl1, 504000/504000, 100%.
+Verifica: 66/66 controlli core e 18 rendering pagina/tema con dati reali passati.
+Fonte: https://docs.kernel.org/gpu/backlight.html.
+
+
+## Ultimo blocco chiuso: intervalli CPU in sola lettura
+
+Pagina Performance collegata a tre attributi Lenovo nativi: ppt_pl1_spl,
+ppt_pl2_sppt, cpu_temp. Il probe enumera un handler Lenovo univoco sul
+modello target, legge tipo/min/max/passo/current e pubblica firmwareLimits
+nel JSON. Intervalli invalidi sono omessi; current fuori intervallo o passo
+è null, non zero. UI mostra valori riportati dal driver, senza affermare
+che siano applicati sotto carico. Nessuna scrittura o cambio profilo.
+
+Riscontro reale Balanced: 65 W (40–90, passo 1), 85 W (45–100, passo 1),
+limite termico 100 °C (85–100, passo 1). 100 °C NON è la temperatura CPU.
+Le scelte GPU storiche Windows non sono più mostrate in live come se
+fossero capability Linux; restano solo nella demo.
+
+70/70 controlli C++, 22 test Python, dodici transizioni tema e 18 rendering
+pagina/tema live passati. Snapshot aggiornato in reports/ananke-probe-fedora.json.
+Fonte: https://docs.kernel.org/wmi/devices/lenovo-wmi-other.html.
+L'utente chiede di aprire la demo alla fine dei blocchi per vedere la UI.
+La demo usa dati simulati; la verifica live rimane separata.
+
+
+## Ultimo blocco chiuso: modalità carica native
+
+Scoperto BAT0/charge_types = Fast [Standard] Long_Life. Il vecchio
+conservation_mode è presente ma si preferisce l'interfaccia power_supply.
+Parser con elenco supportato e un solo valore attivo fra parentesi quadre;
+stringhe malformate, modalità ignote, duplicati o selezioni multiple sono
+rifiutati. Standard/Fast/Long_Life determinano gli stati visualizzati di
+conservazione e carica rapida solo se quelle modalità sono supportate.
+Dati assenti restano sconosciuti; nessuna scrittura implementata.
+
+Riscontro reale: Standard, conservazione off, carica rapida off. La pagina
+Display & battery mostra gli stati e la dicitura read only. La demo usa
+stati simulati. Validazione: 83/83 controlli C++, 22 test Python, dodici
+transizioni tema e 18 rendering live passati. Screenshot build/ui-charge.
+Fonte ABI: https://raw.githubusercontent.com/torvalds/linux/master/Documentation/ABI/testing/sysfs-class-power
+
+Prossimi lavori richiedono ancora implementazione: servizio D-Bus/polkit,
+comandi tipizzati e autorizzati con rilettura, profili/TuneD, HID e ventole,
+completamento UI e collaudo fisico. Non confondere gli stati letti con una
+validazione delle scritture o del comportamento fisico della carica.
+
+
+## Ultimo blocco chiuso: build pulita e RPM Fedora
+
+Verificata build da archivio in directory separata: CMake/Ninja, CTest,
+22 test Python, installazione sotto prefisso temporaneo, probe fixture,
+18 rendering QML e avvio offscreen del binario installato.
+
+Il primo rpmbuild mostrava un requisito libananke_core.so non incluso:
+le macro Fedora abilitano BUILD_SHARED_LIBS. Il core è ora dichiarato
+STATIC in CMake perché è privato ai due eseguibili. Ricostruzione RPM
+su Fedora 45 riuscita, incluso %check. Verificati digest, dipendenze
+risolte dai pacchetti presenti, file desktop, CLI e GUI estraendo il
+pacchetto in build/rpm-preview-7zpmupy6. Non eseguita installazione DNF.
+
+- RPM: artifacts/ananke-linux-0.1.0-1.fc45.x86_64.rpm e SHA256 adiacente.
+- Sorgente usato: artifacts/ananke-linux-0.1.0.tar.gz, SHA256
+  e6a391fa53cf03e129c8efbfe837b57d64280014ec4c41b95d99503a9dcb06d1.
+- Log di build: build/rpm-checkpoint/build.log.
+
+Comando usato: rpmbuild -tb con _tmppath /tmp e _topdir nel workspace.
+Artefatti locali privati, nessuna pubblicazione. La GUI resta diagnostica;
+nessuna scrittura hardware. Passaggio chiuso, nessuna operazione pendente.
+
+
+## Installazione Fedora 45 verificata — 11 novembre 2026
+
+Il controllo DNF offline ha previsto l'aggiunta del solo RPM locale
+ananke-linux-0.1.0-1.fc45.x86_64. L'utente ha completato la transazione
+con sudo nel terminale. `rpm -V ananke-linux` nella sessione host è passato.
+RPM possiede entrambi gli eseguibili e il launcher desktop. Il CLI installato
+ha riconosciuto il Legion 83M0 in Balanced e letto tre limiti CPU. Report in
+`reports/ananke-probe-installed-20261111.json`. Avviata la demo da
+`/usr/bin/ananke-linux --demo` nella sessione KDE.
+
+Per riprendere il porting, usare la build locale durante lo sviluppo e
+rigenerare l'RPM a fine blocco. La versione installata è l'anteprima
+diagnostica in sola lettura. Il servizio D-Bus/polkit e il primo comando
+hardware tipizzato con rilettura restano da implementare.
+
+
+## Servizio D-Bus per la modalità di carica — 11 novembre 2026
+
+Implementato `SetChargeMode(uu) → u` con 0 per Standard e 1 per
+Conservazione. La richiesta usa il nome univoco del chiamante sul bus
+per la verifica polkit. La policy predefinita richiede autenticazione
+amministrativa nella sessione locale attiva. Il servizio opera su una
+sola batteria presente del Lenovo 83M0, confronta lo stato atteso e
+conferma il risultato con una rilettura. La richiesta di mantenere la
+modalità attuale verifica l’autorizzazione senza scrivere.
+
+Sono passati tre test CTest, incluso il rifiuto D-Bus sul bus privato,
+e 22 test Python. L’RPM `artifacts/ananke-linux-0.1.0-2.fc45.x86_64.rpm`
+include daemon, unità systemd, configurazione D-Bus e azione polkit.
+Digest e dipendenze sono verificati. La demo è stata avviata dal pacchetto
+estratto. La build e i test RPM sono registrati in `build/rpm-hardware/build.log`.
+
+Fedora ha ancora installato l’RPM 0.1.0-1. Il prossimo collaudo consiste
+nell’aggiornare alla release 2 e verificare attivazione e polkit con
+la richiesta che mantiene Standard descritta in `docs/HARDWARE_SERVICE.md`.
+Le transizioni fisiche e il collegamento dei comandi alla GUI sono da collaudare.
+
+
+## Collaudo sul bus di sistema — 11 novembre 2026
+
+Installato l’RPM `ananke-linux-0.1.0-2.fc45.x86_64` con DNF. Il piano
+prevedeva il solo aggiornamento della release precedente. `rpm -V` è
+passato. `pkaction` ha riconosciuto la policy con `auth_admin` per la
+sessione locale attiva. L’introspezione D-Bus ha attivato il servizio e
+mostrato `SetChargeMode(uu) → u`. L’unità systemd è risultata `active/running`.
+
+La richiesta `0 0` senza autorizzazione interattiva è stata rifiutata.
+La richiesta interattiva `0 0` è riuscita con risposta `u 0`. Il driver
+riportava `Fast [Standard] Long_Life` prima e dopo. Questo verifica
+l’attivazione, polkit e la conferma della modalità corrente. Il collaudo
+fisico di Standard → Conservazione → Standard resta da eseguire.
+Demo aperta dall’eseguibile `/usr/bin/ananke-linux` della release installata.
+
+
+## Cambio di carica collaudato sul Legion — 11 novembre 2026
+
+Con l’RPM 0.1.0-2 installato, il servizio ha completato due richieste
+interattive sul bus di sistema. Standard → Conservazione ha restituito
+`u 1` e la lettura `Fast Standard [Long_Life]`. Il ripristino
+Conservazione → Standard ha restituito `u 0` e `Fast [Standard] Long_Life`.
+La macchina è tornata alla modalità iniziale. Il collaudo verifica il
+cambio dell’impostazione nel driver e il ripristino, non la soglia fisica
+misurata durante una carica completa. Prossimo blocco: collegare il
+controllo Conservazione nella GUI al comando D-Bus e aggiornare lo stato
+solo sulla base della rilettura.
+
+
+## Conservazione nella GUI — 11 novembre 2026
+
+La pagina Display & battery collega Conservation a SetChargeMode. La GUI
+scopre il servizio sul bus di sistema senza attivarlo durante la lettura.
+Il controllo è disponibile sul Legion 83M0 con una sola batteria presente,
+Standard e Long_Life supportati e una delle due modalità attiva. Fast e
+demo restano in sola lettura. La richiesta è asincrona e usa polkit.
+Il controllo resta bloccato fino alla nuova lettura del driver, anche
+quando la richiesta è rifiutata o la risposta non conferma il cambio.
+
+Verificati quattro test CTest, inclusi client e servizio su bus privati,
+22 test Python, dodici transizioni tema, 18 rendering QML e il clic QML
+con backend simulato. L’RPM `artifacts/ananke-linux-0.1.0-3.fc45.x86_64.rpm`
+ha superato `%check` e la verifica digest. Il piano DNF aggiorna solo Ananke.
+La build live è stata aperta per verificare il pulsante sul Legion.
+
+
+## Release 3 installata — 11 novembre 2026
+
+Dalla build GUI locale l’utente ha completato Standard → Conservazione
+→ Standard con i prompt KDE. Il monitor in sola lettura ha osservato
+entrambe le transizioni in BAT0/charge_types. L’utente ha poi aggiornato
+Ananke con DNF. Verificati `rpm -V ananke-linux`, proprietà dei binari
+GUI e servizio e stato finale Standard. La demo è stata aperta dal
+binario installato. Il controllo Conservation è disponibile nella
+pagina Display & battery dell’app normale avviata dal menu KDE.
+
+
+## Release 4 con carica rapida — 11 novembre 2026
+
+La pagina Display & battery espone Rapid charge quando il driver offre
+Fast e Standard. Il servizio accetta il valore D-Bus 2 per Fast e
+applica la stessa autorizzazione polkit, verifica dello stato atteso e
+rilettura usate per Conservazione. Per passare tra Fast e Long_Life si
+passa da Standard. Il servizio e la GUI rifiutano il cambio diretto.
+
+Passati quattro test CTest, 22 test Python, 18 rendering QML, dodici
+transizioni tema e il test del clic Rapid charge con backend simulato.
+L’RPM `artifacts/ananke-linux-0.1.0-4.fc45.x86_64.rpm` ha superato il
+controllo dei digest e DNF propone il solo aggiornamento di Ananke.
+Lo scriptlet RPM chiede a systemd di riavviare il servizio se attivo
+dopo l’aggiornamento. Log della build in `build/rpm-rapid-charge/build.log`.
+
+
+## Release 4 installata e carica rapida collaudata — 11 novembre 2026
+
+Aggiornata la release 3 alla 4 con DNF. `rpm -V ananke-linux` è passato.
+L’unità systemd era attiva e il metodo sul bus di sistema ha restituito
+la nuova firma logica dei valori, con 2 per Rapid. La chiamata con
+valore 3 è stata rifiutata.
+
+Dalla GUI installata l’utente ha autenticato Standard → Fast → Standard.
+Il monitor del driver ha rilevato `[Fast] Standard Long_Life` e poi
+`Fast [Standard] Long_Life`. L’impostazione iniziale è stata ripristinata.
+Il collaudo riguarda la selezione della modalità riportata dal driver.
+La velocità effettiva durante una ricarica resta da misurare.
+
+
+## Release 5 con lettura display — 11 novembre 2026
+
+La GUI legge `kscreen-doctor --json` in KDE Wayland e seleziona un solo
+pannello interno connesso e attivo. Mostra la modalità corrente e le
+frequenze disponibili alla stessa risoluzione. Aggiorna la lettura agli
+eventi schermo Qt e all’apertura delle pagine rilevanti. In assenza di
+una lettura univoca il campo è indisponibile. Il comando legge soltanto
+la configurazione del compositor.
+
+Riscontro reale in `reports/ananke-display-fedora.json`: eDP-1,
+2560×1600, 165 Hz attivi e 60/165 Hz disponibili. Cinque test CTest,
+22 test Python, dodici transizioni tema e 18 rendering live passati.
+Screenshot della pagina in `build/ui-refresh-rate/dark-4.png`.
+
+RPM `artifacts/ananke-linux-0.1.0-5.fc45.x86_64.rpm` verificato. DNF
+propone il solo aggiornamento di Ananke. Sul sistema resta installata
+la release 4. La release 5 è pronta per l’aggiornamento quando serve.
+
+
+## Release 6 con cambio refresh — 11 novembre 2026
+
+Display & battery propone le frequenze univoche alla risoluzione attiva.
+Il processo `ananke-display-preview`, avviato come utente normale,
+applica la modalità tramite KDE, verifica la lettura e attende Keep o
+Revert per 15 secondi. Scadenza, rifiuto o chiusura della connessione
+con la GUI avviano il ripristino. Il ripristino verifica che la modalità
+sia ancora quella dell’anteprima. Se KDE non conferma lo stato, la GUI
+chiede di controllare la configurazione display di KDE.
+
+Il collaudo dalla build live ha osservato KDE passare da 165 Hz a 60 Hz
+sul pannello eDP-1. L’utente ha confermato Keep e ha poi selezionato
+manualmente 165 Hz. La scadenza automatica, il cambio esterno e il
+ripristino dopo errore sono coperti in fixture. Passati cinque test CTest, 22 test Python, 18 rendering QML
+con dati live e dodici transizioni tema.
+
+RPM `artifacts/ananke-linux-0.1.0-6.fc45.x86_64.rpm` con helper in libexec
+verificato. Il piano DNF aggiorna direttamente dalla release 4 installata.
+La scadenza è stata poi verificata sul pannello reale avviando il helper
+con stdin aperto e senza inviare Keep o Revert. KDE ha confermato 60 Hz
+durante l’anteprima. Il helper ha restituito Restored dopo 16,5 s e
+KDE ha riportato di nuovo 165 Hz alla stessa risoluzione. Resta da
+installare la release 6.
+
+
+## Release 6 installata — 11 novembre 2026
+
+Aggiornamento diretto da release 4 con DNF. `rpm -V ananke-linux` è
+passato. GUI e helper in libexec appartengono all’RPM release 6.
+L’helper installato ha letto KDE e rifiutato una richiesta per la
+frequenza già attiva. Il pannello è rimasto a 165 Hz e 2560×1600.
+La demo è stata avviata dal binario installato. La prova reale di Keep
+e del ripristino a scadenza è stata svolta sulla build locale equivalente.
+Prossimo blocco: definire il coordinamento dei profili con TuneD prima
+di abilitare cambi di profilo dalla GUI.
+
+
+## Release 7 con profili energetici — 15 novembre 2026
+
+System usa l’interfaccia Power Profiles di TuneD per Efficiency,
+Balanced e Performance. Ananke rilegge il profilo corrente e i blocchi
+temporanei prima di inviare il cambio. Mostra il profilo confermato dal
+servizio e il profilo Lenovo riportato dal kernel su una riga separata.
+Extreme e Custom rimangono consultabili nella pagina Performance.
+
+Dalla build live l’utente ha selezionato Efficiency e poi Balanced.
+Il monitor ha osservato TuneD power-saver con Lenovo low-power e il
+ritorno di entrambi a balanced. Performance è offerto dal servizio e
+resta da collaudare sul Legion.
+
+L’RPM locale 0.1.0-7.fc45 ha superato i sei test CTest e la verifica dei
+digest. DNF propone il solo aggiornamento di Ananke dalla release 6.
+Verificati anche 18 rendering QML e dodici transizioni di tema.
+
+Release 7 installata, `rpm -V ananke-linux` passato. L’utente ha
+selezionato Performance e poi Balanced dalla GUI installata. Il monitor
+ha confermato performance e poi balanced sia da TuneD sia dal driver Lenovo.
+
+## Release 8 con luminosità del pannello interno
+
+La pagina Display & battery usa il servizio KDE ScreenBrightness per
+leggere e modificare l’unico pannello interno. Il cursore invia da 5 a 100%
+e mostra la rilettura. La scheda Profile dell’Overview apre System.
+In Windows la luminosità dell’Overview e di Keyboard riguarda Spectrum,
+mentre Display & battery ha un cursore distinto per lo schermo.
+Il controllo Spectrum resta da implementare. Compilazione nativa, sei
+test CTest, 22 test Python, 18 rendering QML e dodici transizioni tema passati.
+
+Prova sulla build live: KDE ha riportato 9500/10000 prima del test,
+poi 8500/10000 e 10000/10000 mentre l’utente usava il cursore.
+
+Per Spectrum, USB 048D:C195 espone due interfacce HID. L’interfaccia
+USB 0 dichiara il Feature report 0x07 (959 byte di payload, 960 con ID),
+coerente con l’encoder esistente. L’interfaccia USB 1 espone la usage
+page LampArray 0x59. Usare identità USB e descrittore per individuare
+l’interfaccia, dato che i numeri hidraw possono cambiare. Nessuna query
+o scrittura HID eseguita.
+
+RPM `artifacts/ananke-linux-0.1.0-8.fc45.x86_64.rpm` compilato con
+sei test CTest superati e digest verificati. L’anteprima DNF propone
+il solo aggiornamento dalla release 7. Installazione ancora da eseguire.
+
+## Release 9 con letture Spectrum
+
+Release 8 installata e verificata con `rpm -V` sulla macchina Fedora.
+La release 9 interroga la tastiera per compatibilità, slot attivo e
+luminosità. Seleziona USB 048D:C195 e il descrittore del report 7, poi
+ricontrolla il dispositivo aperto. L’interfaccia esposta al desktop è
+`ReadState`; il servizio di carica mantiene la propria unità. In Overview
+e Keyboard si vedono lo slot 1–6 e la luminosità 0–9 quando disponibili.
+La scheda Lighting dell’Overview apre Keyboard. Il test CTest del servizio
+verifica la firma D-Bus su bus privato. Restano da convalidare le letture
+sul Legion e l’avvio del servizio dal pacchetto installato.
+
+RPM locale 0.1.0-9.fc45 compilato. Passati sette test CTest, 22 test
+Python, 18 rendering demo e 18 con Spectrum indisponibile, e dodici
+transizioni del tema. Verificati unità systemd, digest e anteprima DNF
+dell’aggiornamento dalla release 8. Demo avviata. Prima del collaudo,
+il nodo HID sul Legion è accessibile solo a root.
+
+## Risposte brevi Spectrum — release 10
+
+La release 9 si avvia sul Legion. Il dispositivo ha risposto alla query
+di compatibilità con cinque byte, `07 D1 01 00 00`. Il report inviato
+rimane di 960 byte. La release 10 verifica la lunghezza restituita da
+hidraw e la confronta con quella dichiarata nella risposta breve.
+I test coprono il frame osservato, i valori di stato brevi, l’opcode
+precedente, i valori fuori intervallo e il payload incompleto.
+
+Sul Legion la CLI locale corretta ha riportato `Spectrum slot 1/6, brightness 9/9`.
+La prova successiva verifica attivazione D-Bus e aggiornamento dello slot
+dalla GUI installata dopo Fn+Spazio.
+RPM release 10 compilato con tutti e sette i test CTest. Digest
+verificati e anteprima DNF dalla release 9 riuscita.
+Release 10 installata e verificata con `rpm -V`. La chiamata D-Bus
+dall’utente normale ha confermato slot 1 e luminosità 9.
+L’utente ha confermato l’aggiornamento in Keyboard. Il monitor D-Bus
+ha registrato gli slot 1 → 2 → 3 → 4 → 5 → 6 → 1, sempre a 9/9.
+
+## Controlli e anteprime Spectrum — release 11
+
+Dai sorgenti Windows della baseline 38838b8 sono stati portati la geometria
+dei tasti, 13 effetti nelle miniature, i cicli su hover, le palette e i
+selettori di anteprima. Overview ha il cursore 0–9 e Lighting cicla
+gli slot. Keyboard seleziona direttamente uno dei sei slot e condivide la
+luminosità. Le modifiche passano per il servizio Spectrum, riservate alla
+sessione locale attiva, e sono confermate con rilettura. Import/Export,
+scrittura degli effetti e tasti di blocco restano da portare.
+
+Release 11 installata tramite DNF e verificata con `rpm -V`.
+Il servizio ha confermato slot 1 → 2 → 1 e luminosità 9 → 8 → 9,
+ripristinando lo stato iniziale. I sette test CTest, i 22 test Python,
+18 rendering e 12 transizioni tema sono passati. Verificati in QML
+il commit del cursore e avvio/arresto dell’animazione su hover.
+
+## Effetti e file .ananke — release 12
+
+In Keyboard sono attivi Write to slot, Import ed Export. Il firmware
+risponde con un report 0xCC che identifica slot, effetto e zone; i sei
+slot locali contengono un singolo effetto e 24 zone ciascuno. La scrittura
+preserva le zone dello slot di destinazione e conferma tutti i campi e le
+zone in rilettura. Il servizio rifiuta profili multistrato o non
+rappresentabili dal formato .ananke v1. L’esportazione usa un salvataggio
+atomico.
+
+RPM installato e verificato. Tramite il servizio D-Bus installato:
+validato il file esportato con sei profili; provato un effetto statico
+blu sullo slot 6 e ripristinato il profilo originale; tutti i sei
+profili riletti coincidevano con il punto di partenza. Confermata
+anche la reimportazione idempotente dei sei slot e lo slot attivo.
+Sette CTest, 22 test Python, 18 rendering e dodici transizioni tema
+passati. Il collaudo fisico ha usato D-Bus; i dialoghi file della GUI
+non sono stati collaudati con un salvataggio interattivo.
+
+## Integrazione Plasma e controlli input — release 13 e 14
+
+L’icona di Windows è installata nelle sette risoluzioni originali. Su
+Plasma, verificati registrazione nel tray, avvio nascosto, riapertura,
+chiusura nel tray, istanza unica, pannello rapido, overlay e uscita.
+Autostart XDG parte disattivato se l’utente non lo ha impostato. Keep awake
+richiede a PowerDevil di mantenere attivi sessione e schermo.
+
+Keyboard e Quick panel controllano anche microfono e touchpad. Il
+microfono usa le sorgenti di ingresso PipeWire tramite l’interfaccia Pulse,
+escludendo i monitor delle uscite. Il touchpad si abilita e disabilita
+tramite KWin quando è individuato un unico dispositivo. Verificate
+entrambe le transizioni e ripristinati i due stati iniziali.
+
+Release 14 installata e verificata con rpm -V. Il collaudo integrato su
+KWin ha verificato avvio nascosto, pannello rapido dal menu, chiusura
+nel tray, riapertura da una seconda invocazione, comparsa e rimozione
+dell’overlay, autostart attivato/disattivato e Exit. Autostart, microfono
+e touchpad sono tornati ai valori iniziali. Verificata anche l’inibizione
+attiva in PowerDevil e il successivo rilascio. Overlay a schermo intero
+e hotkey hardware del pannello restano da collaudare o implementare.
+
+## Profili automatici e letture GPU — release 15
+
+System permette di scegliere il profilo per rete e batteria. La regola
+parte disattivata, conserva le scelte localmente, rilegge UPower dopo
+un breve debounce e passa per il servizio Power Profiles senza prompt
+interattivi. Rispetta un profilo trattenuto da altre app. Tra un evento
+di alimentazione e il successivo resta possibile cambiare profilo a mano.
+Sulla batteria si offrono Quiet, Balanced e Leave it. Su rete si aggiunge
+Performance.
+
+Performance seleziona Quiet, Balanced e Performance tramite lo stesso
+servizio. Mostra inoltre i valori NVIDIA rilevati dal driver Lenovo:
+cTGP 60 W, PPAB 15 W, soglia termica 87 °C (intervallo 75–87 °C).
+L’edizione include la scheda Disks e la sospensione delle letture nel tray.
+
+Verificati sette test CTest, inclusa la sequenza UPower simulata
+rete → batteria → rete e il rispetto di un profilo trattenuto; 22
+test Python e 18 rendering. Sul Legion collegato alla rete la regola
+di prova ha applicato Quiet e ripristinato Balanced, verificato da
+TuneD e dal driver Lenovo. Impostazioni di prova isolate.
+
+## Frequenza su batteria e rete — release 16
+
+System può selezionare la frequenza minima su batteria e la massima su
+rete, alla risoluzione corrente del pannello interno. La regola parte
+disattivata e usa la stessa procedura KDE di verifica e ripristino usata
+dalla selezione manuale. La decisione automatica verifica di nuovo la
+sorgente prima di confermare. Un cambio manuale completato resta valido
+fino al prossimo cambio di alimentazione. Una modifica esterna durante
+l’anteprima viene rispettata e un’anteprima manuale non viene sostituita.
+
+Sul Legion, eventi UPower simulati su bus privato hanno attivato il
+servizio KDE reale: 165 → 60 → 165 Hz a 2560×1600. Lo stato originale
+è stato ristabilito e le impostazioni della prova erano temporanee.
+
+## Profili per gioco — release 17
+
+System → Automation → Game profiles permette di aggiungere, aggiornare
+o rimuovere una regola per nome dell’eseguibile. L’app cerca soltanto
+i processi dell’utente corrente quando le regole sono attive, anche nel
+tray. I confronti usano il nome base, senza distinzione maiuscole/minuscole
+né suffisso .exe. Se più giochi corrispondono prevale la prima regola
+compatibile con l’alimentazione. Performance richiede l’alimentatore.
+
+Alla chiusura viene applicata la regola per l’alimentazione se
+configurata, altrimenti si rilegge e ripristina il profilo precedente.
+Se nel frattempo il profilo è cambiato a mano, Ananke lo conserva.
+
+Il collaudo del backend con un processo di prova dal nome equivalente
+a un eseguibile Windows ha confermato Quiet all’avvio e Balanced alla
+chiusura. Su bus privato è stata verificata la conservazione della scelta
+manuale. L’editor ha inviato alla UI di test eseguibile e profilo.
+
+## Controlli firmware e HDR — release 18
+
+Performance permette i profili Lenovo Extreme e Custom se offerti dal
+driver e con alimentatore. In Custom si possono preparare limite
+sostenuto CPU, short boost e soglie CPU/GPU, o preparare i valori di
+fabbrica. Apply richiede polkit, confronta i valori attesi e rilegge dopo
+la scrittura. Se una parte fallisce, ripristina le modifiche confermate
+ancora di propria competenza. cTGP e PPAB rimangono letture perché il
+driver sul Legion non offre un intervallo valido per questi campi.
+
+Full speed e Dust clean richiedono Custom, ADP0 attivo e ventole in
+Automatic. Usano il massimo RPM esprimibile dalla granularità del
+driver per 120 e 30 secondi rispettivamente. Il servizio ripristina
+Automatic a scadenza, quando il client si disconnette, o uscendo da
+Custom/scollegando l’alimentatore. Curve arbitrarie non sono esposte
+dall’interfaccia fan_target.
+
+Colour & sound usa KScreen per HDR sul pannello interno e rilegge il
+valore. Prova sul Legion: HDR attivato e SDR ripristinato.
+
+Audio by Harman usa WirePlumber/PipeWire per volume e mute. Equaliser
+apre Easy Effects, dove l’utente può configurare elaborazione e preset.
+Il port Linux non modifica preset audio in automatico. HDR è un
+controllo esplicito e il pannello del Legion è rimasto in SDR.
+
+Sul servizio installato, limite CPU 65 → 64 → 65 W e profilo Balanced
+ripristinato. Dust clean ha raggiunto 4300 RPM su entrambe le ventole
+e ha restituito entrambe ad Automatic dopo circa 30 secondi. Avvio e
+arresto di Full speed verificati. Prova diretta di GPU 87 → 86 → 87 °C ed
+Extreme → Balanced. PipeWire ha confermato 35 → 34 → 35%. Otto CTest,
+22 test Python, 18 rendering e dodici transizioni del tema passati.
+
+## Profili colore e audio — release 19
+
+Colour & sound usa KScreen per scegliere sRGB, il profilo ricavato
+dall'EDID o un ICC/ICM del pannello interno in SDR. L'importazione valida
+il profilo, lo conserva nella libreria utente e rilegge da KDE il profilo
+applicato. Gli ICC salvati si scelgono direttamente dalla scheda Colour.
+
+Il pannello OLED 2560×1600 a 165 Hz del Legion 83M0 riporta EDO4245
+dall'EDID. Il repository [Uzaxe/LenovoLegion5gen10-ColorProfiles](https://github.com/Uzaxe/LenovoLegion5gen10-ColorProfiles/tree/0dda333eb902bc91be542cbb0204ee878458d648)
+condivide sette profili X-Rite con ID 4245. Default e Native presentano
+curve VCGT, gli altri presentano MHC2. KWin 6.8.2 legge entrambi i tag.
+KDE ha confermato sul Legion il caricamento di tutti e sette i profili
+SDR. Questo verifica l'applicazione, senza una misurazione colorimetrica
+sul singolo pannello. I profili sono nella libreria locale dell'utente,
+fuori dall'RPM. Stato finale sRGB, nessun ICC associato e HDR disattivato.
+
+Audio by Harman carica Flat, Music, Gaming e Voice sul solo output
+Easy Effects. I tre preset di equalizzazione usano dieci bande e
+3 dB di margine. Flat svuota la catena degli effetti di uscita. La
+selezione lascia invariato il bypass globale e controlla la lista delle
+esclusioni dell'utente prima di scrivere. I quattro preset sono stati
+confermati da Easy Effects 8.2.8 con configurazione di prova isolata.
+
+RPM 19 installato e verificato con `rpm -V ananke-linux`. Dalla GUI
+installata, il cambio EDID → sRGB è stato confermato in KDE. Le quattro
+scelte audio della GUI hanno caricato i rispettivi preset su Easy Effects
+con configurazione isolata. Al termine, 35% sul sink PipeWire e SDR con
+sRGB e nessun ICC associato. Spectrum risponde sul servizio installato
+con slot 1/6 e luminosità 9/9.
+
+## Radeon — release 20
+
+La pagina riprende i tre tab Games, Screen e Advanced del riferimento
+Windows. L'intestazione mostra utilizzo, temperatura, clock e VRAM
+dell'AMD da sysfs quando disponibili. Il probe evita i contatori della
+Radeon quando il dispositivo è sospeso.
+
+Screen legge da KDE lo stato VRR del pannello interno e permette di
+scegliere il livello KScreen di modulazione adattiva, da Off a livello 4,
+quando il compositor lo espone in SDR. La GUI verifica il livello dopo
+ogni modifica. Sul Legion, Off → 1 → Off è stato confermato da KDE.
+HDR è rimasto spento e il pannello non espone VRR.
+
+Games genera l'opzione d'avvio per applicare il limite FPS tramite
+MangoHud in Steam RPM. Advanced genera l'opzione d'avvio per il filtro
+anisotropico RADV su giochi Vulkan renderizzati dalla Radeon. Gli
+override globali di Adrenalin rimangono indisponibili. Ananke non scrive
+nelle configurazioni Steam. Sul Legion, MangoHud ha limitato glxgears
+a 29,946 FPS con limite 30, e vkcube ha confermato il filtro RADV 8×.
+Da GUI sono state verificate le opzioni d'avvio generate.
+
+## Apps, grafica ibrida e uscita audio — release 21
+
+Apps elenca le voci XDG di avvio compatibili con la sessione. Permette
+di modificare Hidden sulle voci utente, con rilettura del file e
+conservazione di commenti, campi e azioni. Apre il modulo Autostart
+di KDE per le voci di sistema o condizionali. Una prova dalla GUI con
+configurazione isolata ha disattivato e riattivato una voce con ritorno
+al file originale.
+
+La scheda RTX mostra runtime power letto da sysfs e i processi
+accessibili dell'utente con device handle della GPU. La scansione
+avviene nella pagina Apps con finestra visibile, solo se la RTX
+risulta attiva. Un handle può restare aperto senza bloccare il runtime
+suspend. Il test ha trovato il processo glxgears avviato sulla RTX.
+
+Display & battery legge da SwitcherooControl la GPU predefinita e
+la GPU di offload e genera opzioni di avvio copiabili per Steam RPM.
+I frammenti generati hanno selezionato Radeon 780M e RTX 5060 sia
+in OpenGL (glxinfo) sia in Vulkan Wayland (vkcube). MUX e modalità
+firmware restano gestiti da UEFI.
+
+Colour & sound elenca le uscite PipeWire, seleziona quella predefinita
+e verifica il risultato tramite WirePlumber. Il test ha fatto
+altoparlanti → sink virtuale → altoparlanti, con ripristino del volume
+al 35%, del default automatico e rimozione del sink. Jack, Bluetooth
+e HDMI fisici non sono stati collaudati in questo passaggio.
+
+RPM 21 installato, digest e `rpm -V ananke-linux` verificati. Passati
+otto CTest, 22 test Python e i rendering QML in entrambi i temi.
+
+## Fn Lock — release 22
+
+Keyboard mostra lo stato letto da ideapad-laptop. Il servizio rilegge
+lo stato atteso, autorizza la sessione locale attiva e verifica il valore
+dopo la scrittura. Sul Legion, GUI → driver 0 → 1 → 0; uno stato atteso
+obsoleto è stato rifiutato. Il test D-Bus privato ha verificato il rifiuto
+senza un'autorità polkit. RPM installato e `rpm -V` passato.
+
+## Recupero Spectrum — release 23
+
+Il client ascolta `PrepareForSleep` di logind. Prima della sospensione
+invalida slot e luminosità e scarta le operazioni ancora in coda.
+Le risposte delle richieste in corso prima della sospensione vengono
+ignorate. Alla ripresa la GUI esegue fino a sei tentativi ravvicinati di
+sola lettura quando Overview, Keyboard o il pannello rapido sono visibili.
+Il servizio apre nuovamente hidraw a ogni interrogazione.
+
+I test su bus privato coprono la risposta vecchia, la scrittura accodata,
+il primo tentativo fallito, la lettura recuperata e la finestra nascosta.
+Il ciclo fisico di sospensione e ripresa va ancora collaudato sul Legion.
+La build Fedora non espone un controllo per il tasto Windows nel driver
+`lenovo_wmi_gamezone`; il relativo controllo della GUI è indisponibile.
+RPM 23 installato e verificato. Sul Legion la GUI ha confermato
+slot 1 → 2 → 1 e luminosità 9/9.
+
+## Telemetria ventole e potenza — release 24
+
+Fans mostra lo storico in memoria degli ultimi due minuti di RPM
+e temperature CPU, Radeon e RTX quando il kernel fornisce le letture.
+Il grafico distingue dati mancanti e interruzioni di campionamento.
+Il riquadro Right now mostra il target delle due ventole e indica
+Automatic quando il driver riporta zero. L'editing delle curve
+firmware rimane indisponibile: il driver espone un target per ventola,
+non la tabella della curva.
+
+Overview mostra i limiti Lenovo riportati dal driver e, su una riga
+separata, la potenza misurata del SoC AMD (include la CPU), della
+batteria e della RTX quando disponibile. Il dato batteria è quello
+di power_supply, non un valore di consumo alla presa. Non si usa NVML
+per ottenere una lettura mancante della RTX. La demo Fans si apre
+con `--demo --fans`.
+
+L'overlay usa il layer Overlay di Wayland su Plasma. Il collaudo sul
+Legion lo ha mostrato sopra glxgears a schermo intero in XWayland.
+Nel log Wayland sono stati confermati layer Overlay, interazione
+tastiera disabilitata e regione di input vuota.
+RPM 24 installato e verificato. Passati nove CTest, 22 test Python
+e 24 rendering QML per ciascuna delle due dimensioni collaudate.

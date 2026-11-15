@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ananke Linux
+Comment=Lenovo Legion hardware diagnostics
+Exec=ananke-linux
+Icon=io.github.dotwizzy.AnankeLinux
+Terminal=false
+Categories=System;Settings;HardwareSettings;
+Keywords=Legion;Lenovo;Ananke;

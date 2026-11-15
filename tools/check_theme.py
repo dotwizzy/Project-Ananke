@@ -1,0 +1,294 @@
+"""Check palette changes and contrast without changing the desktop settings."""
+import os
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+os.environ.setdefault('QT_QUICK_BACKEND', 'software')
+from pathlib import Path
+from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl
+from PySide6.QtGui import QGuiApplication, QPalette, QColor
+from PySide6.QtQml import QQmlApplicationEngine
+
+class Backend(QObject):
+    @Property("QVariantList", constant=True)
+    def thermalHistory(self): return []
+    @Property("QVariantList", constant=True)
+    def disks(self): return []
+    @Slot()
+    def refreshDisks(self): pass
+    changed = Signal()
+    @Property('QVariantMap', notify=changed)
+    def snapshot(self): return {}
+    @Property(bool, notify=changed)
+    def busy(self): return False
+    @Property(bool, notify=changed)
+    def canChangeConservation(self): return False
+    @Property(bool, notify=changed)
+    def canChangeRapidCharge(self): return False
+    @Property(bool, notify=changed)
+    def chargeBusy(self): return False
+    @Slot(bool)
+    def setRapidCharge(self, enabled): pass
+    @Property(str, notify=changed)
+    def chargeStatus(self): return ""
+    @Slot(bool)
+    def setConservation(self, enabled): pass
+    @Slot()
+    def refresh(self): pass
+
+def luminance(c):
+    def linear(x): return x/12.92 if x <= .04045 else ((x+.055)/1.055)**2.4
+    return sum(w*linear(v) for w,v in zip((.2126,.7152,.0722), (c.redF(),c.greenF(),c.blueF())))
+def contrast(a,b):
+    x,y=sorted((luminance(a),luminance(b)))
+    return (y+.05)/(x+.05)
+
+class DisplayPreview(QObject):
+    @Property("QVariantMap", constant=True)
+    def panel(self): return {}
+
+    changeChanged = Signal()
+
+    @Property(bool, constant=True)
+    def switchAvailable(self): return False
+
+    @Property(bool, notify=changeChanged)
+    def changeBusy(self): return False
+    @Property(bool, constant=True)
+    def automatedChange(self): return False
+
+
+    @Property(bool, notify=changeChanged)
+    def awaitingConfirmation(self): return False
+
+    @Property(int, notify=changeChanged)
+    def secondsLeft(self): return 0
+
+    @Property(str, notify=changeChanged)
+    def changeStatus(self): return ""
+
+    @Slot()
+    def refresh(self): pass
+
+app=QGuiApplication([])
+engine=QQmlApplicationEngine()
+backend=Backend()
+engine.rootContext().setContextProperty('backend',backend)
+display = DisplayPreview()
+engine.rootContext().setContextProperty("displayInfo", display)
+class PowerPreview(QObject):
+    @Property(str, constant=True)
+    def active(self): return "balanced"
+    @Property("QStringList", constant=True)
+    def choices(self): return ["power-saver", "balanced", "performance"]
+    @Property(bool, constant=True)
+    def held(self): return False
+    @Property(bool, constant=True)
+    def busy(self): return False
+    @Property(str, constant=True)
+    def status(self): return ""
+    @Slot()
+    def refresh(self): pass
+
+power = PowerPreview()
+engine.rootContext().setContextProperty("powerProfiles", power)
+class ScreenBrightnessPreview(QObject):
+    @Property(int, constant=True)
+    def percent(self): return 95
+    @Property(bool, constant=True)
+    def busy(self): return False
+    @Property(str, constant=True)
+    def status(self): return ""
+    @Slot()
+    def refresh(self): pass
+
+brightness = ScreenBrightnessPreview()
+engine.rootContext().setContextProperty("screenBrightness", brightness)
+
+class SpectrumPreview(QObject):
+    @Property(int, constant=True)
+    def slot(self): return 1
+    @Property(int, constant=True)
+    def brightness(self): return 9
+    @Slot(bool)
+    def setMonitoring(self, enabled): pass
+    @Property(bool, constant=True)
+    def busy(self): return False
+    @Property(str, constant=True)
+    def status(self): return ""
+    @Slot(int)
+    def setBrightness(self, value): pass
+    @Slot(int)
+    def selectSlot(self, value): pass
+
+
+spectrum = SpectrumPreview()
+engine.rootContext().setContextProperty("spectrum", spectrum)
+class DesktopAppsPreview(QObject):
+    @Property("QVariantList", constant=True)
+    def startupEntries(self): return []
+    @Property("QVariantList", constant=True)
+    def gpuClients(self): return []
+    @Property("QVariantList", constant=True)
+    def graphicsDevices(self): return []
+    @Property(str, constant=True)
+    def runtime(self): return ""
+    @Property(str, constant=True)
+    def status(self): return ""
+    @Property(bool, constant=True)
+    def busy(self): return False
+    @Slot()
+    def refresh(self): pass
+    @Slot(bool)
+    def monitor(self, enabled): pass
+
+desktop_apps = DesktopAppsPreview()
+engine.rootContext().setContextProperty("desktopApps", desktop_apps)
+
+class DesktopPreview(QObject):
+    @Property(bool, constant=True)
+    def mangoHudAvailable(self): return True
+    openRequested = Signal()
+    quickRequested = Signal()
+    aboutRequested = Signal()
+    exitRequested = Signal()
+    @Property(bool, constant=True)
+    def startup(self): return False
+    @Property(str, constant=True)
+    def startupStatus(self): return ""
+    @Property(bool, constant=True)
+    def trayAvailable(self): return False
+    @Property(bool, constant=True)
+    def overlay(self): return False
+    @Property(bool, constant=True)
+    def awake(self): return False
+    @Property(bool, constant=True)
+    def awakeBusy(self): return False
+    @Property(str, constant=True)
+    def awakeStatus(self): return ""
+
+desktop = DesktopPreview()
+engine.rootContext().setContextProperty("desktop", desktop)
+class InputPreview(QObject):
+    @Property(int, constant=True)
+    def fnLock(self): return 0
+    @Property(bool, constant=True)
+    def busy(self): return False
+    @Property(int, constant=True)
+    def microphone(self): return 1
+    @Property(int, constant=True)
+    def touchpadLock(self): return 0
+    @Property(str, constant=True)
+    def status(self): return ""
+
+inputs = InputPreview()
+engine.rootContext().setContextProperty("inputControls", inputs)
+class AutomationPreview(QObject):
+    @Property(bool, constant=True)
+    def enabled(self): return False
+    @Property(int, constant=True)
+    def batteryChoice(self): return 0
+    @Property(int, constant=True)
+    def mainsChoice(self): return 0
+    @Property(str, constant=True)
+    def status(self): return ""
+    @Property("QVariantList", constant=True)
+    def gameRules(self): return []
+    @Property(str, constant=True)
+    def activeGame(self): return ""
+
+
+automation = AutomationPreview()
+engine.rootContext().setContextProperty("automation", automation)
+class RefreshAutomationPreview(QObject):
+    @Property(bool, constant=True)
+    def available(self): return False
+    @Property(bool, constant=True)
+    def enabled(self): return False
+    @Property(str, constant=True)
+    def status(self): return ""
+
+display_rules = RefreshAutomationPreview()
+engine.rootContext().setContextProperty("refreshAutomation", display_rules)
+class PerformancePreview(QObject):
+    limitsApplied = Signal()
+    @Property(bool, constant=True)
+    def busy(self): return False
+    @Property(str, constant=True)
+    def status(self): return ""
+    @Property(int, constant=True)
+    def fanMode(self): return 0
+    @Property(int, constant=True)
+    def fanSeconds(self): return 0
+    @Slot()
+    def refreshFans(self): pass
+
+
+firmware = PerformancePreview()
+engine.rootContext().setContextProperty("performanceControl", firmware)
+class HdrPreview(QObject):
+    @Property(int, constant=True)
+    def backlightModulation(self): return 0
+    @Property(str, constant=True)
+    def vrrPolicy(self): return "incapable"
+    @Property(str, constant=True)
+    def colourSource(self): return "sRGB"
+    @Property(str, constant=True)
+    def activeIcc(self): return ""
+    @Property("QVariantList", constant=True)
+    def savedProfiles(self): return []
+    @Property(int, constant=True)
+    def state(self): return 0
+    @Property(bool, constant=True)
+    def busy(self): return False
+    @Property(str, constant=True)
+    def status(self): return ""
+    @Slot()
+    def refresh(self): pass
+
+hdr = HdrPreview()
+engine.rootContext().setContextProperty("hdrControl", hdr)
+class AudioPreview(QObject):
+    @Property("QVariantList", constant=True)
+    def outputs(self): return [{"name": "speakers", "label": "Built-in speakers"}]
+    @Property(str, constant=True)
+    def outputName(self): return "speakers"
+    @Property(int, constant=True)
+    def preset(self): return -1
+    @Property(int, constant=True)
+    def volume(self): return 35
+    @Property(bool, constant=True)
+    def busy(self): return False
+    @Property(bool, constant=True)
+    def muted(self): return False
+    @Property(bool, constant=True)
+    def effectsAvailable(self): return True
+    @Property(str, constant=True)
+    def output(self): return "Built-in speakers"
+    @Property(str, constant=True)
+    def status(self): return ""
+    @Slot()
+    def refresh(self): pass
+
+audio = AudioPreview()
+engine.rootContext().setContextProperty("audioControl", audio)
+engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1]/'qml/Main.qml')))
+assert engine.rootObjects(), 'QML load failed'
+window=engine.rootObjects()[0]
+previous=None
+for light in (False,True,False):
+    for accent in ('#3daee9','#e1a82d','#ad42d2','#808080'):
+        palette=QPalette(app.palette())
+        palette.setColor(QPalette.Window,QColor('#eeeeee' if light else '#202326'))
+        palette.setColor(QPalette.Highlight,QColor(accent))
+        app.setPalette(palette)
+        for _ in range(3): app.processEvents()
+        assert window.property('lightTheme')==light, 'Appearance did not follow palette'
+        assert window.property('accentSeed').name()==accent, 'Accent did not follow palette'
+        primary=window.property('accent')
+        if accent!='#808080' and previous:
+            assert primary!=previous, 'Tonal accent did not update'
+        previous=primary
+        for fg,bg in [('ink','bg'),('ink','card'),('ink','tile'),('faint','pane'),('primaryInk','accent')]:
+            ratio=contrast(window.property(fg),window.property(bg))
+            assert ratio>=4.5, (light,accent,fg,bg,window.property(fg).name(),window.property(bg).name(),ratio)
+print('12 palette transitions passed; text contrast >= 4.5:1')
+window.close()

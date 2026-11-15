@@ -1,0 +1,216 @@
+#include "hdr_control.hpp"
+
+#include "display_modes.hpp"
+
+#include <QFileInfo>
+#include <QFile>
+#include <QColorSpace>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QGuiApplication>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QRegularExpression>
+#include <QtConcurrentRun>
+
+#include <optional>
+
+namespace {
+constexpr auto program = "/usr/bin/kscreen-doctor";
+
+std::optional<QByteArray> doctor(const QStringList& arguments) {
+    QProcess process;
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert("LC_ALL", "C.UTF-8");
+    process.setProcessEnvironment(env);
+    process.start(program, arguments);
+    if (!process.waitForFinished(2500)) {
+        if (process.state() != QProcess::NotRunning) {
+            process.kill();
+            process.waitForFinished(500);
+        }
+        return {};
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) return {};
+    return process.readAllStandardOutput();
+}
+
+std::optional<ananke::InternalDisplay> internal() {
+    const auto config = doctor({"--json"});
+    return config ? ananke::readInternalDisplay(*config) : std::nullopt;
+}
+
+QString profileDirectory() {
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/icc";
+}
+
+QString profileName(const QFileInfo& info) {
+    static const QRegularExpression hashSuffix("-[a-f0-9]{12}$");
+    auto name = info.completeBaseName();
+    if (info.absolutePath() == profileDirectory()) name.remove(hashSuffix);
+    return name;
+}
+}
+
+HdrControl::HdrControl(bool demo) : available_(!demo &&
+    qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE", Qt::CaseInsensitive) &&
+    QGuiApplication::platformName().startsWith("wayland") && QFileInfo(program).isExecutable()) {
+    connect(&watcher_, &QFutureWatcher<Result>::finished, this, [this] {
+        const auto result = watcher_.result();
+        current_ = result.panel;
+        busy_ = false;
+        status_ = result.status;
+        emit changed();
+    });
+}
+
+QString HdrControl::activeIcc() const {
+    return current_.source == "ICC" ? profileName(QFileInfo(current_.icc)) : QString{};
+}
+
+QVariantList HdrControl::savedProfiles() const {
+    QVariantList profiles;
+    const QDir directory(profileDirectory());
+    for (const auto& file : directory.entryInfoList({"*.icc", "*.icm"}, QDir::Files | QDir::Readable | QDir::NoSymLinks,
+                                                    QDir::Name | QDir::IgnoreCase)) {
+        profiles.append(QVariantMap{{"name", profileName(file)}, {"url", QUrl::fromLocalFile(file.absoluteFilePath())}});
+    }
+    return profiles;
+}
+
+void HdrControl::refresh() { start(Operation::Read); }
+void HdrControl::toggle() { if (state() >= 0) start(Operation::Hdr); }
+
+void HdrControl::setColourSource(const QString& source) {
+    if (source == "sRGB" || source == "EDID") start(Operation::Source, source);
+}
+
+void HdrControl::applyIcc(const QUrl& file) {
+    if (file.isLocalFile()) start(Operation::Icc, file.toLocalFile());
+}
+
+void HdrControl::setBacklightModulation(int level) {
+    if (state() == 0 && backlightModulation() >= 0 && level >= 0 && level <= 4)
+        start(Operation::Abm, QString::number(level));
+}
+
+void HdrControl::start(Operation operation, const QString& value) {
+    if (!available_ || busy_) return;
+    busy_ = true;
+    if (operation != Operation::Read) status_.clear();
+    watcher_.setFuture(QtConcurrent::run(&HdrControl::query, operation, value, current_));
+    emit changed();
+}
+
+HdrControl::Panel HdrControl::readPanel() {
+    const auto panel = internal();
+    if (!panel) return {};
+    static const QRegularExpression safeName("^(eDP|LVDS|DSI)-[0-9]+$");
+    if (!safeName.match(panel->connector).hasMatch()) return {};
+    const auto result = doctor({"-o"});
+    if (!result) return {};
+    static const QRegularExpression ansi("\\x1b\\[[0-9;]*m");
+    static const QRegularExpression output("^Output:\\s+[0-9]+\\s+([^\\s]+)");
+    static const QRegularExpression abm("^Adaptive backlight modulation: supported, set to ([0-4])$");
+    const auto text = QString::fromUtf8(*result).remove(ansi);
+    Panel state;
+    bool selected = false;
+    for (auto line : text.split('\n')) {
+        line = line.trimmed();
+        const auto match = output.match(line);
+        if (match.hasMatch()) selected = match.captured(1) == panel->connector;
+        if (!selected) continue;
+        state.connector = panel->connector;
+        if (line == "HDR: enabled") state.hdr = 1;
+        if (line == "HDR: disabled") state.hdr = 0;
+        if (line.startsWith("Vrr: ")) {
+            const auto policy = line.section(": ", 1);
+            if (policy == "Never" || policy == "Automatic" || policy == "Always" || policy == "incapable")
+                state.vrr = policy;
+        }
+        const auto abmLevel = abm.match(line);
+        if (abmLevel.hasMatch()) state.abm = abmLevel.captured(1).toInt();
+        if (line.startsWith("Color profile source: "))
+            state.source = line.section(": ", 1);
+        if (line.startsWith("ICC profile: ")) {
+            const auto path = line.section(": ", 1);
+            if (path != "none" && path != "incapable") state.icc = path;
+        }
+    }
+    if (state.source != "sRGB" && state.source != "ICC" && state.source != "EDID")
+        state.source.clear();
+    return state;
+}
+
+HdrControl::Result HdrControl::query(Operation operation, QString value, Panel expected) {
+    const auto before = readPanel();
+    if (operation == Operation::Read) return {before, {}};
+    if (before.connector.isEmpty() || before != expected)
+        return {before, tr("KDE settings changed. Try again with the current values")};
+    const auto prefix = "output." + before.connector + ".";
+    if (operation == Operation::Abm) {
+        if (before.hdr != 0 || before.abm < 0) return {before, tr("Adaptive backlight modulation is unavailable")};
+        const auto written = doctor({prefix + "abm." + value});
+        const auto after = readPanel();
+        Panel requested = before;
+        requested.abm = value.toInt();
+        return {after, written && after == requested ? tr("Adaptive backlight level confirmed by KDE")
+                                                     : tr("KDE did not confirm the adaptive backlight level")};
+    }
+    QStringList arguments;
+    int hdr = before.hdr;
+    QString source = before.source;
+    QString icc = before.icc;
+    if (operation == Operation::Hdr) {
+        if (hdr < 0) return {before, tr("HDR unavailable")};
+        hdr = 1 - hdr;
+        arguments << prefix + "hdr." + (hdr ? "enable" : "disable");
+    } else {
+        if (hdr == 1 || source.isEmpty())
+            return {before, tr("SDR colour controls are unavailable")};
+        if (operation == Operation::Icc) {
+            const QFileInfo info(value);
+            constexpr qint64 maxSize = 8 * 1024 * 1024;
+            QFile input(info.canonicalFilePath());
+            if (!info.isFile() || info.size() < 132 || info.size() > maxSize ||
+                !input.open(QIODevice::ReadOnly)) return {before, tr("The ICC file could not be read")};
+            const auto data = input.read(maxSize + 1);
+            if (data.size() > maxSize || data.mid(12, 8) != "mntrRGB " ||
+                !QColorSpace::fromIccProfile(data).isValid())
+                return {before, tr("Choose a valid RGB display ICC profile")};
+            const auto hash = QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex().left(12);
+            QString safeName = profileName(info).left(55);
+            safeName.replace(QRegularExpression("[^A-Za-z0-9 _-]"), "_");
+            const auto directory = profileDirectory();
+            if (!QDir().mkpath(directory)) return {before, tr("Could not save the selected ICC profile")};
+            icc = directory + "/" + safeName + "-" + hash + ".icc";
+            if (info.canonicalFilePath() != icc) {
+                QSaveFile copy(icc);
+                if (!copy.open(QIODevice::WriteOnly) || copy.write(data) != data.size() || !copy.commit())
+                    return {before, tr("Could not save the selected ICC profile")};
+            }
+            source = "ICC";
+            arguments << prefix + "iccprofile." + icc;
+        } else {
+            source = value;
+        }
+        arguments << prefix + "colorProfileSource." + source;
+    }
+
+    const auto written = doctor(arguments);
+    const auto after = readPanel();
+    if (written && after.connector == before.connector && after.hdr == hdr &&
+        (operation == Operation::Hdr || after.source == source) &&
+        (operation != Operation::Icc || after.icc == icc)) {
+        return {after, operation == Operation::Hdr ? tr("HDR confirmed by KDE") : tr("Colour profile confirmed by KDE")};
+    }
+    if (operation != Operation::Hdr && after.connector == before.connector && after.hdr == before.hdr &&
+        (after.source == source || after.source == before.source) && (after.icc == icc || after.icc == before.icc)) {
+        QStringList rollback{prefix + "colorProfileSource." + before.source};
+        if (operation == Operation::Icc && after.icc != before.icc) rollback << prefix + "iccprofile." + before.icc;
+        if (after != before) doctor(rollback);
+    }
+    return {readPanel(), tr("KDE did not confirm the requested setting")};
+}
