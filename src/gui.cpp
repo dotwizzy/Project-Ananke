@@ -123,7 +123,7 @@ int main(int argc,char** argv) {
     if (fansPreview) window->setProperty("currentPage", 2);
     if (radeonPreview) {
         window->setProperty("currentPage", 6);
-        if (auto* radeon = window->findChild<QObject*>("radeonPage")) radeon->setProperty("section", 1);
+        window->setProperty("radeonSection", 1);
     }
     return app.exec();
 }

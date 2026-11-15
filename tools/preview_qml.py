@@ -434,8 +434,9 @@ def capture_frame():
         app.quit()
         return
     page, light, section = frames[index]
-    window.findChild(QObject, "radeonPage").setProperty("section", section if page == 6 else 0)
-    window.findChild(QObject, "fansPage").setProperty("chartMode", section if page == 2 else 0)
+    # Pages are created on demand: their tabs are kept on the window.
+    window.setProperty("radeonSection", section if page == 6 else 0)
+    window.setProperty("fansChartMode", section if page == 2 else 0)
     window.setProperty("currentPage", page)
     window.setProperty("lightTheme", light)
     index += 1

@@ -1,6 +1,6 @@
 Name:           ananke-linux
 Version:        0.1.0
-Release:        36%{?dist}
+Release:        37%{?dist}
 Summary:        Ananke Linux diagnostic preview for Lenovo Legion
 # Private local package. No public redistribution license has been selected.
 License:        LicenseRef-Proprietary
@@ -71,6 +71,10 @@ ctest --test-dir %{_vpath_builddir} --output-on-failure
 %{_datadir}/polkit-1/actions/io.github.dotwizzy.ananke-linux.policy
 
 %changelog
+* Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-37
+- Create each page only while it is on screen and none while the window is
+  in the tray, keeping the Fans chart tab and the Radeon section.
+
 * Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-36
 - Show the RTX temperature and power from nvidia-smi on the Overview, quick
   panel, overlay and fan chart, only when reading cannot keep it awake.

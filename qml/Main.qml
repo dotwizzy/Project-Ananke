@@ -12,6 +12,9 @@ ApplicationWindow {
  property bool showAtStartup: true
  visible: showAtStartup; title: "Project Ananke · Linux"
  property int currentPage: 0
+ // Pages are loaded only while shown; the choices worth keeping live here.
+ property int fansChartMode: 0
+ property int radeonSection: 0
  property bool closeAfterDisplayPreview: false
  property bool exiting: false
  function showMain() {
@@ -220,15 +223,18 @@ ApplicationWindow {
  }
  component FirmwareMeter: Meter {
   id: firmwareMeter
+  // The Performance page that owns the draft; it lives in a Loader, so it
+  // is handed in rather than looked up by id.
+  property var page: null
   property string limitId: ""
   property real demoValue: 0
   property real demoMin: 0
   property real demoMax: 1
   property string unit: "W"
   readonly property var limits: window.firmwareLimit(limitId)
-  readonly property bool editable: performancePage.canEdit && limits && limits.current !== null
-  readonly property real shown: editable && performancePage.draft[limitId] !== undefined
-                               ? performancePage.draft[limitId] : limits ? limits.current ?? 0 : 0
+  readonly property bool editable: !!page && page.canEdit && limits && limits.current !== null
+  readonly property real shown: editable && page.draft[limitId] !== undefined
+                               ? page.draft[limitId] : limits ? limits.current ?? 0 : 0
   showBar: !editable
   value: window.isDemo ? demoValue + " " + unit : limits && limits.current !== null ? shown + " " + limits.unit : "—"
   low: window.isDemo ? demoMin + " " + unit : limits ? limits.minimum + " " + limits.unit + " · step " + limits.step : "Range unavailable"
@@ -245,7 +251,7 @@ ApplicationWindow {
    snapMode: Slider.SnapAlways
    value: firmwareMeter.shown
    Accessible.name: firmwareMeter.heading
-   onMoved: performancePage.stage(firmwareMeter.limitId, Math.round(value))
+   onMoved: firmwareMeter.page.stage(firmwareMeter.limitId, Math.round(value))
   }
  }
  readonly property string pending: "Not yet available in Ananke Linux"
@@ -898,7 +904,13 @@ ApplicationWindow {
    Txt { x: 36; y: 28; height: 42; text: window.pages[window.currentPage]; visible: window.currentPage!==0; font.pixelSize: 32 }
    Small { anchors.bottom: parent.bottom; anchors.bottomMargin: 5; x: 36; width: parent.width-72; horizontalAlignment: Text.AlignRight; font.pixelSize: 10; text: window.isDemo ? "DEMO · simulated values" : "Ananke Linux · preview" }
 
-   Item { visible: window.currentPage===0; anchors.fill: parent
+   Loader {
+    // Each page exists only while it is on screen: hidden pages and
+    // the window in the tray hold no QML objects or canvases.
+    anchors.fill: parent
+    active: window.visible && window.currentPage === 0
+    sourceComponent: Component {
+   Item { anchors.fill: parent
     Small { x: 36; y: 32; font.pixelSize: 16; text: window.powerLabel+" · "+window.battery+"%" }
     Txt { x: 36; y: 65; width: panel.iw*0.6; height: 100; font.pixelSize: 72; color: window.accent; text: window.profileName }
     Row { x: parent.width-352; y: 105; spacing: 12
@@ -935,9 +947,14 @@ ApplicationWindow {
      Setting { width: parent.width; heading: "Battery"; detail: window.powerLabel+" · "+window.battery+"% · "+window.batteryDetail; destination: 4 }
     }
    }
+    }
+   }
+   Loader {
+    anchors.fill: parent
+    active: window.visible && window.currentPage === 1
+    sourceComponent: Component {
    Item {
     id: performancePage
-    visible: window.currentPage === 1
     anchors.fill: parent
     readonly property bool onMains: window.reading("Alimentazione esterna") === "online"
     readonly property bool canEdit: !window.isDemo && window.snapshotData.profile === "custom" && onMains
@@ -1016,9 +1033,9 @@ ApplicationWindow {
     Card { x: 36; y: 168; width: panel.cw; height: panel.height-264; heading: "CPU"
      Small { x: parent.width-170; y: 24; text: "Ryzen 7 260" }
      Column { x: 24; y: 66; width: parent.width-48; spacing: 14
-      FirmwareMeter { width: parent.width; heading: "Sustained power"; limitId: "ppt_pl1_spl"; demoValue: 65; demoMin: 40; demoMax: 90 }
-      FirmwareMeter { width: parent.width; heading: "Short boost"; limitId: "ppt_pl2_sppt"; demoValue: 85; demoMin: 45; demoMax: 100 }
-      FirmwareMeter { width: parent.width; heading: "Temperature limit"; limitId: "cpu_temp"; demoValue: 100; demoMin: 85; demoMax: 100; unit: "°C" }
+      FirmwareMeter { page: performancePage; width: parent.width; heading: "Sustained power"; limitId: "ppt_pl1_spl"; demoValue: 65; demoMin: 40; demoMax: 90 }
+      FirmwareMeter { page: performancePage; width: parent.width; heading: "Short boost"; limitId: "ppt_pl2_sppt"; demoValue: 85; demoMin: 45; demoMax: 100 }
+      FirmwareMeter { page: performancePage; width: parent.width; heading: "Temperature limit"; limitId: "cpu_temp"; demoValue: 100; demoMin: 85; demoMax: 100; unit: "°C" }
      }
     }
     Card { x: 48+panel.cw; y: 168; width: panel.cw; height: panel.height-264; heading: "GPU"
@@ -1029,7 +1046,7 @@ ApplicationWindow {
      Txt { x: 24; y: 184; text: "Dynamic boost (PPAB)" }
      Small { x: 24; y: 224; visible: !window.isDemo; text: window.reading("gpu_nv_ppab") === "—" ? "Unavailable" : window.reading("gpu_nv_ppab") + " W" }
      Options { x: 24; y: 212; visible: window.isDemo; items: ["Off","10 W","15 W"]; selected: window.isDemo ? 2 : -1 }
-     FirmwareMeter { x: 24; y: 270; width: parent.width-48; heading: "Temperature limit"; limitId: "gpu_temp"; unit: "°C"; demoValue: 87; demoMin: 75; demoMax: 87 }
+     FirmwareMeter { page: performancePage; x: 24; y: 270; width: parent.width-48; heading: "Temperature limit"; limitId: "gpu_temp"; unit: "°C"; demoValue: 87; demoMin: 75; demoMax: 87 }
     }
     Small {
      x: 36; y: parent.height-72; width: panel.iw-420; height: 48; wrapMode: Text.WordWrap
@@ -1051,11 +1068,17 @@ ApplicationWindow {
      onClicked: performanceControl.apply(performancePage.expected, performancePage.draft)
     }
    }
+    }
+   }
+   Loader {
+    anchors.fill: parent
+    active: window.visible && window.currentPage === 2
+    sourceComponent: Component {
    Item {
     id: fansPage
     objectName: "fansPage"
-    visible: window.currentPage===2; anchors.fill: parent
-    property int chartMode: 0
+    property int chartMode: window.fansChartMode
+    onChartModeChanged: window.fansChartMode = chartMode
     function targetText(id) {
      const value = window.reading("lenovo_wmi_other / fan" + id + "_target", "")
      return window.isDemo || value === "0" ? "Automatic" : value ? "Target " + value + " rpm" : ""
@@ -1181,10 +1204,15 @@ ApplicationWindow {
      Small { width: parent.width; wrapMode: Text.WordWrap; text: performanceControl.status; visible: text.length > 0 }
     }
    }
+    }
+   }
 
+   Loader {
+    anchors.fill: parent
+    active: window.visible && window.currentPage === 3
+    sourceComponent: Component {
    Item {
     id: keyboardPage
-    visible: window.currentPage === 3
     anchors.fill: parent
     property int effect: window.isDemo ? 2 : -1
     property int speed: 1
@@ -1484,7 +1512,13 @@ ApplicationWindow {
      Small { width: parent.width; text: spectrum.status || inputControls.status; visible: text.length > 0 }
     }
    }
-Item { visible: window.currentPage===4; anchors.fill: parent
+    }
+   }
+Loader {
+ anchors.fill: parent
+ active: window.visible && window.currentPage === 4
+ sourceComponent: Component {
+Item { anchors.fill: parent
 Card { x: 36; y: 92; width: panel.cw; height: 296; heading: "Graphics mode"
 Options { x: 24; y: 64; items: ["Hybrid","iGPU only","Auto"] }
 Small { x: 24; y: 113; width: parent.width-48; text: "Firmware mode is configured in UEFI" }
@@ -1723,7 +1757,13 @@ Column {
 }
 }
 }
-Item { visible: window.currentPage===5; anchors.fill: parent
+ }
+}
+Loader {
+ anchors.fill: parent
+ active: window.visible && window.currentPage === 5
+ sourceComponent: Component {
+Item { anchors.fill: parent
 Card { x: 36; y: 92; width: panel.cw; height: 306; heading: "Colour"
  id: colourCard
  readonly property string source: window.isDemo ? "sRGB" : hdrControl.colourSource
@@ -2017,12 +2057,18 @@ Card { x: 48+panel.cw; y: 92; width: panel.cw; height: panel.height-120; heading
 
 }
 }
+ }
+}
+Loader {
+ anchors.fill: parent
+ active: window.visible && window.currentPage === 6
+ sourceComponent: Component {
 Item {
  id: radeonPage
  objectName: "radeonPage"
- visible: window.currentPage === 6
  anchors.fill: parent
- property int section: 0
+ property int section: window.radeonSection
+ onSectionChanged: window.radeonSection = section
  readonly property string unavailable: "Unavailable on Fedora"
  // Linux equivalents of Adrenalin features, as documented Steam launch
  // options; features without one say so instead of showing a dead switch.
@@ -2358,7 +2404,13 @@ Item {
   }
  }
 }
-Item { visible: window.currentPage===7; anchors.fill: parent
+ }
+}
+Loader {
+ anchors.fill: parent
+ active: window.visible && window.currentPage === 7
+ sourceComponent: Component {
+Item { anchors.fill: parent
 Card { x: 36; y: 92; width: panel.cw; height: 208; heading: "Linux power mode"
 Row {
  x: 24; y: 62; width: parent.width-48; spacing: 8
@@ -2471,8 +2523,13 @@ Setting {
 }
 }
 }
+ }
+}
+Loader {
+ anchors.fill: parent
+ active: window.visible && window.currentPage === 8
+ sourceComponent: Component {
 Item {
- visible: window.currentPage === 8
  anchors.fill: parent
  Card {
   x: 36; y: 92; width: panel.cw; height: panel.height-120; heading: "Starts with Linux"
@@ -2561,6 +2618,8 @@ Item {
     }
    }
   }
+ }
+}
  }
 }
   }

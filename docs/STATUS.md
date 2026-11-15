@@ -1200,3 +1200,23 @@ cablate alla RTX.
 Separato e non dimostrato: all'avvio NVRM registra NV_ERR_INVALID_DATA
 (0x25) da PlatformRequestHandler (temperatura e modalità di potenza da
 SBIOS), lo stesso visto sul Lenovo LOQ in #1489.
+
+## Pagine caricate su richiesta — release 37
+
+Le nove pagine erano tutte istanziate all'avvio e restavano in memoria
+anche nel tray. Ora ognuna è in un Loader attivo solo con la finestra
+visibile e la pagina corrente; scheda del grafico Fans e sezione Radeon
+sono proprietà della finestra (fansChartMode, radeonSection), quindi
+sopravvivono al cambio pagina. Le bozze di Performance e l'effetto tastiera
+in preparazione si azzerano uscendo dalla pagina. FirmwareMeter riceve la
+pagina Performance come proprietà invece che per id; gui.cpp e
+preview_qml.py impostano le schede tramite la finestra.
+
+Misura sul desktop reale (avvio --tray, poi Activate via D-Bus):
+memoria propria (RssAnon) 47 → 36 MB nel tray, 80 → 60 MB a finestra
+aperta; totale 197 → 184 e 249 → 227 MB. Circa 150 MB sono librerie
+mappate da file (Qt, driver grafico), condivise e non toccate.
+
+Verifica: 13/13 CTest, 22 test Python, avvio offscreen senza errori QML
+in otto modalità, 160 riferimenti QML→C++ presenti, preview_qml.py su
+tutte le pagine e schede in demo e live con 0 errori.
