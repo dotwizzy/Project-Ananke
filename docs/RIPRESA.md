@@ -605,3 +605,9 @@ Ricostruire dai parametri .nsx in ~/.local/share/Ananke Linux/factory/audio:
   "makeup","compression-mode":"Downward","compressor-enable"; top-level
   "compressor-mode":"Modern" (enum come etichette stringa).
 - Verificare con la misura digitale su null sink (vedi STATUS) prima del rilascio.
+
+Fatto (pezzo autonomo): `src/nahimic_profiles.cpp` genera equalizer#1 e
+multiband_compressor#0 per Music/Movie/Gaming/Calls, test `nahimic_profiles`
+(13/13 CTest). Non ancora collegato ad AudioControl né alla UI; nessun RPM.
+Resta: catena in AudioControl con migrazione, Picker UI, misura su null sink,
+RPM 31.
