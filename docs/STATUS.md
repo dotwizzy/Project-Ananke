@@ -1080,6 +1080,8 @@ Intel Coffeelake"; nessuna piattaforma AMD dichiarata. Il pannello è
 sull'iGPU AMD (modalità ibrida), il root port ha risorse D0/D3hot. Forzare
 0x02 sarebbe fuori dalle configurazioni documentate: non fatto. Nessun
 attributo firmware Lenovo per spegnere la dGPU (solo gpu_nv_* di potenza).
+**Conclusione superata:** la piattaforma è supportata; la causa è un bug del
+kernel 7.3 con nvidia-open. Vedi "RTX runtime D3: causa reale" più avanti.
 
 Ibernazione: non predisposta per scelta. Solo zram (30,6 GB) come swap,
 nessuno swap su disco; richiederebbe file di swap ≥ RAM su btrfs, parametri
@@ -1158,6 +1160,43 @@ Misura offscreen sull'Overview, 45 s, CPU inclusi i processi figli:
 release 35 0,53 % e 5,2 risvegli/s; release 36 0,82 % e 2,7 risvegli/s
 (+0,3 % = nvidia-smi). Nel tray resta solo il fallback dei profili.
 
-Aperto: RTX mai in D3 (runtime_suspended_time 0, circa 6 W a riposo);
+Aperto: RTX mai in D3 (runtime_suspended_time 0, circa 6 W a riposo;
+causa nella sezione seguente);
 tutte le pagine istanziate (circa 256 MB RSS reali); ThermalGuard e
 validateCurve non usati; servizi root residenti dopo l'attivazione.
+
+## RTX runtime D3: causa reale — 15 novembre 2026
+
+La RTX 5060 non va mai in D3 (runtime_suspended_time 0, nvidia-smi 6,07 W a
+riposo con lo 0 % di carico). La causa non è la piattaforma.
+
+Piattaforma verificata: root port 00:01.1 (\_SB.PCI0.GPP0) con risorsa PG00
+in _PR0/_PR2/_PR3; SSDT4 (LENOVO CB-01) contiene il JT _DSM completo
+(JT_FUNC_CAPS, JT_FUNC_POWERCONTROL, GC6I/GC6O), NVOP, NBCI, GPS, NVPCF e
+_DSD HotPlugSupportInD3 sotto PEGP. power/control è auto su root port e GPU.
+
+Causa: da Linux 7.3 i kthread partono in un root nullfs (commit
+32750c77e811). Il kthread nv-probe di nvidia-open apre
+/sys/bus/pci/devices/<bdf>/config con filp_open, ottiene ENOENT e il driver
+disattiva l'RTD3 senza errori nel log: "Disabled by default" con il valore
+predefinito 3, "Not supported" con 2. Segnalato per 620.70.06 su 7.3.4, cioè
+questa combinazione; con lo stesso driver su 7.2.x funziona.
+NVIDIA/open-gpu-kernel-modules#1507, bug interno NVIDIA 7039712, correzione
+proposta nella PR #1512.
+
+Prova eseguita: /etc/modprobe.d/nvidia-rtd3.conf con
+`options nvidia NVreg_DynamicPowerManagement=0x02` (il modulo non è
+nell'initramfs, nessun dracut). Dopo il riavvio il driver legge 2 e riporta
+"Not supported", come previsto dal bug. Il file resta: con il driver
+corretto forzerà la modalità fine. Per annullare: rimuoverlo e riavviare.
+
+Decisione dell'utente: aspettare il driver corretto da RPM Fusion, senza
+kernel 7.2.11 (installato) né servizio di ricollegamento del driver
+all'avvio. All'aggiornamento di akmod-nvidia o kernel-cachyos controllare
+"Enabled (fine-grained)" e che runtime_suspended_time cresca; poi provare
+sospensione/ripresa e collegamento a caldo su HDMI-A-1 e DP-6, entrambe
+cablate alla RTX.
+
+Separato e non dimostrato: all'avvio NVRM registra NV_ERR_INVALID_DATA
+(0x25) da PlatformRequestHandler (temperatura e modalità di potenza da
+SBIOS), lo stesso visto sul Lenovo LOQ in #1489.
