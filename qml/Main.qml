@@ -159,7 +159,7 @@ ApplicationWindow {
   return Number(rate).toLocaleString(Qt.locale(), 'f', Number.isInteger(rate) ? 0 : 2)
  }
  readonly property var pages: ["Overview","Performance","Fans","Keyboard","Display & battery","Colour & sound","Radeon","System","Apps"]
- readonly property var notes: [profileName+" · "+cpu+"° · "+fan+" rpm","Profiles and power limits","RPM, temperatures, cleaning","Lighting slots and locks","Refresh rate, graphics, charge","Calibration, HDR, equaliser","Adrenalin: games, screen, quality","Power mode, automation, disks","Startup and GPU apps"]
+ readonly property var notes: [profileName+" · "+cpu+"° · "+fan+" rpm","Profiles and power limits","RPM, temperatures, cleaning","Lighting slots and locks","Refresh rate, graphics, charge","Calibration, HDR, equaliser","Game launch options, screen","Power mode, automation, disks","Startup and GPU apps"]
  readonly property var symbols: ["home","bolt","fan","keyboard","monitor","sound","gpu","chip","list"]
  readonly property var iconBg: ["#512c08","#403700","#003d38","#4c234d","#512b0d","#003e4f","#5a202b","#13365e","#153f18"]
  readonly property var iconInk: ["#ffca9e","#e1d57e","#63dfcf","#e6b6e5","#edbc98","#8edaf3","#f4b9c3","#b5cef6","#a6d99e"]
@@ -1987,6 +1987,33 @@ Item {
  anchors.fill: parent
  property int section: 0
  readonly property string unavailable: "Unavailable on Fedora"
+ // Linux equivalents of Adrenalin features, as documented Steam launch
+ // options; features without one say so instead of showing a dead switch.
+ readonly property var launchDetails: ({
+  "rsr": "gamescope · FSR 1",
+  "antilag": "Mesa Anti-Lag layer",
+  "sharpen": "vkBasalt · CAS",
+  "fps": "MangoHud frame limit",
+  "vsync": "Mesa Vulkan present mode",
+  "vsr": "gamescope · downscale",
+  "gpuscale": "gamescope · fit, fill, stretch",
+  "integer": "gamescope · whole pixels",
+  "smaa": "vkBasalt · SMAA",
+  "anisotropy": "Mesa RADV · RADV_TEX_ANISO",
+  "fxaa": "vkBasalt · FXAA"
+ })
+ component LaunchRow: Setting {
+  property string option: ""
+  width: parent ? parent.width : 0; height: 56; raised: true; trailing: ""
+  reserve: option ? 116 : 0
+  detail: option ? radeonPage.launchDetails[option] : "No Linux equivalent · Windows driver only"
+  Chip {
+   visible: parent.option !== ""
+   anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
+   text: "Option"; available: true
+   onClicked: steamGraphics.openFor(parent.option)
+  }
+ }
  readonly property int abm: window.isDemo ? 0 : hdrControl.backlightModulation
  readonly property var abmLabels: ["Off", "Level 1", "Level 2", "Level 3", "Level 4"]
  readonly property string vrr: window.isDemo ? "incapable" : hdrControl.vrrPolicy
@@ -2029,21 +2056,19 @@ Item {
   anchors.fill: parent
   visible: radeonPage.section === 0
   Card {
-   x: 36; y: 92; width: panel.cw; height: 474; heading: "Features"
+   x: 36; y: 92; width: panel.cw; height: 416; heading: "Features"
    Column {
     x: 12; y: 58; width: parent.width-24; spacing: 2
     Repeater {
-     model: ["Fluid Motion Frames", "Super Resolution", "Anti-Lag", "Chill", "Boost", "Image Sharpening", "Frame rate target"]
-     ToggleRow {
-      required property string modelData
-      width: parent.width; height: 56; raised: true; heading: modelData; detail: radeonPage.unavailable
-     }
+     model: [["Fluid Motion Frames", ""], ["Super Resolution", "rsr"], ["Anti-Lag", "antilag"], ["Chill", ""],
+             ["Boost", ""], ["Image Sharpening", "sharpen"]]
+     LaunchRow { required property var modelData; heading: modelData[0]; option: modelData[1] }
     }
    }
   }
   Card {
    id: shaderCard
-   x: 36; y: 578; width: panel.cw; height: 60; heading: "Shader cache"
+   x: 36; y: 520; width: panel.cw; height: 60; heading: "Shader cache"
    onVisibleChanged: if (visible) systemHealth.refreshShaderCache()
    Component.onCompleted: if (visible) systemHealth.refreshShaderCache()
    Small {
@@ -2072,31 +2097,28 @@ Item {
    }
   }
   Card {
-   x: 36; y: 650; width: panel.cw; height: parent.height-y-28
+   x: 36; y: 592; width: panel.cw; height: parent.height-y-28
    Small {
     x: 18; y: 12; width: parent.width-36; wrapMode: Text.WordWrap
-    text: "These Adrenalin settings require the Windows AMD driver. On Fedora, graphics settings are managed by the game and its Linux graphics stack."
+    text: "Adrenalin settings live in the Windows AMD driver. Each one here shows its documented Linux launch option, or says there is none."
    }
   }
   Card {
-   x: 48+panel.cw; y: 92; width: panel.cw; height: 654; heading: "Settings"
-   RadeonChoices { x: 24; y: 58; width: parent.width-48; label: "Profile"; names: ["Custom", "HYPR-RX", "HYPR-RX Eco"] }
-   Meter { x: 24; y: 145; width: parent.width-48; heading: "Image Sharpening" }
-   Meter { x: 24; y: 223; width: parent.width-48; heading: "Super Resolution sharpness" }
-   Meter { x: 24; y: 301; width: (parent.width-64)/2; heading: "Chill lowest" }
-   Meter { x: 40+(parent.width-64)/2; y: 301; width: (parent.width-64)/2; heading: "Chill highest" }
-   Setting {
-    x: 12; y: 375; width: parent.width-24; height: 72; heading: "Frame rate target"
-    detail: desktop.mangoHudAvailable ? "MangoHud · Steam (RPM)" : "MangoHud unavailable"
-    trailing: ""
-    Chip {
-     anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
-     text: "Set FPS"; available: desktop.mangoHudAvailable
-     onClicked: steamGraphics.openFor("fps")
-    }
+   x: 48+panel.cw; y: 92; width: panel.cw; height: 324; heading: "Frame pacing"
+   Column {
+    x: 12; y: 58; width: parent.width-24; spacing: 2
+    LaunchRow { heading: "Vertical sync"; option: "vsync" }
+    LaunchRow { heading: "Frame rate target"; option: "fps" }
+    LaunchRow { heading: "HYPR-RX profile"; option: "" }
+    LaunchRow { heading: "Chill range and Boost resolution"; option: "" }
    }
-   RadeonChoices { x: 24; y: 460; width: parent.width-48; label: "Boost lowest resolution"; names: ["50%", "67%", "84%"] }
-   RadeonChoices { x: 24; y: 536; width: parent.width-48; label: "Vertical sync"; names: ["Always off", "Off unless app", "On unless app", "Always on"]; columns: 3 }
+  }
+  Card {
+   x: 48+panel.cw; y: 428; width: panel.cw; height: 318; heading: "How launch options work"
+   Small {
+    x: 24; y: 58; width: parent.width-48; wrapMode: Text.WordWrap
+    text: "Each option is a documented Linux setting for one game: open it, copy the line and paste it in Steam → game Properties → Launch options. Several can be combined before %command%; gamescope lines wrap the game, so keep one gamescope per game. Mesa options (RADV, Anti-Lag, vertical sync) act when the game runs on the Radeon GPU; gamescope, MangoHud and vkBasalt work on either GPU."
+   }
   }
  }
 
@@ -2129,15 +2151,12 @@ Item {
   Card {
    x: 36; y: 254; width: panel.cw; height: parent.height-282; heading: "Colour"
    Column {
-    x: 24; y: 66; width: parent.width-48
-    Repeater {
-     model: ["Temperature", "Saturation", "Contrast", "Colour brightness", "Hue"]
-     Meter { required property string modelData; width: parent.width; height: 70; heading: modelData }
+    x: 12; y: 58; width: parent.width-24; spacing: 2
+    Setting {
+     width: parent.width; height: 56; raised: true; heading: "Colour profiles"
+     detail: "Factory calibration and HDR · Colour & sound"; destination: 5
     }
-   }
-   Chip {
-    x: 24; y: 418; text: "Colour profiles"; available: true
-    onClicked: window.currentPage = 5
+    LaunchRow { heading: "Temperature, saturation, contrast, hue"; option: "" }
    }
   }
   Card {
@@ -2145,15 +2164,14 @@ Item {
    Column {
     x: 12; y: 60; width: parent.width-24; spacing: 2
     Repeater {
-     model: ["Virtual Super Resolution", "GPU scaling", "Integer scaling"]
-     ToggleRow { required property string modelData; width: parent.width; raised: true; height: 56; heading: modelData; detail: radeonPage.unavailable }
+     model: [["Virtual Super Resolution", "vsr"], ["GPU scaling", "gpuscale"], ["Integer scaling", "integer"]]
+     LaunchRow { required property var modelData; heading: modelData[0]; option: modelData[1] }
     }
     Setting { width: parent.width; height: 56; raised: true; heading: "Adaptive sync (VRR)"; detail: radeonPage.vrrLabel; trailing: "" }
    }
-   RadeonChoices { x: 24; y: 302; width: parent.width-48; label: "Scaling mode"; names: ["Keep aspect", "Full panel", "Centred"] }
-   ToggleRow { x: 12; y: 374; width: parent.width-24; raised: true; height: 56; heading: "Video Super Resolution"; detail: radeonPage.unavailable }
+   LaunchRow { x: 12; y: 302; width: parent.width-24; heading: "Video Super Resolution"; option: "" }
    Setting {
-    x: 12; y: 427; width: parent.width-24; height: 62; raised: true; heading: "Refresh rate"
+    x: 12; y: 360; width: parent.width-24; height: 62; raised: true; heading: "Refresh rate"
     detail: window.panelResolution ? window.panelResolution + " · " + window.panelRefresh : "Internal panel unavailable"
     destination: 4
    }
@@ -2165,29 +2183,22 @@ Item {
   anchors.fill: parent
   visible: radeonPage.section === 2
   Card {
-   x: 36; y: 92; width: panel.cw; height: 416; heading: "Anti-aliasing"
-   RadeonChoices { x: 24; y: 58; width: parent.width-48; label: "Mode"; names: ["Use app", "Enhance app", "Override app"] }
-   RadeonChoices { x: 24; y: 140; width: parent.width-48; label: "Method"; names: ["Multisampling", "Adaptive", "Supersampling"] }
-   RadeonChoices { x: 24; y: 222; width: parent.width-48; label: "Level"; names: ["2×", "2× EQ", "4×", "4× EQ", "8×", "8× EQ"]; columns: 4 }
-   ToggleRow { x: 12; y: 344; width: parent.width-24; raised: true; height: 60; heading: "Morphological AA"; detail: radeonPage.unavailable }
-  }
-  Card {
-   x: 36; y: 520; width: panel.cw; height: 184; heading: "Surfaces and OpenGL"
-   ToggleRow { x: 12; y: 58; width: parent.width-24; raised: true; height: 56; heading: "Surface format optimization"; detail: radeonPage.unavailable }
-   ToggleRow { x: 12; y: 116; width: parent.width-24; raised: true; height: 56; heading: "OpenGL triple buffering"; detail: radeonPage.unavailable }
-  }
-  Card {
-   x: 48+panel.cw; y: 92; width: panel.cw; height: 288; heading: "Texture filtering"
-   Setting {
-    x: 12; y: 56; width: parent.width-24; height: 60; heading: "Anisotropic filtering"
-    detail: "Mesa RADV · per Steam game"; trailing: ""
-    Chip {
-     anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
-     text: "Set level"
-     available: window.isDemo || window.reading("Radeon runtime power", "") !== ""
-     onClicked: steamGraphics.openFor("anisotropy")
-    }
+   x: 36; y: 92; width: panel.cw; height: 252; heading: "Anti-aliasing"
+   Column {
+    x: 12; y: 58; width: parent.width-24; spacing: 2
+    LaunchRow { heading: "Morphological AA"; option: "smaa" }
+    LaunchRow { heading: "Fast approximate AA"; option: "fxaa" }
+    LaunchRow { heading: "Multisampling override"; option: "" }
    }
+  }
+  Card {
+   x: 36; y: 356; width: panel.cw; height: 184; heading: "Surfaces and OpenGL"
+   LaunchRow { x: 12; y: 58; width: parent.width-24; heading: "Surface format optimization"; option: "" }
+   LaunchRow { x: 12; y: 116; width: parent.width-24; heading: "OpenGL triple buffering"; option: "" }
+  }
+  Card {
+   x: 48+panel.cw; y: 92; width: panel.cw; height: 212; heading: "Texture filtering"
+   LaunchRow { x: 12; y: 56; width: parent.width-24; height: 60; heading: "Anisotropic filtering"; option: "anisotropy" }
    Txt { x: 24; y: 128; text: "Level" }
    Options {
     x: 24; y: 154; width: parent.width-48
@@ -2196,19 +2207,10 @@ Item {
     buttonWidth: (width-3*spacing)/4
     onChosen: index => steamGraphics.openFor("anisotropy", index)
    }
-   RadeonChoices { x: 24; y: 206; width: parent.width-48; label: "Quality"; names: ["High", "Standard", "Performance"] }
   }
   Card {
-   x: 48+panel.cw; y: 392; width: panel.cw; height: 262; heading: "Tessellation"
-   RadeonChoices { x: 24; y: 58; width: parent.width-48; label: "Mode"; names: ["AMD optimised", "Use app", "Override app"] }
-   RadeonChoices { x: 24; y: 140; width: parent.width-48; label: "Highest level"; names: ["Off", "2×", "4×", "6×", "8×", "16×", "32×", "64×"]; columns: 4 }
-  }
-  Card {
-   x: 48+panel.cw; y: 666; width: panel.cw; height: parent.height-y-28
-   Small {
-    x: 16; y: 10; width: parent.width-32; wrapMode: Text.WordWrap
-    text: "Set anti-aliasing, texture filtering and tessellation in each game. Fedora has no common desktop control for these Adrenalin overrides."
-   }
+   x: 48+panel.cw; y: 316; width: panel.cw; height: 124; heading: "Tessellation"
+   LaunchRow { x: 12; y: 58; width: parent.width-24; heading: "Tessellation override"; option: "" }
   }
  }
  Dialog {
@@ -2216,14 +2218,44 @@ Item {
   objectName: "steamGraphicsDialog"
   modal: true
   anchors.centerIn: Overlay.overlay
-  width: Math.min(540, window.width-40)
+  width: Math.min(560, window.width-40)
   property string option: ""
   readonly property bool fps: option === "fps"
-  title: fps ? "Frame rate target" : "Anisotropic filtering"
+  readonly property bool aniso: option === "anisotropy"
+  readonly property int panelW: window.panelMode.width || 2560
+  readonly property int panelH: window.panelMode.height || 1600
+  function size(scale) { return "-w " + Math.round(panelW*scale) + " -h " + Math.round(panelH*scale) + " -W " + panelW + " -H " + panelH }
+  readonly property var entries: ({
+   "fps": ["Frame rate target", "Limit FPS in a Steam game using MangoHud."],
+   "anisotropy": ["Anisotropic filtering", "Force anisotropic filtering in a Vulkan game rendered by AMD Mesa RADV."],
+   "rsr": ["Super Resolution", "The game renders at 75% and gamescope upscales it to the panel with AMD FidelityFX Super Resolution 1.0.",
+           "gamescope " + size(0.75) + " -F fsr -- %command%"],
+   "antilag": ["Anti-Lag", "Enables Mesa's open-source VK_AMD_anti_lag layer. It acts only in Vulkan games that use AMD Anti-Lag (for example through vkd3d-proton) and only on the Radeon GPU.",
+               "ENABLE_LAYER_MESA_ANTI_LAG=1 %command%"],
+   "sharpen": ["Image Sharpening", "Contrast Adaptive Sharpening through vkBasalt. Needs the vkBasalt package and \"effects = cas\" in ~/.config/vkBasalt/vkBasalt.conf (strength: casSharpness).",
+               "ENABLE_VKBASALT=1 %command%"],
+   "vsr": ["Virtual Super Resolution", "The game renders at 150% of the panel and gamescope scales it down.",
+           "gamescope " + size(1.5) + " -- %command%"],
+   "gpuscale": ["GPU scaling", "The game keeps its own resolution (here 75%) and gamescope scales it on the GPU, keeping the aspect ratio.",
+                "gamescope " + size(0.75) + " -S {v} -- %command%",
+                [["Keep aspect (fit)", "fit"], ["Fill and crop (fill)", "fill"], ["Full panel (stretch)", "stretch"]]],
+   "integer": ["Integer scaling", "The game renders at half the panel and gamescope scales it by whole pixels.",
+               "gamescope " + size(0.5) + " -S integer -F nearest -- %command%"],
+   "vsync": ["Vertical sync", "Mesa's Vulkan present mode for this game, from Mesa's documented MESA_VK_WSI_PRESENT_MODE values.",
+             "MESA_VK_WSI_PRESENT_MODE={v} %command%",
+             [["Always off (immediate)", "immediate"], ["Always on (fifo)", "fifo"], ["Adaptive (relaxed)", "relaxed"], ["Mailbox", "mailbox"]]],
+   "fxaa": ["Fast approximate AA", "Fast Approximate Anti-Aliasing through vkBasalt. Needs the vkBasalt package and \"effects = fxaa\" in ~/.config/vkBasalt/vkBasalt.conf.",
+            "ENABLE_VKBASALT=1 %command%"],
+   "smaa": ["Morphological AA", "Enhanced Subpixel Morphological Anti-Aliasing through vkBasalt. Needs the vkBasalt package and \"effects = smaa\" in ~/.config/vkBasalt/vkBasalt.conf.",
+            "ENABLE_VKBASALT=1 %command%"]
+  })
+  readonly property var entry: entries[option] || ["", "", ""]
+  title: entry[0]
   standardButtons: Dialog.Close
   function openFor(value, level = -1) {
    option = value
    if (level >= 0) filterLevel.currentIndex = level
+   choice.currentIndex = 0
    copyOption.text = "Copy"
    open()
   }
@@ -2231,8 +2263,7 @@ Item {
    spacing: 12
    Small {
     Layout.fillWidth: true; wrapMode: Text.WordWrap
-    text: steamGraphics.fps ? "Limit FPS in a Steam game using MangoHud."
-         : "Force anisotropic filtering in a Vulkan game rendered by AMD Mesa RADV."
+    text: steamGraphics.entry[1]
    }
    SpinBox {
     id: fpsValue
@@ -2243,10 +2274,18 @@ Item {
    }
    Picker {
     id: filterLevel
-    visible: !steamGraphics.fps
+    visible: steamGraphics.aniso
     Accessible.name: "Anisotropic level"
     model: [2, 4, 8, 16]
     currentIndex: 2
+    onCurrentIndexChanged: copyOption.text = "Copy"
+   }
+   Picker {
+    id: choice
+    visible: (steamGraphics.entry[3] || []).length > 0
+    Layout.fillWidth: true
+    Accessible.name: steamGraphics.entry[0] + " choice"
+    model: (steamGraphics.entry[3] || []).map(item => item[0])
     onCurrentIndexChanged: copyOption.text = "Copy"
    }
    Small { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: "Steam → Game properties → Launch options" }
@@ -2259,7 +2298,8 @@ Item {
      selectByMouse: true
      Accessible.name: "Steam launch option"
      text: steamGraphics.fps ? "MANGOHUD_CONFIG=fps_limit=" + fpsValue.value + " mangohud %command%"
-                             : "RADV_TEX_ANISO=" + filterLevel.currentText + " %command%"
+           : steamGraphics.aniso ? "RADV_TEX_ANISO=" + filterLevel.currentText + " %command%"
+           : (steamGraphics.entry[2] || "").replace("{v}", ((steamGraphics.entry[3] || [])[choice.currentIndex] || ["", ""])[1])
     }
     Chip {
      id: copyOption

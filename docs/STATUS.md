@@ -1089,3 +1089,28 @@ Verifica dopo installazione release 33: `rpm -V` pulito, servizi attivi.
 Spectrum, letture concorrenti via D-Bus: 4 simultanee tutte confermate
 (slot 1, luminosità 9); 6 simultanee: 4 confermate, 2 rifiutate con
 "Too many Spectrum operations are waiting."
+
+## Pagina Radeon come opzioni di avvio — release 34
+
+Richiesta dell'utente: al posto degli interruttori Adrenalin, i comandi Linux
+documentati da mettere nelle opzioni di avvio Steam. Interruttori globali
+scartati: l'unico modo sarebbe una variabile d'ambiente per tutte le app
+(environment.d), che toccherebbe ogni programma Vulkan, KDE compreso.
+Ananke non scrive i file di Steam: mostra la riga da copiare.
+
+Fonti: `gamescope --help` (3.16.29 installato: -w/-h/-W/-H, -S fit/fill/
+stretch/integer, -F fsr/nearest), manifest `VkLayer_MESA_anti_lag.json`
+(ENABLE_LAYER_MESA_ANTI_LAG, Mesa 26.2.6 installato), docs.mesa3d.org/envvars
+(MESA_VK_WSI_PRESENT_MODE fifo/relaxed/mailbox/immediate, RADV_TEX_ANISO),
+README MangoHud (MANGOHUD_CONFIG, fps_limit, `mangohud %command%`), README e
+vkBasalt.conf di vkBasalt (ENABLE_VKBASALT=1, effects = cas/smaa/fxaa;
+pacchetto non installato, indicato nel dialogo).
+
+Mappatura: Super Resolution → gamescope FSR 1 al 75%; Anti-Lag → layer Mesa;
+Image Sharpening → vkBasalt CAS; Frame rate target → MangoHud; Vertical sync
+→ MESA_VK_WSI_PRESENT_MODE; VSR → gamescope al 150%; GPU scaling → gamescope
+fit/fill/stretch; Integer scaling → gamescope integer + nearest;
+Morphological AA → vkBasalt SMAA; FXAA → vkBasalt; Anisotropic → RADV.
+Senza equivalente documentato: Fluid Motion Frames, Chill, Boost, HYPR-RX,
+Video Super Resolution, regolazioni colore Adrenalin, override MSAA,
+tessellation, surface format optimization, triple buffering OpenGL.

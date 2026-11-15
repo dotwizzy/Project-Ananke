@@ -1,6 +1,6 @@
 Name:           ananke-linux
 Version:        0.1.0
-Release:        33%{?dist}
+Release:        34%{?dist}
 Summary:        Ananke Linux diagnostic preview for Lenovo Legion
 # Private local package. No public redistribution license has been selected.
 License:        LicenseRef-Proprietary
@@ -71,6 +71,11 @@ ctest --test-dir %{_vpath_builddir} --output-on-failure
 %{_datadir}/polkit-1/actions/io.github.dotwizzy.ananke-linux.policy
 
 %changelog
+* Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-34
+- Turn the Radeon page into documented per-game launch options (gamescope,
+  Mesa, MangoHud, vkBasalt) and mark Adrenalin features without a Linux
+  equivalent instead of showing inactive switches.
+
 * Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-33
 - Keep the Lenovo speaker tuning on the built-in speakers only: Easy Effects
   autoload rules give headphones the same preset without the filter, and
