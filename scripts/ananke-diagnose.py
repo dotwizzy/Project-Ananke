@@ -109,6 +109,11 @@ class Inventory:
         ]
         self.section("Sistema e sessione")
         os_release = self.read("etc/os-release") or ""
+        self.os_ids = set()
+        for line in os_release.splitlines():
+            key, _, value = line.partition("=")
+            if key in {"ID", "ID_LIKE"}:
+                self.os_ids.update(value.strip().strip('"').split())
         for line in os_release.splitlines():
             if line.partition("=")[0] in {"ID", "VERSION_ID", "PRETTY_NAME", "VARIANT_ID"}:
                 self.lines.append(line)
@@ -202,7 +207,7 @@ class Inventory:
         for field in ("version", "license", "signer"):
             self.command(["modinfo", "-F", field, "nvidia"])
         self.section("Versioni pacchetti")
-        if not self.offline and shutil.which("pacman"):
+        if "arch" in getattr(self, "os_ids", set()):
             self.command(["pacman", "-Q", *PACMAN_PACKAGES])
         else:
             self.command(["rpm", "-q", *PACKAGES])

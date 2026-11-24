@@ -4,7 +4,7 @@
 # included; nothing is downloaded.
 pkgname=ananke-linux
 pkgver=0.1.0
-pkgrel=40
+pkgrel=41
 pkgdesc='Native control panel for the Lenovo Legion 5 15AHP10 (83M0)'
 arch=('x86_64')
 url='https://github.com/dotwizzy/project-ananke-legionlaptop'

@@ -23,8 +23,13 @@ DisplayInfo::DisplayInfo(bool demo) {
 #ifndef ANANKE_LIBEXECDIR
 #define ANANKE_LIBEXECDIR "/usr/libexec"
 #endif
-    // The build directory first, then where CMake installed the helper.
+#ifndef ANANKE_LIBEXECDIR_RELATIVE
+#define ANANKE_LIBEXECDIR_RELATIVE "libexec"
+#endif
+    // The build directory, then beside bin/ (a relocated prefix), then where
+    // CMake installed the helper.
     for (const auto& path : {appDir.filePath("ananke-display-preview"),
+                             appDir.filePath(QStringLiteral("../" ANANKE_LIBEXECDIR_RELATIVE "/ananke-display-preview")),
                              QStringLiteral(ANANKE_LIBEXECDIR "/ananke-display-preview")}) {
         const QFileInfo candidate(path);
         if (candidate.isFile() && candidate.isExecutable()) {

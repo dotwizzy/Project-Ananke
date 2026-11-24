@@ -102,7 +102,9 @@ ApplicationWindow {
  // Why the fan overrides are off, so the switches do not just stay grey:
  // the firmware takes fan targets only in Custom, and the service only on mains.
  function fanBlock(long) {
-  if (window.isDemo || performanceControl.fanMode !== 0) return ""
+  if (window.isDemo) return ""
+  if (performanceControl.fanMode !== 0) return long ? "Another fan override is running" : "Busy"
+  if (performanceControl.busy) return long ? "Waiting for the hardware service" : "Busy"
   if (window.snapshotData.profile !== "custom") return long ? "Switch Performance to Custom first" : "Needs Custom"
   if (window.reading("Alimentazione esterna") !== "online") return long ? "Plug in the charger first" : "Needs charger"
   return ""
@@ -855,7 +857,7 @@ ApplicationWindow {
   height: 76; antialiasing: true; radius: highlighted ? 38 : 24; color: highlighted ? window.accent : window.tile
   GlyphIcon { x: 18; y: 26; width: 24; height: 24; glyph: parent.symbol; inkColor: parent.highlighted ? window.primaryInk : window.ink }
   Txt { x: 54; y: 18; width: parent.width-66; text: parent.heading; color: parent.highlighted ? window.primaryInk : window.ink; font.weight: Font.DemiBold }
-  Small { x: 54; y: 41; width: parent.width-66; text: parent.detail; color: parent.highlighted ? window.primaryInk : window.faint }
+  Small { x: 54; y: 41; width: parent.width-66; text: parent.detail; elide: Text.ElideRight; color: parent.highlighted ? window.primaryInk : window.faint }
   Button {
    anchors.fill: parent
    visible: quickTile.actionable || quickTile.destination >= 0
