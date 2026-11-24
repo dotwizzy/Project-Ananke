@@ -52,6 +52,10 @@ if(ANANKE_BUILD_GUI)
   target_include_directories(ananke_display PUBLIC src)
   target_link_libraries(ananke_display PUBLIC ananke_display_modes Qt6::Gui)
   target_compile_options(ananke_display PRIVATE -Wall -Wextra -Wpedantic)
+  # Distributions place helpers differently (Fedora /usr/libexec, Arch
+  # /usr/lib/<package>), so the installed location is compiled in.
+  target_compile_definitions(ananke_display PRIVATE
+    ANANKE_LIBEXECDIR="${CMAKE_INSTALL_FULL_LIBEXECDIR}")
   add_library(ananke_health STATIC src/health_rules.cpp src/preset_store.cpp src/speaker_tuning.cpp src/nahimic_profiles.cpp src/effects_chain.cpp)
   target_include_directories(ananke_health PUBLIC src)
   target_link_libraries(ananke_health PUBLIC ananke_equaliser Qt6::Core)

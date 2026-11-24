@@ -15,11 +15,18 @@ import subprocess
 import sys
 
 MAX_BYTES = 16384
+# Fedora names first, then the Arch / CachyOS ones; each manager is asked only
+# for its own names, so a missing one is a real absence, not a naming miss.
 PACKAGES = (
     "kernel-core", "linux-firmware", "mt7xxx-firmware", "plasma-workspace",
     "kwin", "mesa-dri-drivers", "mesa-vulkan-drivers", "bluez", "pipewire",
     "wireplumber", "tuned", "tuned-ppd", "power-profiles-daemon", "tlp",
     "akmods", "akmod-nvidia", "xorg-x11-drv-nvidia", "steam", "steam-devices",
+)
+PACMAN_PACKAGES = (
+    "linux-cachyos", "linux-firmware", "plasma-workspace", "kwin", "mesa",
+    "vulkan-radeon", "bluez", "pipewire", "wireplumber", "power-profiles-daemon",
+    "tuned", "tlp", "nvidia-utils", "steam", "ananke-linux",
 )
 
 
@@ -195,7 +202,10 @@ class Inventory:
         for field in ("version", "license", "signer"):
             self.command(["modinfo", "-F", field, "nvidia"])
         self.section("Versioni pacchetti")
-        self.command(["rpm", "-q", *PACKAGES])
+        if not self.offline and shutil.which("pacman"):
+            self.command(["pacman", "-Q", *PACMAN_PACKAGES])
+        else:
+            self.command(["rpm", "-q", *PACKAGES])
         self.section("Servizi (stato, senza log)")
         for service in ("tuned", "tuned-ppd", "power-profiles-daemon", "tlp", "auto-cpufreq",
                         "bluetooth", "NetworkManager"):

@@ -1568,7 +1568,7 @@ Dialog {
   }
   Small {
    Layout.fillWidth: true; wrapMode: Text.WordWrap
-   text: "Steam (RPM) → Game properties → Launch options"
+   text: "Steam → Game properties → Launch options"
   }
   RowLayout {
    Layout.fillWidth: true
@@ -2069,7 +2069,7 @@ Item {
  anchors.fill: parent
  property int section: window.radeonSection
  onSectionChanged: window.radeonSection = section
- readonly property string unavailable: "Unavailable on Fedora"
+ readonly property string unavailable: "Unavailable on Linux"
  // Linux equivalents of Adrenalin features, as documented Steam launch
  // options; features without one say so instead of showing a dead switch.
  readonly property var launchDetails: ({
