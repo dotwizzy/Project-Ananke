@@ -1,4 +1,4 @@
-# Ananke Linux — Fedora 45 KDE / Legion 83M0
+# Ananke Linux — CachyOS / Fedora 45 KDE · Legion 83M0
 
 Progetto privato, Linux soltanto. **Versione 0.1.0 diagnostica, non release hardware completa.**
 Fedora si installa dal supporto ufficiale; questo progetto fornisce uno script da eseguire dopo l'installazione, una UI Qt/QML e un nucleo C++20. Non genera ISO.
@@ -26,6 +26,25 @@ bash scripts/postinstall.sh --check --stage base
 ```
 
 Il controllo non cambia il sistema. Un codice 2 indica prerequisiti mancanti o verifica offline incompleta; 1 indica un errore. Non eseguire lo script da Windows.
+
+## CachyOS / Arch
+
+Sistema attuale del Legion: CachyOS, KDE Wayland, kernel `linux-cachyos`.
+NVIDIA, Steam e power-profiles-daemon sono già forniti da CachyOS, quindi
+`postinstall.sh` (solo Fedora) non serve.
+
+```bash
+sudo pacman -S --needed base-devel cmake ninja qt6-base qt6-declarative layer-shell-qt
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build && ctest --test-dir build --output-on-failure
+cd packaging/arch && makepkg -f
+sudo pacman -U "$PWD"/ananke-linux-*.pkg.tar.zst
+```
+
+Il PKGBUILD compila la cartella del progetto così com'è (modifiche non
+committate incluse) e non scarica nulla. Gli helper vanno in
+`/usr/lib/ananke-linux`. Collaudo del 24 novembre 2026 in
+[STATUS](docs/STATUS.md#cachyos--24-novembre-2026).
 
 ## Compilare su Fedora
 

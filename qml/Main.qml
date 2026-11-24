@@ -99,6 +99,18 @@ ApplicationWindow {
  }
  readonly property bool canForceFans: !window.isDemo && !performanceControl.busy &&
      window.snapshotData.profile === "custom" && window.reading("Alimentazione esterna") === "online"
+ // Why the fan overrides are off, so the switches do not just stay grey:
+ // the firmware takes fan targets only in Custom, and the service only on mains.
+ function fanBlock(long) {
+  if (window.isDemo || performanceControl.fanMode !== 0) return ""
+  if (window.snapshotData.profile !== "custom") return long ? "Switch Performance to Custom first" : "Needs Custom"
+  if (window.reading("Alimentazione esterna") !== "online") return long ? "Plug in the charger first" : "Needs charger"
+  return ""
+ }
+ function fanDetail(seconds, long) {
+  const block = fanBlock(long)
+  return seconds + " s" + (block ? " · " + block : "")
+ }
  function useFanMode(mode) {
   if (performanceControl.fanMode === mode) performanceControl.setFanMode(0)
   else if (canForceFans && performanceControl.fanMode === 0) performanceControl.setFanMode(mode)
@@ -922,12 +934,12 @@ ApplicationWindow {
      QuickTile { width: parent.cell*2+8; heading: "Profile"; detail: window.profileName; symbol: "bolt"; highlighted: true; actionable: window.canCycleProfile; onActivated: window.cycleProfile() }
      QuickTile { x: (parent.cell+8)*2; width: parent.cell; heading: "Full speed"; symbol: "fan"
       highlighted: performanceControl.fanMode === 120
-      detail: highlighted ? performanceControl.fanSeconds + " s" : "Custom · 120 s"
+      detail: highlighted ? performanceControl.fanSeconds + " s" : window.fanDetail(120, false)
       actionable: performanceControl.fanMode === 120 || (window.canForceFans && performanceControl.fanMode === 0)
       onActivated: window.useFanMode(120) }
      QuickTile { x: (parent.cell+8)*3; width: parent.cell; heading: "Dust clean"; symbol: "refresh"
       highlighted: performanceControl.fanMode === 30
-      detail: highlighted ? performanceControl.fanSeconds + " s" : "30 s"
+      detail: highlighted ? performanceControl.fanSeconds + " s" : window.fanDetail(30, false)
       actionable: performanceControl.fanMode === 30 || (window.canForceFans && performanceControl.fanMode === 0)
       onActivated: window.useFanMode(30) }
      Repeater { model: [["Refresh","monitor"],["Overdrive","plus"],["Win key","lock"],["Lighting","keyboard"]]
@@ -1189,14 +1201,14 @@ ApplicationWindow {
     Column { x: 48+panel.iw*0.63; y: 268; width: panel.iw*0.37-12; spacing: 2
      ToggleRow {
       width: parent.width; heading: "Full speed"
-      detail: reportedState ? performanceControl.fanSeconds + " s remaining" : "120 s · Custom on mains"
+      detail: reportedState ? performanceControl.fanSeconds + " s remaining" : window.fanDetail(120, true)
       reportedState: performanceControl.fanMode === 120 ? 1 : 0
       actionable: reportedState === 1 || (window.canForceFans && performanceControl.fanMode === 0)
       onActivated: window.useFanMode(120)
      }
      ToggleRow {
       width: parent.width; heading: "Dust cleaning"
-      detail: reportedState ? performanceControl.fanSeconds + " s remaining" : "30 s · Custom on mains"
+      detail: reportedState ? performanceControl.fanSeconds + " s remaining" : window.fanDetail(30, true)
       reportedState: performanceControl.fanMode === 30 ? 1 : 0
       actionable: reportedState === 1 || (window.canForceFans && performanceControl.fanMode === 0)
       onActivated: window.useFanMode(30)
@@ -2672,9 +2684,9 @@ Item {
     Repeater {
      model: [
       { title: "Profile", icon: "bolt", detail: window.profileName, ready: window.canCycleProfile },
-      { title: "Full speed", icon: "fan", detail: performanceControl.fanMode === 120 ? performanceControl.fanSeconds + " s" : "Custom · 120 s",
+      { title: "Full speed", icon: "fan", detail: performanceControl.fanMode === 120 ? performanceControl.fanSeconds + " s" : window.fanDetail(120, false),
         ready: performanceControl.fanMode === 120 || (window.canForceFans && performanceControl.fanMode === 0) },
-      { title: "Dust clean", icon: "refresh", detail: performanceControl.fanMode === 30 ? performanceControl.fanSeconds + " s" : "30 s",
+      { title: "Dust clean", icon: "refresh", detail: performanceControl.fanMode === 30 ? performanceControl.fanSeconds + " s" : window.fanDetail(30, false),
         ready: performanceControl.fanMode === 30 || (window.canForceFans && performanceControl.fanMode === 0) },
       { title: "Refresh", icon: "monitor", detail: window.panelRefresh, ready: window.canPreviewRefresh },
       { title: "Overdrive", icon: "plus", detail: "Unavailable", ready: false },
