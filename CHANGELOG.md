@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Setup on another PC**: when Windows refuses a file in Program Files
+  (usually an antivirus holding or blocking a new executable), Setup retries
+  it, then says which file and what to do, and keeps a log in
+  `%TEMP%\ananke-setup.log`. Started without administrator rights, it asks
+  for them once instead of failing halfway.
 - **Radeon, back to Custom**: choosing Custom after HYPR-RX or HYPR-RX Eco
   puts the switches back as they were before the bundle went on, as
   Adrenalin does. Before, Custom changed nothing, so it could not be chosen
