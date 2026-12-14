@@ -36,6 +36,10 @@ download. It compiles with the C# compiler that is **already inside Windows**.
 > Other Legions number their opcodes differently — read
 > [Will it work on mine?](#-will-it-work-on-mine) before installing.
 
+> 🐧 There is also a **Linux preview** for Fedora KDE, in the
+> [`linux`](https://github.com/dotwizzy/project-ananke/tree/linux) branch —
+> see [Linux (Fedora)](#-linux-fedora).
+
 ---
 
 ## 📦 Install
@@ -419,6 +423,71 @@ docs\         measurements, lighting templates
 ```
 
 Output: `dist\Ananke\` and `dist\Ananke-Setup.exe`.
+
+---
+
+## 🐧 Linux (Fedora)
+
+A separate port lives in the
+[`linux`](https://github.com/dotwizzy/project-ananke/tree/linux) branch: a
+C++20 core, a Qt 6 / QML interface and a post-install script for
+**Fedora 45 KDE** on the same **Legion 83M0**. It is version **0.1.0, a
+diagnostic preview**, not a full replacement of the Windows edition yet. It
+reads profiles, sensors and battery, and can change charge mode, Fn Lock,
+keyboard lighting (slot, brightness, `.ananke` profiles), display brightness
+and refresh rate, and the power profile. Fan curves are not available: the
+Linux driver does not expose them. It shares nothing with the Windows
+build — no settings, no services, no installer.
+
+### Build
+
+```bash
+git clone -b linux https://github.com/dotwizzy/project-ananke ananke-linux
+cd ananke-linux
+
+sudo dnf install gcc-c++ cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel \
+                 layer-shell-qt python3 dbus-daemon systemd systemd-rpm-macros polkit
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Qt 6.5 or newer is required. Run as a normal user, not root:
+
+```bash
+./build/ananke-linux --demo   # simulated values, safe anywhere
+./build/ananke-linux          # reads the real hardware
+./build/ananke-cli --probe    # command-line report
+```
+
+Core and tests only, without Qt: add `-DANANKE_BUILD_GUI=OFF` to the first
+`cmake` line.
+
+### Install as an RPM
+
+```bash
+python3 tools/package_source.py
+sudo dnf install rpm-build
+rpmbuild -tb artifacts/ananke-linux-0.1.0.tar.gz
+sudo dnf install ~/rpmbuild/RPMS/x86_64/ananke-linux-0.1.0-*.rpm
+```
+
+The RPM also installs the D-Bus services that change the hardware settings;
+every change is authorised through polkit.
+
+### After installing Fedora
+
+`scripts/postinstall.sh` checks the machine and sets up the base system,
+Steam and the NVIDIA driver. Start with the check, which changes nothing:
+
+```bash
+bash scripts/postinstall.sh --check --stage base
+```
+
+Read the branch's
+[POSTINSTALL.md](https://github.com/dotwizzy/project-ananke/blob/linux/docs/POSTINSTALL.md)
+and [STATUS.md](https://github.com/dotwizzy/project-ananke/blob/linux/docs/STATUS.md)
+before running it with `--apply`.
 
 ---
 
