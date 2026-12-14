@@ -948,7 +948,7 @@ ripristinati al termine.
 
 Su richiesta dell'utente (eccezione esplicita al vincolo "nessun eseguibile
 Windows"): `tools/windows/nahimic-measure.ps1` e `misura-nahimic.cmd`,
-copiati in `Users\gianl\Desktop\Ananke misura Nahimic` (hiberfil.sys con
+copiati in `Desktop\Ananke misura Nahimic` (hiberfil.sys con
 firma WAKE, montaggio ntfs-3g, impronte verificate, smontato). Lo script
 compila il codice di misura prima di cambiare qualcosa, salva profilo
 Nahimic (registro), volume e muto, misura in loopback WASAPI solo se il

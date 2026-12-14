@@ -107,7 +107,7 @@ quando avrà più disponibilità d'uso. Non considerare terminato il porting.
 
 ## Ambiente e lavoro completato
 
-- Cartella Linux: /home/wizzydwarf/Documenti/fedoraananke.
+- Cartella Linux: ~/Documenti/fedoraananke.
 - Fedora 45 KDE Wayland, Legion 83M0, BIOS RGCN36WW.
 - Base, NVIDIA e gaming installati tramite il kit post-install.
 - Kernel 7.3.3-300.fc45; NVIDIA 620.70.06, modulo Dual MIT/GPL,
