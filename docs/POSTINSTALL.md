@@ -6,7 +6,7 @@ Stato: procedura iniziale da collaudare sull'installazione reale. Lo script non 
 
 Installare Fedora 45 KDE ufficiale sul secondo SSD scelto dall'utente. I due SSD hanno modello e capacità identici: identificarli nell'installer con dati stabili, non assumere che disk1 Windows diventi nvme1n1 Linux. Partizionamento e backup richiedono una verifica separata; non fanno parte dello script.
 
-Primo avvio Fedora: completare KDE, collegarsi alla rete e copiare questa cartella o l'archivio privato sul filesystem Linux. Lasciare Ananke Windows invariato.
+Primo avvio Fedora: completare KDE, collegarsi alla rete e copiare questa cartella o l'archivio sorgente sul filesystem Linux (oppure clonare il branch `linux`). Lasciare Ananke Windows invariato.
 
 ## 2. Controllo e base
 
@@ -45,7 +45,7 @@ Il comando costruisce e controlla i moduli per i kernel installati con header di
 
 ## 5. Ananke Linux e diagnosi
 
-Compilare secondo README, oppure costruire l'RPM privato. Dopo avere verificato il pacchetto:
+Compilare secondo README, oppure costruire l'RPM locale. Dopo avere verificato il pacchetto:
 
 ```bash
 sudo bash scripts/postinstall.sh --apply --stage base --ananke-rpm /percorso/assoluto/ananke-linux-0.1.0-1.fc45.x86_64.rpm

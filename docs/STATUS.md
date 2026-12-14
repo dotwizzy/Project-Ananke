@@ -1,6 +1,6 @@
 # Stato reale — 10 novembre 2026
 
-Versione 0.1.0, anteprima diagnostica privata. Nessuna release remota pubblicata. Nessuna modifica al prodotto, configurazione o repository Ananke Windows.
+Versione 0.1.0, anteprima diagnostica pubblica nel branch `linux` di dotwizzy/project-ananke. Nessuna release binaria pubblicata. Nessuna modifica al prodotto, configurazione o repository Ananke Windows.
 
 Prima diagnosi reale ricevuta: [baseline Fedora del 10 novembre](FEDORA-BASELINE-20261110.md). Confermati driver Lenovo nativi, cinque profili nel relativo handler, letture delle ventole e intervalli CPU. NVIDIA ancora su nouveau. Le funzioni di base sembravano funzionare secondo l'utente; sospensione/ripresa non provate. La presenza delle interfacce non costituisce collaudo delle scritture.
 

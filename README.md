@@ -1,6 +1,6 @@
 # Ananke Linux — Fedora 45 KDE / Legion 83M0
 
-Progetto privato, Linux soltanto. **Versione 0.1.0 diagnostica, non release hardware completa.**
+Progetto pubblico, Linux soltanto: vive nel branch `linux` di [dotwizzy/project-ananke](https://github.com/dotwizzy/project-ananke). **Versione 0.1.0 diagnostica, non release hardware completa.**
 Fedora si installa dal supporto ufficiale; questo progetto fornisce uno script da eseguire dopo l'installazione, una UI Qt/QML e un nucleo C++20. Non genera ISO.
 
 La release e il repository Ananke Windows sono un riferimento in sola lettura. Non condividiamo installazione, impostazioni, servizi o pipeline di rilascio. Nessun upload, telemetria o aggiornamento automatico è previsto.
@@ -51,9 +51,9 @@ sudo dnf install rpm-build
 rpmbuild -tb artifacts/ananke-linux-0.1.0.tar.gz
 ```
 
-Le dipendenze di compilazione sono quelle sopra. Il pacchetto RPM è stato compilato, installato e verificato su Fedora 45. Sono stati verificati l’integrità dei file, il probe live e l’avvio della demo dal binario installato. L'archivio include soltanto sorgenti, fixture e documentazione; esclude tool scaricati, build, report e qualunque repository Windows. Non viene caricato su GitHub.
+Le dipendenze di compilazione sono quelle sopra. Il pacchetto RPM è stato compilato, installato e verificato su Fedora 45. Sono stati verificati l’integrità dei file, il probe live e l’avvio della demo dal binario installato. L'archivio include soltanto sorgenti, fixture e documentazione; esclude tool scaricati, build, report e qualunque repository Windows. Archivio e RPM non sono pubblicati come release: si costruiscono in locale con i comandi qui sopra.
 
-Il repository remoto Linux, quando configurato, deve essere **privato**. Non modificare visibilità o workflow del repository Windows. [Provenienza](docs/PROVENANCE.md) · [Note sui diritti](NOTICE.md).
+I sorgenti sono pubblici, ma non è ancora stata scelta una licenza: vedi [Note sui diritti](NOTICE.md). Lo sviluppo Linux non modifica il codice né i workflow dell'edizione Windows sul branch `main`. [Provenienza](docs/PROVENANCE.md).
 
 L’RPM 0.1.0-4 permette di scegliere Standard, Conservazione o Rapid charge in Display & battery tramite il servizio e polkit. Il contratto D-Bus e il collaudo sono descritti nella [guida al servizio](docs/HARDWARE_SERVICE.md).
 

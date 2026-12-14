@@ -2,7 +2,7 @@
 
 Stato: implementazione iniziale diagnostica, 10 novembre 2026; avanzamento verificabile in [docs/STATUS.md](docs/STATUS.md). Nessuna installazione Fedora, modifica del firmware o prova di scrittura hardware eseguita. Modello richiesto dall'utente per il piano: Astra, reasoning Alto.
 
-Consegna confermata: script post-installazione per Fedora 45 KDE ufficiale, nessuna ISO personalizzata. Il progetto e ogni futuro repository GitHub Linux devono restare privati. Nessun remoto Linux creato e nessuna pubblicazione eseguita in questa fase.
+Consegna confermata: script post-installazione per Fedora 45 KDE ufficiale, nessuna ISO personalizzata. Il progetto è pubblico nel branch `linux` di dotwizzy/project-ananke; non sono pubblicate release binarie.
 
 Passaggio operativo: Fedora è installata e la prima raccolta reale è stata ricevuta e analizzata in [docs/FEDORA-BASELINE-20261110.md](docs/FEDORA-BASELINE-20261110.md). Prossimo collaudo: pacchetti base/NVIDIA/Steam a fasi e secondo report. Non presumere accesso remoto al PC Linux dalla chat aperta sul telefono.
 

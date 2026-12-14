@@ -132,7 +132,7 @@ tramite connettore GitHub già collegato (non serve gh auth nel terminale).
 Baseline feat/color-sound, commit 38838b8c629c714128f49127a6b2b9c3447b821d.
 Letti MainWindow.cs, Theme.cs, Pixel.cs, Controls.cs, ColorSoundPage.cs,
 RadeonPage.cs. Screenshot salvati sotto docs/references.
-Windows è riferimento in sola lettura; sviluppo Linux separato e privato.
+Windows è riferimento in sola lettura; sviluppo Linux separato, pubblico nel branch `linux`.
 
 ## Riprendere da qui
 
