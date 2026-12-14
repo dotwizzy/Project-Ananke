@@ -53,7 +53,7 @@ rpmbuild -tb artifacts/ananke-linux-0.1.0.tar.gz
 
 Le dipendenze di compilazione sono quelle sopra. Il pacchetto RPM è stato compilato, installato e verificato su Fedora 45. Sono stati verificati l’integrità dei file, il probe live e l’avvio della demo dal binario installato. L'archivio include soltanto sorgenti, fixture e documentazione; esclude tool scaricati, build, report e qualunque repository Windows. Archivio e RPM non sono pubblicati come release: si costruiscono in locale con i comandi qui sopra.
 
-I sorgenti sono pubblici, ma non è ancora stata scelta una licenza: vedi [Note sui diritti](NOTICE.md). Lo sviluppo Linux non modifica il codice né i workflow dell'edizione Windows sul branch `main`. [Provenienza](docs/PROVENANCE.md).
+Licenza: [GPL-3.0-or-later](LICENSE), come l'edizione Windows; vedi [Note sui diritti](NOTICE.md). Lo sviluppo Linux non modifica il codice né i workflow dell'edizione Windows sul branch `main`. [Provenienza](docs/PROVENANCE.md).
 
 L’RPM 0.1.0-4 permette di scegliere Standard, Conservazione o Rapid charge in Display & battery tramite il servizio e polkit. Il contratto D-Bus e il collaudo sono descritti nella [guida al servizio](docs/HARDWARE_SERVICE.md).
 
