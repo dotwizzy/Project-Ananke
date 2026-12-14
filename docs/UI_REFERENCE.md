@@ -18,7 +18,7 @@ Lo stile della Overview del repository coincide con quello dello screenshot uten
 - Conservare le nove pagine, inclusa Colour & sound. Le differenze di disponibilità hardware devono apparire nello stato del controllo, senza trasformare le pagine in un elenco diagnostico alternativo.
 - Usare dati simulati uguali per il confronto visivo; non trattare temperature, percentuali o watt degli screenshot come valori fissi del prodotto.
 - Verificare immagini alla stessa scala e area contenuto; distinguere il contenuto dell'app dalla cornice del gestore finestre. Le animazioni e gli stati non visibili richiedono il sorgente o ulteriori riferimenti, non supposizioni.
-- Mantenere i riferimenti nel progetto privato. Nessuna pubblicazione o modifica della release Windows.
+- Nessuna modifica della release Windows.
 
 ## Porting QML — verifica sul PC Fedora
 
