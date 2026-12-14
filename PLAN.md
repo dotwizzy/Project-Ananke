@@ -30,7 +30,7 @@ Hardware rilevato in Windows:
 | Sospensione | Windows espone S0 Low Power Idle e ibernazione; S3 non disponibile. Gli stati Linux vanno rilevati dal sistema Linux |
 
 Repository di riferimento: https://github.com/dotwizzy/project-ananke-legionlaptop.
-La copia locale è `C:/Users/gianl/Documents/anankerepo/project-ananke-legionlaptop`, branch `feat/color-sound`, commit `38838b8c629c714128f49127a6b2b9c3447b821d`, senza modifiche locali rilevate. Il main remoto consultato termina a `416eb9bffee85120c25ddc4cffbe808735f7a205`: includere i tre commit successivi del branch locale.
+La copia locale è `(copia locale su Windows)`, branch `feat/color-sound`, commit `38838b8c629c714128f49127a6b2b9c3447b821d`, senza modifiche locali rilevate. Il main remoto consultato termina a `416eb9bffee85120c25ddc4cffbe808735f7a205`: includere i tre commit successivi del branch locale.
 
 Fonti Ananke prioritarie: `docs/hardware-83M0.md`, implementazioni in `src`, test e report salvati. Questi ultimi sono prove storiche Windows, non una certificazione Linux. Il README parla di 19 verifiche hardware, mentre `docs/verify-output.txt` registra 14 passate e una saltata: riportare sempre quale prova è stata realmente eseguita. Risolvere eventuali discrepanze tra documenti, codice e firmware con nuove letture e misure.
 
