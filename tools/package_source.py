@@ -7,7 +7,7 @@ import tarfile
 
 root = Path(__file__).resolve().parents[1]
 name = "ananke-linux-0.1.0"
-files = [root / p for p in ["CMakeLists.txt", "README.md", "PLAN.md", "NOTICE.md"]]
+files = [root / p for p in ["CMakeLists.txt", "README.md", "PLAN.md", "NOTICE.md", "LICENSE"]]
 for folder in ["include", "src", "qml", "scripts", "packaging", "docs", "tests", "tools"]:
     files.extend(p for p in (root / folder).rglob("*")
                  if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc")
