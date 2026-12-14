@@ -15,6 +15,7 @@ One executable. No service, no driver, no runtime to install.
 <img src="https://img.shields.io/badge/single_executable-A855F7?style=for-the-badge" alt="single executable">
 <img src="https://img.shields.io/badge/no_dependencies-4ADE80?style=for-the-badge" alt="no dependencies">
 <img src="https://img.shields.io/badge/no_driver-EC4899?style=for-the-badge" alt="no driver">
+<img src="https://img.shields.io/badge/licence-GPL--3.0-3DA639?style=for-the-badge" alt="Licence: GPL-3.0-or-later">
 
 <br><br>
 
@@ -516,14 +517,23 @@ rather than in a footnote.
 
 ## ⚖️ Licence
 
-**Not decided yet**, inherited from the original. Until it is, ask before
-redistributing.
+**[GNU General Public License v3.0 or later](LICENSE)** (`GPL-3.0-or-later`).
+Copyright © 2026 dotwizzy.
 
-Worth knowing for whoever decides: this edition learned its interface from a
-GPL-3.0 project, where the original learned its from a GPL-2.0 driver.
-Interface facts are not themselves copyrightable, so this is a question of what
-is fair to the people above rather than a strict legal obligation — but it
-deserves a deliberate answer, not a default one.
+You can use, study, change and share Ananke. If you distribute it, or a
+program built from it, you give its source to the people who receive it under
+the same licence, and you keep the notices and the credits.
+
+Why this one: this edition learned its interface from Lenovo Legion Toolkit,
+which is GPL-3.0, and the original learned its from the GPL-2.0 `hp-wmi`
+driver. Interface facts are not copyrightable, so nothing forced the choice —
+but the people in the credits above shared their work on the condition that it
+stays open, and Ananke does the same. It also means nobody can take this
+program, close it and sell it as their own.
+
+The vendor libraries Ananke calls at runtime (NVML, ADLX, ADL, Ryzen Master)
+ship with their drivers and keep their own licences; none of them is included
+here.
 
 <div align="center">
 
