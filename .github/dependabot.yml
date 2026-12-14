@@ -1,0 +1,8 @@
+# Tiene aggiornate le azioni di GitHub Actions: sono fissate a un commit
+# preciso in build.yml, e Dependabot apre una PR quando esce una versione nuova.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
