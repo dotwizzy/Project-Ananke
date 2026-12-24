@@ -15,11 +15,18 @@ import subprocess
 import sys
 
 MAX_BYTES = 16384
+# Fedora names first, then the Arch / CachyOS ones; each manager is asked only
+# for its own names, so a missing one is a real absence, not a naming miss.
 PACKAGES = (
     "kernel-core", "linux-firmware", "mt7xxx-firmware", "plasma-workspace",
     "kwin", "mesa-dri-drivers", "mesa-vulkan-drivers", "bluez", "pipewire",
     "wireplumber", "tuned", "tuned-ppd", "power-profiles-daemon", "tlp",
     "akmods", "akmod-nvidia", "xorg-x11-drv-nvidia", "steam", "steam-devices",
+)
+PACMAN_PACKAGES = (
+    "linux-cachyos", "linux-firmware", "plasma-workspace", "kwin", "mesa",
+    "vulkan-radeon", "bluez", "pipewire", "wireplumber", "power-profiles-daemon",
+    "tuned", "tlp", "nvidia-utils", "steam", "ananke-linux",
 )
 
 
@@ -102,6 +109,11 @@ class Inventory:
         ]
         self.section("Sistema e sessione")
         os_release = self.read("etc/os-release") or ""
+        self.os_ids = set()
+        for line in os_release.splitlines():
+            key, _, value = line.partition("=")
+            if key in {"ID", "ID_LIKE"}:
+                self.os_ids.update(value.strip().strip('"').split())
         for line in os_release.splitlines():
             if line.partition("=")[0] in {"ID", "VERSION_ID", "PRETTY_NAME", "VARIANT_ID"}:
                 self.lines.append(line)
@@ -195,7 +207,10 @@ class Inventory:
         for field in ("version", "license", "signer"):
             self.command(["modinfo", "-F", field, "nvidia"])
         self.section("Versioni pacchetti")
-        self.command(["rpm", "-q", *PACKAGES])
+        if "arch" in getattr(self, "os_ids", set()):
+            self.command(["pacman", "-Q", *PACMAN_PACKAGES])
+        else:
+            self.command(["rpm", "-q", *PACKAGES])
         self.section("Servizi (stato, senza log)")
         for service in ("tuned", "tuned-ppd", "power-profiles-daemon", "tlp", "auto-cpufreq",
                         "bluetooth", "NetworkManager"):

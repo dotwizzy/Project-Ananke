@@ -1,0 +1,20 @@
+# The services are D-Bus activated and stop after two idle minutes; an
+# upgrade only needs to restart the ones running the old binary.
+# pacman's systemd hook reloads the units; D-Bus needs the new policy.
+_restart() {
+  systemctl reload dbus.service 2>/dev/null || true
+  for unit in ananke-hardware.service ananke-spectrum.service; do
+    systemctl try-restart "$unit" 2>/dev/null || true
+  done
+}
+
+post_install() { _restart; }
+post_upgrade() { _restart; }
+
+pre_remove() {
+  systemctl stop ananke-hardware.service ananke-spectrum.service 2>/dev/null || true
+}
+
+post_remove() {
+  systemctl reload dbus.service 2>/dev/null || true
+}

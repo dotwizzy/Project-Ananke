@@ -340,7 +340,7 @@ Snapshot Probe::read() const {
         {"fans","Curve ventole"},{"limits","Limiti CPU / GPU"},{"keyboard","Tastiera Spectrum"},
         {"charge","Conservazione e carica rapida"},{"display","Schermo e HDR"},{"colour","Calibrazione di fabbrica"},
         {"sound","Audio ed equalizzatore"},{"automation","Automazioni"},{"controller","Steam Controller 2026"}})
-        s.capabilities.push_back({id,title,"pending","Da integrare e collaudare su Fedora; nessuna scrittura hardware abilitata"});
+        s.capabilities.push_back({id,title,"pending","Da integrare e collaudare su Linux; nessuna scrittura hardware abilitata"});
     return s;
 }
 std::string Snapshot::json() const {

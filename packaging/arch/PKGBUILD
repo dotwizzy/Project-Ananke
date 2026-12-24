@@ -1,0 +1,47 @@
+# Local Arch / CachyOS package for Ananke Linux.
+# Build it from this directory with:  makepkg -si
+# It compiles the working tree two levels up, so uncommitted changes are
+# included; nothing is downloaded.
+pkgname=ananke-linux
+pkgver=0.1.0
+pkgrel=42
+pkgdesc='Native control panel for the Lenovo Legion 5 15AHP10 (83M0)'
+arch=('x86_64')
+url='https://github.com/dotwizzy/project-ananke-legionlaptop'
+license=('GPL-3.0-or-later')
+depends=('qt6-base' 'qt6-declarative' 'layer-shell-qt' 'polkit' 'libpulse'
+         'wireplumber' 'upower' 'power-profiles-daemon' 'systemd' 'dbus')
+makedepends=('cmake' 'ninja' 'python')
+checkdepends=('python')
+optdepends=('kscreen: refresh rate, HDR and colour profiles on KDE Wayland'
+            'easyeffects: equaliser presets and Lenovo speaker tuning'
+            'nvidia-utils: RTX temperature and power readings'
+            'switcheroo-control: launching apps on the discrete GPU'
+            'mangohud: in-game overlay launch options'
+            'vkbasalt: post-processing launch options'
+            'gamescope: upscaling launch options')
+install=ananke-linux.install
+
+_tree="$startdir/../.."
+
+build() {
+  cmake -S "$_tree" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBEXECDIR=lib/$pkgname \
+    -DANANKE_BUILD_GUI=ON \
+    -DANANKE_BUILD_HARDWARE_SERVICE=ON \
+    -DBUILD_TESTING=ON
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build --output-on-failure
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" "$_tree/LICENSE" "$_tree/NOTICE.md"
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" \
+    "$_tree/README.md" "$_tree/CREDITS.md" "$_tree/docs/STATUS.md" "$_tree/docs/HARDWARE_SERVICE.md"
+}

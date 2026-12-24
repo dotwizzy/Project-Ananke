@@ -99,6 +99,20 @@ ApplicationWindow {
  }
  readonly property bool canForceFans: !window.isDemo && !performanceControl.busy &&
      window.snapshotData.profile === "custom" && window.reading("Alimentazione esterna") === "online"
+ // Why the fan overrides are off, so the switches do not just stay grey:
+ // the firmware takes fan targets only in Custom, and the service only on mains.
+ function fanBlock(long) {
+  if (window.isDemo) return ""
+  if (performanceControl.fanMode !== 0) return long ? "Another fan override is running" : "Busy"
+  if (performanceControl.busy) return long ? "Waiting for the hardware service" : "Busy"
+  if (window.snapshotData.profile !== "custom") return long ? "Switch Performance to Custom first" : "Needs Custom"
+  if (window.reading("Alimentazione esterna") !== "online") return long ? "Plug in the charger first" : "Needs charger"
+  return ""
+ }
+ function fanDetail(seconds, long) {
+  const block = fanBlock(long)
+  return seconds + " s" + (block ? " · " + block : "")
+ }
  function useFanMode(mode) {
   if (performanceControl.fanMode === mode) performanceControl.setFanMode(0)
   else if (canForceFans && performanceControl.fanMode === 0) performanceControl.setFanMode(mode)
@@ -843,7 +857,7 @@ ApplicationWindow {
   height: 76; antialiasing: true; radius: highlighted ? 38 : 24; color: highlighted ? window.accent : window.tile
   GlyphIcon { x: 18; y: 26; width: 24; height: 24; glyph: parent.symbol; inkColor: parent.highlighted ? window.primaryInk : window.ink }
   Txt { x: 54; y: 18; width: parent.width-66; text: parent.heading; color: parent.highlighted ? window.primaryInk : window.ink; font.weight: Font.DemiBold }
-  Small { x: 54; y: 41; width: parent.width-66; text: parent.detail; color: parent.highlighted ? window.primaryInk : window.faint }
+  Small { x: 54; y: 41; width: parent.width-66; text: parent.detail; elide: Text.ElideRight; color: parent.highlighted ? window.primaryInk : window.faint }
   Button {
    anchors.fill: parent
    visible: quickTile.actionable || quickTile.destination >= 0
@@ -922,12 +936,12 @@ ApplicationWindow {
      QuickTile { width: parent.cell*2+8; heading: "Profile"; detail: window.profileName; symbol: "bolt"; highlighted: true; actionable: window.canCycleProfile; onActivated: window.cycleProfile() }
      QuickTile { x: (parent.cell+8)*2; width: parent.cell; heading: "Full speed"; symbol: "fan"
       highlighted: performanceControl.fanMode === 120
-      detail: highlighted ? performanceControl.fanSeconds + " s" : "Custom · 120 s"
+      detail: highlighted ? performanceControl.fanSeconds + " s" : window.fanDetail(120, false)
       actionable: performanceControl.fanMode === 120 || (window.canForceFans && performanceControl.fanMode === 0)
       onActivated: window.useFanMode(120) }
      QuickTile { x: (parent.cell+8)*3; width: parent.cell; heading: "Dust clean"; symbol: "refresh"
       highlighted: performanceControl.fanMode === 30
-      detail: highlighted ? performanceControl.fanSeconds + " s" : "30 s"
+      detail: highlighted ? performanceControl.fanSeconds + " s" : window.fanDetail(30, false)
       actionable: performanceControl.fanMode === 30 || (window.canForceFans && performanceControl.fanMode === 0)
       onActivated: window.useFanMode(30) }
      Repeater { model: [["Refresh","monitor"],["Overdrive","plus"],["Win key","lock"],["Lighting","keyboard"]]
@@ -1189,14 +1203,14 @@ ApplicationWindow {
     Column { x: 48+panel.iw*0.63; y: 268; width: panel.iw*0.37-12; spacing: 2
      ToggleRow {
       width: parent.width; heading: "Full speed"
-      detail: reportedState ? performanceControl.fanSeconds + " s remaining" : "120 s · Custom on mains"
+      detail: reportedState ? performanceControl.fanSeconds + " s remaining" : window.fanDetail(120, true)
       reportedState: performanceControl.fanMode === 120 ? 1 : 0
       actionable: reportedState === 1 || (window.canForceFans && performanceControl.fanMode === 0)
       onActivated: window.useFanMode(120)
      }
      ToggleRow {
       width: parent.width; heading: "Dust cleaning"
-      detail: reportedState ? performanceControl.fanSeconds + " s remaining" : "30 s · Custom on mains"
+      detail: reportedState ? performanceControl.fanSeconds + " s remaining" : window.fanDetail(30, true)
       reportedState: performanceControl.fanMode === 30 ? 1 : 0
       actionable: reportedState === 1 || (window.canForceFans && performanceControl.fanMode === 0)
       onActivated: window.useFanMode(30)
@@ -1568,7 +1582,7 @@ Dialog {
   }
   Small {
    Layout.fillWidth: true; wrapMode: Text.WordWrap
-   text: "Steam (RPM) → Game properties → Launch options"
+   text: "Steam → Game properties → Launch options"
   }
   RowLayout {
    Layout.fillWidth: true
@@ -1883,7 +1897,24 @@ Column {
   actionable: !window.isDemo && !hdrControl.busy && reportedState >= 0 && !displayInfo.changeBusy
   onActivated: hdrControl.toggle()
  }
- ToggleRow { width: parent.width; height: 58; raised: true; heading: "Auto HDR" }
+ Rectangle {
+  width: parent.width; height: 58; radius: 16; color: window.tile
+  Txt { x: 16; y: 8; height: 22; text: "Desktop white in HDR"; font.pixelSize: 13; font.weight: Font.DemiBold }
+  Small {
+   x: 16; y: 31; height: 18; font.pixelSize: 11
+   text: hdrControl.hdrWhite <= 0 ? "Unavailable" : hdrControl.hdrWhite > 400 ? hdrControl.hdrWhite + " nits · high for an OLED" : hdrControl.hdrWhite + " nits · peaks unchanged"
+  }
+  Options {
+   id: hdrWhiteOptions
+   objectName: "hdrWhite"
+   anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+   spacing: 6; buttonWidth: 54; showSelectionMark: false
+   items: hdrControl.hdrWhiteChoices.map(nits => String(nits))
+   selected: hdrControl.hdrWhiteChoices.indexOf(hdrControl.hdrWhite)
+   interactive: !window.isDemo && !hdrControl.busy && hdrControl.state >= 0 && hdrControl.hdrWhite > 0 && !displayInfo.changeBusy
+   onChosen: index => hdrControl.setHdrWhite(hdrControl.hdrWhiteChoices[index])
+  }
+ }
 }
 Row {
  x: 12; y: 192; width: parent.width-24; spacing: 8
@@ -2069,7 +2100,7 @@ Item {
  anchors.fill: parent
  property int section: window.radeonSection
  onSectionChanged: window.radeonSection = section
- readonly property string unavailable: "Unavailable on Fedora"
+ readonly property string unavailable: "Unavailable on Linux"
  // Linux equivalents of Adrenalin features, as documented Steam launch
  // options; features without one say so instead of showing a dead switch.
  readonly property var launchDetails: ({
@@ -2672,9 +2703,9 @@ Item {
     Repeater {
      model: [
       { title: "Profile", icon: "bolt", detail: window.profileName, ready: window.canCycleProfile },
-      { title: "Full speed", icon: "fan", detail: performanceControl.fanMode === 120 ? performanceControl.fanSeconds + " s" : "Custom · 120 s",
+      { title: "Full speed", icon: "fan", detail: performanceControl.fanMode === 120 ? performanceControl.fanSeconds + " s" : window.fanDetail(120, false),
         ready: performanceControl.fanMode === 120 || (window.canForceFans && performanceControl.fanMode === 0) },
-      { title: "Dust clean", icon: "refresh", detail: performanceControl.fanMode === 30 ? performanceControl.fanSeconds + " s" : "30 s",
+      { title: "Dust clean", icon: "refresh", detail: performanceControl.fanMode === 30 ? performanceControl.fanSeconds + " s" : window.fanDetail(30, false),
         ready: performanceControl.fanMode === 30 || (window.canForceFans && performanceControl.fanMode === 0) },
       { title: "Refresh", icon: "monitor", detail: window.panelRefresh, ready: window.canPreviewRefresh },
       { title: "Overdrive", icon: "plus", detail: "Unavailable", ready: false },

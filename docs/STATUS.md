@@ -1276,3 +1276,74 @@ Annotato, non cambiato:
 - "Failed to register with host portal" all'avvio da autostart: avviso
   noto di Qt quando KDE ha già associato l'app ID; innocuo.
 - RTX runtime D3: invariato, in attesa del driver corretto.
+
+## CachyOS — 24 novembre 2026
+
+Il Legion è passato da Fedora 45 a CachyOS (KDE Wayland, kernel
+7.3.6-1-cachyos, NVIDIA open 620.73.04, BIOS RGCN36WW). Branch `cachyos`,
+pacchetto `ananke-linux 0.1.0-40` da `packaging/arch/PKGBUILD`.
+
+Cambiato per Arch:
+- PKGBUILD locale e hook pacman (daemon-reload, reload di D-Bus,
+  try-restart dei servizi in aggiornamento, stop alla rimozione).
+- Helper in `/usr/lib/ananke-linux`: il percorso di
+  `ananke-display-preview` arriva da `CMAKE_INSTALL_LIBEXECDIR` invece di
+  `../libexec` fisso.
+- `ananke-diagnose.py` interroga pacman quando presente; testi della UI
+  senza riferimenti a Fedora.
+- Fans e pannello rapido dicono perché Full speed e Dust cleaning sono
+  spenti (serve Custom, serve l'alimentatore) invece di restare grigi.
+
+Driver sul kernel CachyOS: lenovo-wmi-gamezone, -other, -capdata,
+-events, -hotkey-utilities e ideapad-laptop legati come su Fedora. Il
+gestore firmware-attributes si chiama `lenovo-wmi-other-0` (già accettato
+dal probe). cTGP e PPAB ancora senza intervallo (min = max = 0). Nessun
+controllo nuovo rispetto a Fedora.
+
+Verificato:
+- build, 13/13 CTest e 22/22 test Python, anche nel `check()` di makepkg;
+  `pacman -Qkk` integro, quattro azioni polkit registrate.
+- Spectrum via D-Bus: slot 1 → 2 → 1 a luminosità 9, confermato.
+- Dalla GUI con prompt KDE, osservato in sysfs: carica Standard →
+  Long_Life → Standard → Fast → Standard; profilo balanced → low-power →
+  performance → balanced; Fn Lock 0 → 1 → 0.
+- RTX runtime D3 ora funziona: "Enabled (fine-grained)", D3cold,
+  runtime_suspended_time in crescita. La correzione del bug descritto nella
+  sezione del 15 novembre è nel driver 620.73.04.
+
+Da fare:
+- Full speed e Dust cleaning in Custom sul Legion (non ancora provati su
+  CachyOS).
+- PL1/PL2 letti a 65/85 W in tutti i profili: capire se il driver riporta
+  sempre i valori di Custom; serve una misura sotto carico.
+- Sospensione/ripresa con Spectrum e RTX in D3 su CachyOS; HDMI-A-1 e DP-6
+  a caldo.
+- `check_theme.py` e `preview_qml.py` richiedono `pyside6`, non installato.
+
+## CachyOS: HDR, ottimizzazioni e licenza — 24 dicembre 2026
+
+Branch `cachyos-tuning`, pacchetto 0.1.0-42, unito alla versione pubblica
+di `linux` (GPL-3.0-or-later).
+
+- HDR: l'interruttore muove anche il gamut ampio, come quello di KDE. Dopo
+  lo spegnimento Ananke confronta cursore e `actual_brightness`: se il
+  pannello è rimasto al massimo (bug KDE 526345, corretto in KWin 6.8.4)
+  sposta il cursore di due punti e lo rimette; se non basta, lo dice. Con
+  il cursore sopra il 90% il blocco non si distingue e non viene segnalato.
+- Bianco del desktop in HDR: 203, 300 o 400 nit. Altri valori sono
+  rifiutati; i limiti di picco del pannello non vengono toccati. La scelta
+  sostituisce la riga "Auto HDR", che su Linux non aveva una funzione.
+- `scripts/cachyos-tune.sh`: ADIOS, pci-latency, menu Limine e limite degli
+  snapshot, ciascuno a richiesta e annullabile. Gli snapshot eliminati non
+  si recuperano.
+- README e CREDITS nuovi, disclaimer, licenza allineata nel PKGBUILD.
+
+Verificato:
+- HdrControl con un kscreen-doctor finto: ritorno normale, blocco risolto
+  dallo spostamento del cursore, blocco non risolto e segnalato.
+- Script CachyOS in una sandbox con comandi finti: applicazione, seconda
+  esecuzione, ripristino e rifiuti. Sul Legion solo il controllo in lettura.
+
+Da fare: provare interruttore HDR e bianco del desktop dalla GUI sul
+pannello vero; `--apply` e `--restore` dello script sul sistema reale.
+L'audio non è cambiato in questa release.

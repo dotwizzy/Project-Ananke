@@ -52,7 +52,7 @@ ctest --test-dir %{_vpath_builddir} --output-on-failure
 %systemd_preun ananke-hardware.service ananke-spectrum.service
 
 %files
-%doc README.md PLAN.md docs/POSTINSTALL.md docs/STATUS.md docs/PROVENANCE.md docs/HARDWARE_SERVICE.md
+%doc README.md CREDITS.md PLAN.md docs/POSTINSTALL.md docs/STATUS.md docs/PROVENANCE.md docs/HARDWARE_SERVICE.md
 %license LICENSE NOTICE.md
 %{_bindir}/ananke-cli
 %{_bindir}/ananke-linux

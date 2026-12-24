@@ -1,11 +1,15 @@
 # Provenienza e separazione delle release
 
-Riferimento privato: [dotwizzy/project-ananke-legionlaptop](https://github.com/dotwizzy/project-ananke-legionlaptop).
+Riferimento: [dotwizzy/project-ananke](https://github.com/dotwizzy/project-ananke), edizione Windows, pubblica dal 14 dicembre 2026.
 Baseline locale letta: branch `feat/color-sound`, commit `38838b8c629c714128f49127a6b2b9c3447b821d`; main remoto osservato `416eb9bffee85120c25ddc4cffbe808735f7a205`.
 
 Le misure hardware originarie riguardavano BIOS RGCN35WW; il PC ora riporta RGCN36WW. I limiti storici non sono automaticamente autorizzati come valori scrivibili sul nuovo BIOS.
 
 Ripresi come specifica: palette, nomi delle nove pagine, valori profili, formato `.ananke`, struttura delle query Spectrum e vincoli curve. Fixture ricreate con dati sintetici. Nessun dump di firmware, seriale, file utente o binario Windows viene distribuito nell'archivio Linux.
+
+La conoscenza del protocollo Spectrum e dell'interfaccia firmware arriva dall'edizione Windows, che l'ha appresa leggendo [Lenovo Legion Toolkit](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit) (GPL-3.0). L'edizione Windows dichiara di non averne copiato codice. Vedere [CREDITS](../CREDITS.md).
+
+I quattro profili audio usano solo pochi valori numerici dichiarati nei file Nahimic installati da Lenovo; i file non sono inclusi.
 
 Riferimenti tecnici consultati:
 

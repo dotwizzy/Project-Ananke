@@ -5,6 +5,9 @@ quando avrà più disponibilità d'uso. Non considerare terminato il porting.
 
 ## Stato corrente
 
+- Release 42 (24 dicembre 2026), branch `cachyos-tuning`: spegnimento HDR
+  verificato, bianco del desktop in HDR, `scripts/cachyos-tune.sh`, README,
+  crediti e disclaimer. Dettagli e prove mancanti in fondo a STATUS.md.
 - Release 24 aggiunge grafici RPM e temperature in Fans, target delle
   ventole, limiti firmware e potenza reale del SoC e della batteria.
   Verificate le letture sul Legion e i due grafici nella GUI. L'overlay

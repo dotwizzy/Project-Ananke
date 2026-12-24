@@ -1,6 +1,7 @@
 #include "hdr_control.hpp"
 
 #include "display_modes.hpp"
+#include "hdr_safety.hpp"
 
 #include <QFileInfo>
 #include <QFile>
@@ -119,6 +120,53 @@ std::optional<QString> importIcc(const QString& path, QString& error) {
     return icc;
 }
 
+// Backlight of the internal panel, only when exactly one raw interface exists.
+struct Backlight { qint64 actual = -1; qint64 maximum = -1; };
+Backlight readBacklight() {
+    const auto number = [](const QString& path) -> qint64 {
+        QFile file(path);
+        bool ok = false;
+        const auto value = file.open(QIODevice::ReadOnly) ? file.read(64).trimmed().toLongLong(&ok) : 0;
+        return ok && value >= 0 ? value : -1;
+    };
+    std::optional<Backlight> found;
+    const QDir root("/sys/class/backlight");
+    for (const auto& name : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const auto path = root.filePath(name);
+        QFile type(path + "/type");
+        if (!type.open(QIODevice::ReadOnly) || type.read(16).trimmed() != "raw") continue;
+        if (found) return {};
+        found = Backlight{number(path + "/actual_brightness"), number(path + "/max_brightness")};
+    }
+    return found.value_or(Backlight{});
+}
+
+bool stuckAfterHdr(const QString& connector) {
+    const auto config = doctor({"--json"});
+    const auto light = config ? ananke::readOutputLight(*config, connector) : std::nullopt;
+    const auto backlight = readBacklight();
+    return light && ananke::backlightStuck(light->slider, backlight.actual, backlight.maximum);
+}
+
+// Checks that the backlight came down after HDR and, if it did not, moves the
+// slider and puts it back, which makes KWin write the real value again.
+bool settleBacklight(const QString& connector) {
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        QThread::msleep(200);
+        if (!stuckAfterHdr(connector)) return true;
+    }
+    const auto config = doctor({"--json"});
+    const auto light = config ? ananke::readOutputLight(*config, connector) : std::nullopt;
+    if (!light || light->slider < 0) return false;
+    const int percent = qRound(light->slider * 100);
+    const auto prefix = "output." + connector + ".brightness.";
+    doctor({prefix + QString::number(percent > 5 ? percent - 2 : percent + 2)});
+    QThread::msleep(400);
+    doctor({prefix + QString::number(percent)});
+    QThread::msleep(600);
+    return !stuckAfterHdr(connector);
+}
+
 struct FactoryMode { const char* key; const char* label; };
 constexpr FactoryMode factoryModes[] = {
     {"sRGB", "sRGB"}, {"DisplayP3", "Display P3"}, {"DCIP3", "DCI-P3"}, {"AdobeRGB", "Adobe RGB"},
@@ -198,6 +246,17 @@ void HdrControl::setBacklightModulation(int level) {
         start(Operation::Abm, QString::number(level));
 }
 
+QVariantList HdrControl::hdrWhiteChoices() const {
+    QVariantList choices;
+    for (const int nits : ananke::hdrWhiteLevels) choices.append(nits);
+    return choices;
+}
+
+void HdrControl::setHdrWhite(int nits) {
+    if (state() >= 0 && hdrWhite() > 0 && nits != hdrWhite() && ananke::hdrWhiteAllowed(nits))
+        start(Operation::HdrWhite, QString::number(nits));
+}
+
 void HdrControl::start(Operation operation, const QString& value) {
     if (!available_ || busy_) return;
     busy_ = true;
@@ -227,6 +286,8 @@ HdrControl::Panel HdrControl::readPanel() {
         state.connector = panel->connector;
         if (line == "HDR: enabled") state.hdr = 1;
         if (line == "HDR: disabled") state.hdr = 0;
+        if (line == "Wide Color Gamut: enabled") state.wideGamut = 1;
+        if (line == "Wide Color Gamut: disabled") state.wideGamut = 0;
         if (line.startsWith("Vrr: ")) {
             const auto policy = line.section(": ", 1);
             if (policy == "Never" || policy == "Automatic" || policy == "Always" || policy == "incapable")
@@ -244,6 +305,8 @@ HdrControl::Panel HdrControl::readPanel() {
     if (state.source != "sRGB" && state.source != "ICC" && state.source != "EDID")
         state.source.clear();
     std::tie(state.hdrSource, state.hdrIcc) = hdrProfileFor(state.connector);
+    if (const auto config = doctor({"--json"}))
+        if (const auto light = ananke::readOutputLight(*config, state.connector)) state.hdrWhite = light->hdrWhite;
     return state;
 }
 
@@ -261,6 +324,17 @@ HdrControl::Result HdrControl::query(Operation operation, QString value, Panel e
         requested.abm = value.toInt();
         return {after, written && after == requested ? tr("Adaptive backlight level confirmed by KDE")
                                                      : tr("KDE did not confirm the adaptive backlight level")};
+    }
+    if (operation == Operation::HdrWhite) {
+        const int nits = value.toInt();
+        if (before.hdr < 0 || before.hdrWhite < 0 || !ananke::hdrWhiteAllowed(nits))
+            return {before, tr("HDR desktop brightness is unavailable")};
+        const auto written = doctor({prefix + "sdr-brightness." + value});
+        const auto after = readPanel();
+        Panel requested = before;
+        requested.hdrWhite = nits;
+        return {after, written && after == requested ? tr("HDR desktop brightness confirmed by KDE")
+                                                     : tr("KDE did not confirm the HDR desktop brightness")};
     }
     if (operation == Operation::HdrProfile) {
         // Only what KWin uses while HDR is on changes; SDR is left alone.
@@ -300,7 +374,10 @@ HdrControl::Result HdrControl::query(Operation operation, QString value, Panel e
     if (operation == Operation::Hdr) {
         if (hdr < 0) return {before, tr("HDR unavailable")};
         hdr = 1 - hdr;
-        arguments << prefix + "hdr." + (hdr ? "enable" : "disable");
+        const QString change = hdr ? "enable" : "disable";
+        arguments << prefix + "hdr." + change;
+        // KDE's own HDR switch moves the wide gamut with it.
+        if (before.wideGamut >= 0) arguments << prefix + "wcg." + change;
     } else {
         if (hdr == 1 || source.isEmpty())
             return {before, tr("SDR colour controls are unavailable")};
@@ -322,6 +399,8 @@ HdrControl::Result HdrControl::query(Operation operation, QString value, Panel e
     if (written && after.connector == before.connector && after.hdr == hdr &&
         (operation == Operation::Hdr || after.source == source) &&
         (operation != Operation::Icc || after.icc == icc)) {
+        if (operation == Operation::Hdr && hdr == 0 && !settleBacklight(after.connector))
+            return {readPanel(), tr("HDR is off but the panel is still at full brightness: move the brightness slider or log out")};
         return {after, operation == Operation::Hdr ? tr("HDR confirmed by KDE") : tr("Colour profile confirmed by KDE")};
     }
     if (operation != Operation::Hdr && after.connector == before.connector && after.hdr == before.hdr &&
