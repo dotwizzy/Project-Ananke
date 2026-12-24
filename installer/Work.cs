@@ -23,11 +23,12 @@ static class Work
     // ------------------------------------------------------------- install
     public static void Install(string where, bool withStartup, bool withMenu, Step step)
     {
+        Log("install into " + where + " on " + Environment.OSVersion + ", as " + Environment.UserDomainName + "\\" + Environment.UserName);
         step(5, "closing the running copy");
         CloseRunning();
 
         step(20, "copying files");
-        Directory.CreateDirectory(where);
+        Write(where, delegate(string path) { Directory.CreateDirectory(path); });
         Unpack(where);
 
         // The installer copies itself in: it is its own uninstaller, and the
@@ -35,7 +36,7 @@ static class Work
         string self = Assembly.GetExecutingAssembly().Location;
         string copy = Path.Combine(where, "Setup.exe");
         if (!string.Equals(self, copy, StringComparison.OrdinalIgnoreCase))
-            File.Copy(self, copy, true);
+            Write(copy, delegate(string path) { File.Copy(self, path, true); });
 
         step(55, "registering startup");
         RegisterTask(Path.Combine(where, "Ananke.exe"), where, withStartup);
@@ -100,11 +101,53 @@ static class Work
             if (!name.StartsWith("payload/")) continue;
             string relative = name.Substring("payload/".Length).Replace('/', '\\');
             string destination = Path.Combine(where, relative);
-            Directory.CreateDirectory(Path.GetDirectoryName(destination));
-            using (Stream s = asm.GetManifestResourceStream(name))
-            using (FileStream d = File.Create(destination))
-                s.CopyTo(d);
+            string resource = name;
+            Write(Path.GetDirectoryName(destination), delegate(string path) { Directory.CreateDirectory(path); });
+            Write(destination, delegate(string path)
+            {
+                using (Stream s = asm.GetManifestResourceStream(resource))
+                using (FileStream d = File.Create(path))
+                    s.CopyTo(d);
+            });
         }
+    }
+
+    // An antivirus looking at a new executable holds it for a moment, and
+    // some refuse an unknown one outright with "access denied", even to an
+    // administrator. Each write is tried a few times; still refused, the
+    // message names the file and the usual cause instead of only Windows'
+    // words, and every attempt is in the log.
+    static void Write(string target, Action<string> write)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal);
+                write(target);
+                return;
+            }
+            catch (Exception e)
+            {
+                if (!(e is IOException) && !(e is UnauthorizedAccessException)) throw;
+                Log("attempt " + attempt + " on " + target + ": " + e.Message);
+                if (attempt >= 5)
+                    throw new IOException("Windows would not let Setup write " + target + ".\n\n"
+                        + "An antivirus is the usual cause (McAfee or Norton come with many laptops), or "
+                        + "Windows Security's controlled folder access: allow Ananke-Setup.exe there, or pause "
+                        + "the protection for a minute, and run Setup again.\n\nWindows said: " + e.Message, e);
+                System.Threading.Thread.Sleep(700);
+            }
+        }
+    }
+
+    // %TEMP%\ananke-setup.log: what was tried, for when it did not work.
+    public static string LogPath { get { return Path.Combine(Path.GetTempPath(), "ananke-setup.log"); } }
+
+    public static void Log(string line)
+    {
+        try { File.AppendAllText(LogPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + line + Environment.NewLine); }
+        catch { }
     }
 
     // The scheduled task is how the program gets high privileges without a
