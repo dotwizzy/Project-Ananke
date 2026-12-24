@@ -51,28 +51,28 @@ Under the hood they are separate programs, each written for its own system.
 
 ## 🧭 Pick your edition
 
-| | 🪟 Windows | 🐧 Linux |
+| | 🐧 Linux | 🪟 Windows |
 |---|---|---|
-| **Status** | Released | 0.1.0, a preview you build yourself |
-| **System** | Windows 11 | CachyOS with KDE Plasma on Wayland; earlier releases ran on Fedora 45 KDE |
-| **Built with** | C# on the .NET Framework already in Windows | C++20 and Qt 6 |
-| **Get it** | [Download the installer](https://github.com/dotwizzy/project-ananke/releases/latest) | [Build it](#-linux) |
-| **Code** | this branch, `main` | branch [`linux`](https://github.com/dotwizzy/project-ananke/tree/linux) |
+| **Status** | 0.1.0, a preview | Released |
+| **System** | Most distributions, not Debian; KDE Plasma on Wayland for the screen controls | Windows 11 |
+| **Built with** | C++20 and Qt 6 | C# on the .NET Framework already in Windows |
+| **Install** | [Run its installer](#-linux) | [Download it](https://github.com/dotwizzy/project-ananke/releases/latest) |
+| **Code** | branch [`linux`](https://github.com/dotwizzy/project-ananke/tree/linux) | this branch, `main` |
 
-| What you can do | 🪟 Windows | 🐧 Linux |
+| What you can do | 🐧 Linux | 🪟 Windows |
 |---|:---:|:---:|
 | Performance profiles | ✅ | ✅ |
 | Custom CPU power, CPU and GPU temperature limits | ✅ | ✅ |
-| Custom GPU power limits | ✅ | ❌ no usable range from the driver |
-| Full fan speed and dust cleaning | ✅ | ✅ timed, in Custom and on mains |
-| Custom fan curve | ✅ | ❌ not exposed by the driver |
+| Custom GPU power limits | ❌ no usable range from the driver | ✅ |
+| Full fan speed and dust cleaning | ✅ timed, in Custom and on mains | ✅ |
+| Custom fan curve | ❌ not exposed by the driver | ✅ |
 | Spectrum keyboard: slots, effects, import and export | ✅ | ✅ |
-| Windows key lock | ✅ | ❌ not exposed by the driver |
+| Windows key lock | ❌ not exposed by the driver | ✅ |
 | Refresh rate and screen brightness | ✅ | ✅ |
 | Conservation mode and rapid charge | ✅ | ✅ |
-| Hybrid or iGPU-only graphics | ✅ | ❌ not available |
-| Radeon settings | ✅ AMD's global settings ¹ | 🟡 mostly launch options for each game |
-| Colour profiles, HDR and sound | 🚧 [in the works](https://github.com/dotwizzy/project-ananke/pull/8) | ✅ |
+| Hybrid or iGPU-only graphics | ❌ not available | ✅ |
+| Radeon settings | 🟡 mostly launch options for each game | ✅ AMD's global settings ¹ |
+| Colour profiles, HDR and sound | ✅ | 🚧 [in the works](https://github.com/dotwizzy/project-ananke/pull/8) |
 
 <sub>¹ Already in the code, not yet in the 3.2.0 download: build it yourself or
 wait for the next release. The [changelog](CHANGELOG.md) lists everything still
@@ -80,39 +80,145 @@ unreleased.</sub>
 
 ---
 
-## 📦 Install
+## 🔎 Will it work on mine?
 
-### 🪟 Windows
+Honest answer: **maybe**, and you should expect to check. Only the Legion 5
+15AHP10 (83M0) has been tested. Both editions have a way to look without
+touching anything:
+
+- 🐧 **Linux**: `ananke-linux --demo` shows simulated values and
+  `ananke-cli --probe` only reads.
+- 🪟 **Windows**: `tools\probe.ps1` only reads. See
+  [Checking another Legion](#-checking-another-legion).
+
+---
+
+## 🐧 Linux
+
+The Linux edition lives in the
+[`linux`](https://github.com/dotwizzy/project-ananke/tree/linux) branch: a C++20
+core, a Qt 6 interface and small D-Bus services that ask through polkit before
+changing the hardware. It is a **preview**: what is proven and what is not is in
+[STATUS.md](https://github.com/dotwizzy/project-ananke/blob/linux/docs/STATUS.md)
+(in Italian).
+
+### What it needs
+
+| | What | Without it |
+|---|---|---|
+| **Required** | A 64-bit Linux system with Qt **6.5** or newer, D-Bus and polkit. systemd is not needed | The installer stops and says so |
+| For profiles and limits | Linux **6.17** or newer, with the `lenovo-wmi-gamezone` and `lenovo-wmi-other` drivers | Shown as unavailable |
+| For the fans | Linux **7.0** or newer | Shown as unavailable |
+| For screen, HDR and touchpad | KDE Plasma on **Wayland**, as in Kubuntu or Fedora KDE | Shown as unavailable |
+
+The installer recognises your system or, if it does not know the name, its
+package manager. It finds what is missing and asks before installing it.
+
+| System | How Ananke is installed | Tested |
+|---|---|---|
+| **Ubuntu** 26.04 and relatives: Kubuntu, Mint, Pop!_OS, KDE neon | `.deb` package | Ubuntu 26.04 ¹ |
+| **Fedora** 45 and relatives: Nobara | RPM package | Fedora 45 ¹ |
+| **Arch** and relatives: CachyOS, EndeavourOS, Manjaro | pacman package | CachyOS on the real laptop, Arch ¹ |
+| **openSUSE** Tumbleweed | File by file, with a list to undo it | In a container ¹ |
+| **Void** | File by file, with a list to undo it | In a container ¹ |
+| **Alpine** | File by file, with a list to undo it | In a container ¹ |
+| **Gentoo** with a KDE Plasma profile | File by file, with a list to undo it | In a container ¹ |
+| **Fedora Atomic**: Bazzite, Silverblue, Kinoite | Layered RPM, built in a temporary Fedora container | Not on a real system yet |
+| Anything else | File by file, after you install the packages it names | No |
+| Debian and systems based on it, NixOS, Guix, SteamOS | Not supported | |
+
+<sub>¹ In a container: building, the project's tests, installing, opening the
+demo and removing. That says nothing about the hardware controls, which are
+tried only on CachyOS.</sub>
+
+A relative works when its base is recent enough. Ubuntu 24.04 is not: it has
+Qt 6.4.
+
+<details>
+<summary><b>The packages, system by system</b></summary>
+
+| | To run it | To build it | Optional |
+|---|---|---|---|
+| **Ubuntu** | `qt6-wayland` `qt6-svg-plugins` `qml6-module-org-kde-layershell`, the `qml6-module-qtquick` family, `dbus` `systemd` `polkitd` `pkexec` `pulseaudio-utils` `wireplumber` `upower` | `build-essential` `debhelper` `cmake` `ninja-build` `qt6-base-dev` `qt6-declarative-dev` `python3` `dbus-daemon` | `libkscreen-bin` `power-profiles-daemon` `easyeffects` |
+| **Fedora** | `qt6-qtdeclarative` `qt6-qtsvg` `layer-shell-qt` `polkit` `pulseaudio-utils` `wireplumber` `upower` | `rpm-build` `gcc-c++` `cmake` `ninja-build` `qt6-qtbase-devel` `qt6-qtdeclarative-devel` `python3` `dbus-daemon` `systemd` `systemd-rpm-macros` | `libkscreen` `easyeffects` |
+| **Arch** | `qt6-base` `qt6-declarative` `qt6-svg` `layer-shell-qt` `polkit` `libpulse` `wireplumber` `upower` `power-profiles-daemon` `systemd` `dbus` | `base-devel` `cmake` `ninja` `python` | `kscreen` `easyeffects` `lsp-plugins-lv2` |
+| **openSUSE** | `qt6-declarative-imports` `qt6-wayland` `libQt6Svg6` `layer-shell-qt6-imports` `polkit` `pulseaudio-utils` `wireplumber` `upower` | `gcc-c++` `cmake` `ninja` `qt6-base-devel` `qt6-declarative-devel` `python3` `dbus-1-daemon` | `libkscreen6-plugin` `easyeffects` |
+| **Void** | `qt6-base` `qt6-declarative` `qt6-svg` `qt6-wayland` `layer-shell-qt` `dbus` `polkit` `pulseaudio-utils` `wireplumber` `upower` `power-profiles-daemon` | `base-devel` `cmake` `ninja` `qt6-base-devel` `qt6-declarative-devel` `python3` | `libkscreen` `easyeffects` |
+| **Alpine** | `qt6-qtbase` `qt6-qtdeclarative` `qt6-qtsvg` `qt6-qtwayland` `layer-shell-qt` `dbus` `polkit` `pulseaudio-utils` `wireplumber` `upower` `power-profiles-daemon` | `build-base` `cmake` `samurai` `qt6-qtbase-dev` `qt6-qtdeclarative-dev` `python3` | `libkscreen` `easyeffects` |
+| **Gentoo** | `dev-qt/qtbase` `dev-qt/qtdeclarative` `dev-qt/qtsvg` `kde-plasma/layer-shell-qt` `sys-apps/dbus` `sys-auth/polkit` `media-libs/libpulse` `media-video/wireplumber` `sys-power/upower` `sys-power/power-profiles-daemon` | `dev-build/cmake` `dev-build/ninja` `dev-lang/python` | `kde-plasma/libkscreen` `media-sound/easyeffects` |
+
+The lists the installer uses are in the package files for
+[Ubuntu](https://github.com/dotwizzy/project-ananke/blob/linux/packaging/debian/control), [Fedora](https://github.com/dotwizzy/project-ananke/blob/linux/packaging/ananke-linux.spec)
+and [Arch](https://github.com/dotwizzy/project-ananke/blob/linux/packaging/arch/PKGBUILD), and in
+[install.sh](https://github.com/dotwizzy/project-ananke/blob/linux/install.sh) for the others.
+
+</details>
+
+### Install
+
+```bash
+git clone -b linux https://github.com/dotwizzy/project-ananke ananke-linux
+cd ananke-linux
+./install.sh --check          # only lists what is missing
+./install.sh                  # asks, installs it, builds and installs Ananke
+```
+
+Run it as your normal user: it asks for administrator rights only to install,
+and any answer but yes changes nothing. Add `--with-optional` to be offered the
+optional programs too, and use `./install.sh --remove` to take Ananke away
+again. It needs `bash`, which Alpine does not have by default.
+
+To look around first without touching any hardware, open `ananke-linux --demo`.
+
+### What it does
+
+- ⚡ **Performance**: the five profiles and the limits the firmware declares.
+- 🌀 **Fans**: speed and temperature charts, full speed and dust cleaning.
+- 🌈 **Keyboard**: the six Spectrum slots, effects, brightness, Fn Lock and
+  `.ananke` files.
+- 🖥️ **Display and battery**: refresh rate with automatic undo, brightness,
+  conservation mode and rapid charge.
+- 🎨 **Colour, HDR and sound**: sRGB, panel EDID or your own ICC profile, desktop
+  white in HDR, Easy Effects presets and an equaliser of your own.
+- 🎛️ **Automation, tray panel and in-game overlay.**
+
+Pictures, building by hand and the optional CachyOS tuning are in the
+[Linux README](https://github.com/dotwizzy/project-ananke/blob/linux/README.md).
+
+
+---
+
+## 🪟 Windows
+
+### What it needs
+
+| | What | How you get it |
+|---|---|---|
+| **Required** | Windows 11, 64-bit, and an administrator account | |
+| **Required** | .NET Framework 4 | Already part of Windows |
+| For the GPU pages | The NVIDIA and AMD graphics drivers | Windows Update, Lenovo or the makers. Without one, only its readings and settings are missing. AMD Software (Adrenalin) is not needed |
+| To build it | Nothing | The C# compiler is already part of Windows |
+
+**There is nothing to download first.** The installer carries the whole program
+inside itself: no runtime, no Visual C++ redistributable, no service and no
+driver. It does not install graphics drivers.
+
+### Install
 
 Download **`Ananke-Setup.exe`** from
 [Releases](https://github.com/dotwizzy/project-ananke/releases/latest) and run it. One UAC prompt, one
 screen, done.
 
-**Nothing else to install.** The program targets the .NET Framework that ships
-inside Windows 10 and 11, so there is no runtime to download, no Visual C++
-redistributable, no service and no driver. The installer carries the whole
-program inside itself as an embedded resource, so there is no half a package to
-hand over.
-
 It goes into `C:\Program Files\Project Ananke`, registers under
 **Settings → Installed apps**, and uninstalls like anything else. Autostart is
 a choice, at install time and afterwards from the tray.
 
-### 🐧 Linux
-
-No packages are published yet: see [Linux](#-linux) to build it.
-
----
-
-## ✨ What it does
-
-*From here to [Building](#-building) this page describes the Windows edition.
-The Linux one has [its own README](https://github.com/dotwizzy/project-ananke/blob/linux/README.md).*
+### ✨ What it does
 
 <table>
 <tr><td width="50%" valign="top">
 
-### ⚡ Performance
+#### ⚡ Performance
 **Five profiles** — Quiet, Balanced, Performance, **Extreme**, Custom.
 
 The **custom profile's limits**, with the ranges and choices the firmware
@@ -124,7 +230,7 @@ energy meters, the GPU through NVML, the whole machine on battery.
 
 </td><td width="50%" valign="top">
 
-### 🌀 Cooling
+#### 🌀 Cooling
 A **real fan curve**. Ten levels, one per temperature step, with presets and a
 safety floor the firmware itself will not undercut.
 
@@ -135,7 +241,7 @@ get it.
 </td></tr>
 <tr><td width="50%" valign="top">
 
-### 🌈 Keyboard
+#### 🌈 Keyboard
 The keyboard's **six hardware profiles** — the ones Fn+Space cycles — read out
 of the device and switchable from here.
 
@@ -148,7 +254,7 @@ Brightness, Windows key lock, touchpad lock.
 
 </td><td width="50%" valign="top">
 
-### 🖥️ Display & battery
+#### 🖥️ Display & battery
 Hybrid, iGPU only, or automatic — read back from the firmware, not guessed.
 Refresh rate, panel overdrive, brightness.
 
@@ -160,7 +266,7 @@ measured.
 </td></tr>
 <tr><td width="50%" valign="top">
 
-### 🧰 System & apps
+#### 🧰 System & apps
 The **Windows power mode**, optionally following the Lenovo profile.
 **Keep awake**. Disk health.
 
@@ -173,7 +279,7 @@ or a video.
 
 </td><td width="50%" valign="top">
 
-### 🎛️ Tray panel & HUD
+#### 🎛️ Tray panel & HUD
 The everyday switches above the clock, like a phone's Quick Settings: profile,
 full speed, dust cleaning, refresh rate, overdrive, Windows key, keyboard
 brightness.
@@ -183,7 +289,7 @@ An **in-game overlay** with temperatures, clocks, fans and limits.
 </td></tr>
 <tr><td colspan="2" valign="top">
 
-### 🔴 Radeon
+#### 🔴 Radeon
 Every global setting of **AMD Software (Adrenalin)**, and **Adrenalin does
 not have to be installed**: the AMD driver's own libraries do the work. Its
 per-game profiles are left out on purpose.
@@ -209,9 +315,7 @@ says so.
 The interface follows **Windows' accent colour and light or dark mode** with a
 tonal palette built from the accent, and switches with it live.
 
----
-
-## 📸 A look around
+### 📸 A look around
 
 Real screenshots from the Legion 5 15AHP10, with live readings and the
 Windows accent colour of that machine, at the 2560 × 1555 the app draws on
@@ -264,9 +368,7 @@ in hybrid mode.
 </tr>
 </table>
 
----
-
-## 🔥 What this laptop turned out to allow
+### 🔥 What this laptop turned out to allow
 
 Measured, not guessed. `tools\probe.ps1` produces this for any machine.
 
@@ -281,9 +383,7 @@ Measured, not guessed. `tools\probe.ps1` produces this for any machine.
 Fan ladder: `1800 2000 2100 2300 2500 3000 3300 3500 4000 4600` rpm.
 Profile ceilings: Quiet 3300 · Balanced 3500 · Performance 4000 · **Extreme 4600**.
 
----
-
-## 🧊 Safety — the part that matters
+### 🧊 Safety — the part that matters
 
 The fan curve rules here are not decoration. They come from holding this
 machine under a steady load and watching where the fans settled:
@@ -310,9 +410,7 @@ Two more things only measuring shows: below 36 °C the fans stop completely
 over and drives them harder than the curve asks. The curve is a floor for
 cooling, never a cap on safety.
 
----
-
-## ⌨️ Using it
+### ⌨️ Using it
 
 | Key | What it does |
 |---|---|
@@ -333,9 +431,7 @@ the rest get identified on a model nobody has tried yet.
 
 Closing the window sends it to the tray. Quit from the tray menu.
 
----
-
-## 🎨 Lighting templates
+### 🎨 Lighting templates
 
 A profile is a small text file. Write one by hand, send it to somebody, import
 it back.
@@ -348,9 +444,7 @@ There is no community swapping Lenovo Spectrum profiles, because Lenovo's own
 software has no way to get one out of itself. This format exists so there can
 be one.
 
----
-
-## 🔬 How it works
+### 🔬 How it works
 
 Everything goes through the **Lenovo BIOS WMI interface** under `root\WMI` —
 the same one the OEM software uses — plus **HID** for the keyboard. No embedded
@@ -384,7 +478,7 @@ All of it, with the measurements, is in
 
 </details>
 
-### 🚧 Not done yet
+#### 🚧 Not done yet
 
 - **🗺️ Choosing which zones an effect covers.** Writing zones already works —
   Ananke reads a profile's 24-zone list and hands it back untouched. What is
@@ -405,13 +499,10 @@ All of it, with the measurements, is in
   until the safety behaviour around it is as deliberate as the fan curve's.
 - **Panel controls.** `LENOVO_PANEL_METHOD` has no instance on this machine.
 
----
-
-## 🔎 Will it work on mine?
+### 🔎 Checking another Legion
 
 Honest answer: **maybe**, and you should expect to check. Only the 83M0 has been
-tested. The steps below are for Windows; on Linux start with
-`ananke-linux --demo` and `ananke-cli --probe`, which change nothing.
+tested.
 
 Run the probe first. It is read-only — it calls no `Set_*` method and writes
 nothing to the firmware:
@@ -447,9 +538,7 @@ that change the display mode and blank the screen for a moment:
 .\tools\radeon.ps1 -Write
 ```
 
----
-
-## 🔨 Building
+### 🔨 Building
 
 ```powershell
 .\build.ps1
@@ -473,32 +562,6 @@ docs\         measurements, lighting templates
 ```
 
 Output: `dist\Ananke\` and `dist\Ananke-Setup.exe`.
-
----
-
-## 🐧 Linux
-
-The Linux edition lives in the
-[`linux`](https://github.com/dotwizzy/project-ananke/tree/linux) branch: a C++20
-core, a Qt 6 interface and small D-Bus services that ask through polkit before
-changing the hardware. It is a **preview**: what is proven and what is not is
-written down in its
-[STATUS.md](https://github.com/dotwizzy/project-ananke/blob/linux/docs/STATUS.md)
-(in Italian).
-
-On CachyOS or Arch:
-
-```bash
-git clone -b linux https://github.com/dotwizzy/project-ananke ananke-linux
-cd ananke-linux
-sudo pacman -S --needed base-devel cmake ninja qt6-base qt6-declarative layer-shell-qt
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
-cmake --build build && ctest --test-dir build --output-on-failure
-./build/ananke-linux --demo   # simulated values, touches no hardware
-```
-
-Installing it as a package, Fedora and the optional CachyOS tuning are covered
-in the [Linux README](https://github.com/dotwizzy/project-ananke/blob/linux/README.md).
 
 ---
 
