@@ -8,44 +8,84 @@
 
 ### A native control panel for Lenovo Legion laptops 🐉
 
-Replaces Lenovo Vantage, Legion Zone and Legion Spectrum.
-One executable. No service, no driver, no runtime to install.
+One project, two native editions: **Windows 11** and **Linux**.
+An independent alternative to Lenovo Vantage, Legion Zone and Legion Spectrum.
 
 <img src="https://img.shields.io/badge/Windows-11-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 11">
-<img src="https://img.shields.io/badge/single_executable-A855F7?style=for-the-badge" alt="single executable">
-<img src="https://img.shields.io/badge/no_dependencies-4ADE80?style=for-the-badge" alt="no dependencies">
-<img src="https://img.shields.io/badge/no_driver-EC4899?style=for-the-badge" alt="no driver">
+<img src="https://img.shields.io/badge/Linux-preview-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux preview">
+<img src="https://img.shields.io/badge/no_kernel_driver-EC4899?style=for-the-badge" alt="no kernel driver">
+<img src="https://img.shields.io/badge/no_telemetry-4ADE80?style=for-the-badge" alt="no telemetry">
 <img src="https://img.shields.io/badge/licence-GPL--3.0-3DA639?style=for-the-badge" alt="Licence: GPL-3.0-or-later">
 
 <br><br>
 
 <img src="docs/screenshots/overview.png" width="880" alt="Ananke's overview page: the Balanced profile, CPU and GPU temperatures, fan speed and quick switches">
 
+<sub>The Windows edition. The Linux one keeps the same pages and layout.</sub>
+
 </div>
+
+> [!IMPORTANT]
+> **Unofficial community project**, not made, endorsed or supported by Lenovo.
+> It changes hardware settings: use it at your own risk, and read the
+> [disclaimer](#%EF%B8%8F-disclaimer) first.
 
 ---
 
 ## 📖 What is this
 
-This is [**Project Ananke**](https://github.com/dotwizzy/project-ananke) carried
-from HP OMEN to Lenovo Legion. Same idea, same shape, same refusal to install
-anything: one executable, no background service, no kernel driver, nothing to
-download. It compiles with the C# compiler that is **already inside Windows**.
+In Greek myth Ananke is necessity, the force even the gods answer to. Here it
+is a control panel: profiles, fans, keyboard lights, battery and display of a
+Legion laptop in one small native app, whichever system you start.
+
+The two editions share the name, the design, the `.ananke` lighting files and
+one rule: **after a change, read back what really happened and show that.**
+Under the hood they are separate programs, each written for its own system.
 
 > 💻 Built and measured on a **Lenovo Legion 5 15AHP10** (machine type 83M0,
-> Ryzen 7 260 + RTX 5060 Laptop, BIOS RGCN35WW, Windows 11 26200).
-> Other Legions number their opcodes differently — read
+> Ryzen 7 260 + RTX 5060 Laptop). Other Legions are untested and may number
+> their firmware calls differently — read
 > [Will it work on mine?](#-will-it-work-on-mine) before installing.
 
-> 🐧 There is also a **Linux preview** for Fedora KDE, in the
-> [`linux`](https://github.com/dotwizzy/project-ananke/tree/linux) branch —
-> see [Linux (Fedora)](#-linux-fedora).
+---
+
+## 🧭 Pick your edition
+
+| | 🪟 Windows | 🐧 Linux |
+|---|---|---|
+| **Status** | Released | 0.1.0, a preview you build yourself |
+| **System** | Windows 11 | CachyOS with KDE Plasma on Wayland; earlier releases ran on Fedora 45 KDE |
+| **Built with** | C# on the .NET Framework already in Windows | C++20 and Qt 6 |
+| **Get it** | [Download the installer](https://github.com/dotwizzy/project-ananke/releases/latest) | [Build it](#-linux) |
+| **Code** | this branch, `main` | branch [`linux`](https://github.com/dotwizzy/project-ananke/tree/linux) |
+
+| What you can do | 🪟 Windows | 🐧 Linux |
+|---|:---:|:---:|
+| Performance profiles | ✅ | ✅ |
+| Custom CPU power, CPU and GPU temperature limits | ✅ | ✅ |
+| Custom GPU power limits | ✅ | ❌ no usable range from the driver |
+| Full fan speed and dust cleaning | ✅ | ✅ timed, in Custom and on mains |
+| Custom fan curve | ✅ | ❌ not exposed by the driver |
+| Spectrum keyboard: slots, effects, import and export | ✅ | ✅ |
+| Windows key lock | ✅ | ❌ not exposed by the driver |
+| Refresh rate and screen brightness | ✅ | ✅ |
+| Conservation mode and rapid charge | ✅ | ✅ |
+| Hybrid or iGPU-only graphics | ✅ | ❌ not available |
+| Radeon settings | ✅ AMD's global settings ¹ | 🟡 mostly launch options for each game |
+| Colour profiles, HDR and sound | 🚧 [in the works](https://github.com/dotwizzy/project-ananke/pull/8) | ✅ |
+
+<sub>¹ Already in the code, not yet in the 3.2.0 download: build it yourself or
+wait for the next release. The [changelog](CHANGELOG.md) lists everything still
+unreleased.</sub>
 
 ---
 
 ## 📦 Install
 
-Download **`Ananke-Setup.exe`** from Releases and run it. One UAC prompt, one
+### 🪟 Windows
+
+Download **`Ananke-Setup.exe`** from
+[Releases](https://github.com/dotwizzy/project-ananke/releases/latest) and run it. One UAC prompt, one
 screen, done.
 
 **Nothing else to install.** The program targets the .NET Framework that ships
@@ -58,9 +98,16 @@ It goes into `C:\Program Files\Project Ananke`, registers under
 **Settings → Installed apps**, and uninstalls like anything else. Autostart is
 a choice, at install time and afterwards from the tray.
 
+### 🐧 Linux
+
+No packages are published yet: see [Linux](#-linux) to build it.
+
 ---
 
 ## ✨ What it does
+
+*From here to [Building](#-building) this page describes the Windows edition.
+The Linux one has [its own README](https://github.com/dotwizzy/project-ananke/blob/linux/README.md).*
 
 <table>
 <tr><td width="50%" valign="top">
@@ -362,7 +409,9 @@ All of it, with the measurements, is in
 
 ## 🔎 Will it work on mine?
 
-Honest answer: **maybe**, and you should expect to check.
+Honest answer: **maybe**, and you should expect to check. Only the 83M0 has been
+tested. The steps below are for Windows; on Linux start with
+`ananke-linux --demo` and `ananke-cli --probe`, which change nothing.
 
 Run the probe first. It is read-only — it calls no `Set_*` method and writes
 nothing to the firmware:
@@ -427,68 +476,47 @@ Output: `dist\Ananke\` and `dist\Ananke-Setup.exe`.
 
 ---
 
-## 🐧 Linux (Fedora)
+## 🐧 Linux
 
-A separate port lives in the
-[`linux`](https://github.com/dotwizzy/project-ananke/tree/linux) branch: a
-C++20 core, a Qt 6 / QML interface and a post-install script for
-**Fedora 45 KDE** on the same **Legion 83M0**. It is version **0.1.0, a
-diagnostic preview**, not a full replacement of the Windows edition yet. It
-reads profiles, sensors and battery, and can change charge mode, Fn Lock,
-keyboard lighting (slot, brightness, `.ananke` profiles), display brightness
-and refresh rate, and the power profile. Fan curves are not available: the
-Linux driver does not expose them. It shares nothing with the Windows
-build — no settings, no services, no installer.
+The Linux edition lives in the
+[`linux`](https://github.com/dotwizzy/project-ananke/tree/linux) branch: a C++20
+core, a Qt 6 interface and small D-Bus services that ask through polkit before
+changing the hardware. It is a **preview**: what is proven and what is not is
+written down in its
+[STATUS.md](https://github.com/dotwizzy/project-ananke/blob/linux/docs/STATUS.md)
+(in Italian).
 
-### Build
+On CachyOS or Arch:
 
 ```bash
 git clone -b linux https://github.com/dotwizzy/project-ananke ananke-linux
 cd ananke-linux
-
-sudo dnf install gcc-c++ cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel \
-                 layer-shell-qt python3 dbus-daemon systemd systemd-rpm-macros polkit
+sudo pacman -S --needed base-devel cmake ninja qt6-base qt6-declarative layer-shell-qt
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
-cmake --build build
-ctest --test-dir build --output-on-failure
+cmake --build build && ctest --test-dir build --output-on-failure
+./build/ananke-linux --demo   # simulated values, touches no hardware
 ```
 
-Qt 6.5 or newer is required. Run as a normal user, not root:
+Installing it as a package, Fedora and the optional CachyOS tuning are covered
+in the [Linux README](https://github.com/dotwizzy/project-ananke/blob/linux/README.md).
 
-```bash
-./build/ananke-linux --demo   # simulated values, safe anywhere
-./build/ananke-linux          # reads the real hardware
-./build/ananke-cli --probe    # command-line report
-```
+---
 
-Core and tests only, without Qt: add `-DANANKE_BUILD_GUI=OFF` to the first
-`cmake` line.
+## ⚠️ Disclaimer
 
-### Install as an RPM
-
-```bash
-python3 tools/package_source.py
-sudo dnf install rpm-build
-rpmbuild -tb artifacts/ananke-linux-0.1.0.tar.gz
-sudo dnf install ~/rpmbuild/RPMS/x86_64/ananke-linux-0.1.0-*.rpm
-```
-
-The RPM also installs the D-Bus services that change the hardware settings;
-every change is authorised through polkit.
-
-### After installing Fedora
-
-`scripts/postinstall.sh` checks the machine and sets up the base system,
-Steam and the NVIDIA driver. Start with the check, which changes nothing:
-
-```bash
-bash scripts/postinstall.sh --check --stage base
-```
-
-Read the branch's
-[POSTINSTALL.md](https://github.com/dotwizzy/project-ananke/blob/linux/docs/POSTINSTALL.md)
-and [STATUS.md](https://github.com/dotwizzy/project-ananke/blob/linux/docs/STATUS.md)
-before running it with `--apply`.
+- Ananke is an independent, non-commercial community project. It is **not
+  affiliated with, authorised, sponsored or endorsed by Lenovo** or by any other
+  company named here.
+- Lenovo, Legion, Vantage, AMD, Radeon, Ryzen, NVIDIA, GeForce, Windows, HP,
+  OMEN and other names are trademarks of their owners. They appear only to say
+  what Ananke works with or where it comes from.
+- It changes power limits, fans, charging, lighting and display settings. A
+  wrong setting or a bug can cause instability, data loss or damage, and may
+  matter for your warranty. **You use it at your own risk.**
+- It comes **without any warranty**, to the extent the law allows, as sections
+  15 and 16 of the [licence](LICENSE) say.
+- Before posting a report, look through it and remove serial numbers, user names
+  and anything else that is yours alone. Please do not attach vendor files.
 
 ---
 
