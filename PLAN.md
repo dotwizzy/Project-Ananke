@@ -2,7 +2,7 @@
 
 Stato: implementazione iniziale diagnostica, 10 novembre 2026; avanzamento verificabile in [docs/STATUS.md](docs/STATUS.md). Nessuna installazione Fedora, modifica del firmware o prova di scrittura hardware eseguita. Modello richiesto dall'utente per il piano: Astra, reasoning Alto.
 
-Consegna confermata: script post-installazione per Fedora 45 KDE ufficiale, nessuna ISO personalizzata. Il progetto e ogni futuro repository GitHub Linux devono restare privati. Nessun remoto Linux creato e nessuna pubblicazione eseguita in questa fase.
+Consegna confermata: script post-installazione per Fedora 45 KDE ufficiale, nessuna ISO personalizzata. Il progetto è pubblico nel branch `linux` di dotwizzy/project-ananke; non sono pubblicate release binarie.
 
 Passaggio operativo: Fedora è installata e la prima raccolta reale è stata ricevuta e analizzata in [docs/FEDORA-BASELINE-20261110.md](docs/FEDORA-BASELINE-20261110.md). Prossimo collaudo: pacchetti base/NVIDIA/Steam a fasi e secondo report. Non presumere accesso remoto al PC Linux dalla chat aperta sul telefono.
 
@@ -30,7 +30,7 @@ Hardware rilevato in Windows:
 | Sospensione | Windows espone S0 Low Power Idle e ibernazione; S3 non disponibile. Gli stati Linux vanno rilevati dal sistema Linux |
 
 Repository di riferimento: https://github.com/dotwizzy/project-ananke-legionlaptop.
-La copia locale è `C:/Users/gianl/Documents/anankerepo/project-ananke-legionlaptop`, branch `feat/color-sound`, commit `38838b8c629c714128f49127a6b2b9c3447b821d`, senza modifiche locali rilevate. Il main remoto consultato termina a `416eb9bffee85120c25ddc4cffbe808735f7a205`: includere i tre commit successivi del branch locale.
+La copia locale è `(copia locale su Windows)`, branch `feat/color-sound`, commit `38838b8c629c714128f49127a6b2b9c3447b821d`, senza modifiche locali rilevate. Il main remoto consultato termina a `416eb9bffee85120c25ddc4cffbe808735f7a205`: includere i tre commit successivi del branch locale.
 
 Fonti Ananke prioritarie: `docs/hardware-83M0.md`, implementazioni in `src`, test e report salvati. Questi ultimi sono prove storiche Windows, non una certificazione Linux. Il README parla di 19 verifiche hardware, mentre `docs/verify-output.txt` registra 14 passate e una saltata: riportare sempre quale prova è stata realmente eseguita. Risolvere eventuali discrepanze tra documenti, codice e firmware con nuove letture e misure.
 

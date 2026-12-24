@@ -2,8 +2,7 @@ Name:           ananke-linux
 Version:        0.1.0
 Release:        39%{?dist}
 Summary:        Ananke Linux diagnostic preview for Lenovo Legion
-# Private local package. No public redistribution license has been selected.
-License:        LicenseRef-Proprietary
+License:        GPL-3.0-or-later
 Source0:        %{name}-%{version}.tar.gz
 BuildRequires:  gcc-c++
 BuildRequires:  cmake
@@ -54,7 +53,7 @@ ctest --test-dir %{_vpath_builddir} --output-on-failure
 
 %files
 %doc README.md PLAN.md docs/POSTINSTALL.md docs/STATUS.md docs/PROVENANCE.md docs/HARDWARE_SERVICE.md
-%license NOTICE.md
+%license LICENSE NOTICE.md
 %{_bindir}/ananke-cli
 %{_bindir}/ananke-linux
 %{_datadir}/applications/io.github.dotwizzy.AnankeLinux.desktop
