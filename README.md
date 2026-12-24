@@ -45,7 +45,7 @@ two rules:
 | | |
 |---|---|
 | **Built and tested on** | Lenovo Legion 5 15AHP10, type **83M0**: Ryzen 7 260, Radeon 780M, RTX 5060 Laptop, OLED panel, BIOS RGCN36WW |
-| **System** | CachyOS with KDE Plasma on Wayland. Earlier releases ran on Fedora 45 KDE |
+| **System** | Used daily on CachyOS with KDE Plasma on Wayland; earlier releases ran on Fedora 45 KDE. Other systems were tried only in containers: see [What it needs](#-what-it-needs) |
 | **Other Legions** | Not tested. Start with `--demo`, then `ananke-cli --probe`, which only reads |
 | **Status** | 0.1.0, a preview. What is proven and what is not is in [STATUS](docs/STATUS.md) |
 
@@ -72,56 +72,94 @@ two rules:
 <img src="docs/screenshots/keyboard.png" width="430" alt="Keyboard page, demo mode">
 </div>
 
-## 🚀 Try it
+## 📦 What it needs
 
-No packages are published yet, so you build it yourself. `--demo` touches no
-hardware.
+| | What | Without it |
+|---|---|---|
+| **Required** | A 64-bit Linux system with Qt **6.5** or newer, D-Bus and polkit. systemd is not needed | The installer stops and says so |
+| For profiles and limits | Linux **6.17** or newer, with the `lenovo-wmi-gamezone` and `lenovo-wmi-other` drivers | Shown as unavailable |
+| For the fans | Linux **7.0** or newer | Shown as unavailable |
+| For screen, HDR and touchpad | KDE Plasma on **Wayland**, as in Kubuntu or Fedora KDE | Shown as unavailable |
+
+The installer recognises your system or, if it does not know the name, its
+package manager. It finds what is missing and asks before installing it.
+
+| System | How Ananke is installed | Tested |
+|---|---|---|
+| **Ubuntu** 26.04 and relatives: Kubuntu, Mint, Pop!_OS, KDE neon | `.deb` package | Ubuntu 26.04 ¹ |
+| **Fedora** 45 and relatives: Nobara | RPM package | Fedora 45 ¹ |
+| **Arch** and relatives: CachyOS, EndeavourOS, Manjaro | pacman package | CachyOS on the real laptop, Arch ¹ |
+| **openSUSE** Tumbleweed | File by file, with a list to undo it | In a container ¹ |
+| **Void** | File by file, with a list to undo it | In a container ¹ |
+| **Alpine** | File by file, with a list to undo it | In a container ¹ |
+| **Gentoo** with a KDE Plasma profile | File by file, with a list to undo it | In a container ¹ |
+| **Fedora Atomic**: Bazzite, Silverblue, Kinoite | Layered RPM, built in a temporary Fedora container | Not on a real system yet |
+| Anything else | File by file, after you install the packages it names | No |
+| Debian and systems based on it, NixOS, Guix, SteamOS | Not supported | |
+
+<sub>¹ In a container: building, the project's tests, installing, opening the
+demo and removing. That says nothing about the hardware controls, which are
+tried only on CachyOS.</sub>
+
+A relative works when its base is recent enough. Ubuntu 24.04 is not: it has
+Qt 6.4.
+
+<details>
+<summary><b>The packages, system by system</b></summary>
+
+| | To run it | To build it | Optional |
+|---|---|---|---|
+| **Ubuntu** | `qt6-wayland` `qt6-svg-plugins` `qml6-module-org-kde-layershell`, the `qml6-module-qtquick` family, `dbus` `systemd` `polkitd` `pkexec` `pulseaudio-utils` `wireplumber` `upower` | `build-essential` `debhelper` `cmake` `ninja-build` `qt6-base-dev` `qt6-declarative-dev` `python3` `dbus-daemon` | `libkscreen-bin` `power-profiles-daemon` `easyeffects` |
+| **Fedora** | `qt6-qtdeclarative` `qt6-qtsvg` `layer-shell-qt` `polkit` `pulseaudio-utils` `wireplumber` `upower` | `rpm-build` `gcc-c++` `cmake` `ninja-build` `qt6-qtbase-devel` `qt6-qtdeclarative-devel` `python3` `dbus-daemon` `systemd` `systemd-rpm-macros` | `libkscreen` `easyeffects` |
+| **Arch** | `qt6-base` `qt6-declarative` `qt6-svg` `layer-shell-qt` `polkit` `libpulse` `wireplumber` `upower` `power-profiles-daemon` `systemd` `dbus` | `base-devel` `cmake` `ninja` `python` | `kscreen` `easyeffects` `lsp-plugins-lv2` |
+| **openSUSE** | `qt6-declarative-imports` `qt6-wayland` `libQt6Svg6` `layer-shell-qt6-imports` `polkit` `pulseaudio-utils` `wireplumber` `upower` | `gcc-c++` `cmake` `ninja` `qt6-base-devel` `qt6-declarative-devel` `python3` `dbus-1-daemon` | `libkscreen6-plugin` `easyeffects` |
+| **Void** | `qt6-base` `qt6-declarative` `qt6-svg` `qt6-wayland` `layer-shell-qt` `dbus` `polkit` `pulseaudio-utils` `wireplumber` `upower` `power-profiles-daemon` | `base-devel` `cmake` `ninja` `qt6-base-devel` `qt6-declarative-devel` `python3` | `libkscreen` `easyeffects` |
+| **Alpine** | `qt6-qtbase` `qt6-qtdeclarative` `qt6-qtsvg` `qt6-qtwayland` `layer-shell-qt` `dbus` `polkit` `pulseaudio-utils` `wireplumber` `upower` `power-profiles-daemon` | `build-base` `cmake` `samurai` `qt6-qtbase-dev` `qt6-qtdeclarative-dev` `python3` | `libkscreen` `easyeffects` |
+| **Gentoo** | `dev-qt/qtbase` `dev-qt/qtdeclarative` `dev-qt/qtsvg` `kde-plasma/layer-shell-qt` `sys-apps/dbus` `sys-auth/polkit` `media-libs/libpulse` `media-video/wireplumber` `sys-power/upower` `sys-power/power-profiles-daemon` | `dev-build/cmake` `dev-build/ninja` `dev-lang/python` | `kde-plasma/libkscreen` `media-sound/easyeffects` |
+
+The lists the installer uses are in the package files for
+[Ubuntu](packaging/debian/control), [Fedora](packaging/ananke-linux.spec)
+and [Arch](packaging/arch/PKGBUILD), and in
+[install.sh](install.sh) for the others.
+
+</details>
+
+## 🚀 Install
 
 ```bash
 git clone -b linux https://github.com/dotwizzy/project-ananke ananke-linux
 cd ananke-linux
+./install.sh --check          # only lists what is missing
+./install.sh                  # asks, installs it, builds and installs Ananke
 ```
 
-<details open>
-<summary><b>CachyOS / Arch</b></summary>
+Run it as your normal user: it asks for administrator rights only to install,
+and any answer but yes changes nothing. Add `--with-optional` to be offered the
+optional programs too, and use `./install.sh --remove` to take Ananke away
+again. It needs `bash`, which Alpine does not have by default.
+
+To look around first without touching any hardware, open `ananke-linux --demo`.
+
+<details>
+<summary><b>Building it by hand</b></summary>
+
+With the build packages above installed:
 
 ```bash
-sudo pacman -S --needed base-devel cmake ninja qt6-base qt6-declarative layer-shell-qt
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build && ctest --test-dir build --output-on-failure
 ./build/ananke-linux --demo
 ```
 
-To install it, with the services that change hardware settings:
+Only the package, without installing it:
 
-```bash
-cd packaging/arch && makepkg -si
-```
+- **Arch / CachyOS**: `cd packaging/arch && makepkg`
+- **Fedora**: `packaging/build-rpm.sh`, which leaves it in `artifacts/`
+- **Ubuntu**: `packaging/build-deb.sh`, which leaves it in `artifacts/`
 
-The PKGBUILD builds this folder as it is and downloads no sources.
-
-</details>
-
-<details>
-<summary><b>Fedora 45 KDE</b></summary>
-
-```bash
-sudo dnf install gcc-c++ cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel \
-                 layer-shell-qt python3 dbus-daemon systemd systemd-rpm-macros polkit
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
-cmake --build build && ctest --test-dir build --output-on-failure
-```
-
-As an RPM:
-
-```bash
-python3 tools/package_source.py
-sudo dnf install rpm-build
-rpmbuild -tb artifacts/ananke-linux-0.1.0.tar.gz
-```
-
-`scripts/postinstall.sh` can also prepare a fresh Fedora with Steam and the
-NVIDIA driver. Read [POSTINSTALL](docs/POSTINSTALL.md) before using `--apply`.
+On Fedora, `scripts/postinstall.sh` can also prepare a fresh system with Steam
+and the NVIDIA driver. Read [POSTINSTALL](docs/POSTINSTALL.md) before using
+`--apply`.
 
 </details>
 

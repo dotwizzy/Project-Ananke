@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    systemctl reload dbus.service 2>/dev/null || true
+    # Only a service left running by the previous version needs a restart.
+    for unit in ananke-hardware.service ananke-spectrum.service; do
+        systemctl try-restart "$unit" || true
+    done
+fi
+#DEBHELPER#
+exit 0

@@ -7,3 +7,5 @@ __pycache__/
 *.rpm
 *.tar.gz
 *.user
+*.deb
+/ananke-build.log

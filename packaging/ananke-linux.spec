@@ -1,7 +1,7 @@
 Name:           ananke-linux
 Version:        0.1.0
-Release:        39%{?dist}
-Summary:        Ananke Linux diagnostic preview for Lenovo Legion
+Release:        43%{?dist}
+Summary:        Control panel for the Lenovo Legion 5 15AHP10 (83M0)
 License:        GPL-3.0-or-later
 Source0:        %{name}-%{version}.tar.gz
 BuildRequires:  gcc-c++
@@ -16,6 +16,7 @@ BuildRequires:  systemd
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  polkit
 Requires:       qt6-qtdeclarative
+Requires:       qt6-qtsvg
 Requires:       layer-shell-qt
 Recommends:     libkscreen
 Requires:       polkit
@@ -70,6 +71,12 @@ ctest --test-dir %{_vpath_builddir} --output-on-failure
 %{_datadir}/polkit-1/actions/io.github.dotwizzy.ananke-linux.policy
 
 %changelog
+* Thu Dec 24 2026 Ananke Linux maintainers - 0.1.0-43
+- Require qt6-qtsvg, which draws the icons.
+- Check the backlight after HDR is turned off and offer the desktop white
+  level used in HDR.
+- Ship CREDITS and the GPL-3.0-or-later licence.
+
 * Sun Nov 15 2026 Ananke Linux maintainers - 0.1.0-39
 - Release the graphics context, scene caches and free heap when the window
   goes back to the tray, instead of keeping the largest size reached.

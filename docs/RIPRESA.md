@@ -5,6 +5,9 @@ quando avrà più disponibilità d'uso. Non considerare terminato il porting.
 
 ## Stato corrente
 
+- Release 43 (24 dicembre 2026), branch locale `pacchetti-distro`:
+  installer universale `install.sh`, pacchetti per Ubuntu, Fedora e Arch.
+  Debian esclusa per scelta. Dettagli in fondo a STATUS.md.
 - Release 42 (24 dicembre 2026), branch `cachyos-tuning`: spegnimento HDR
   verificato, bianco del desktop in HDR, `scripts/cachyos-tune.sh`, README,
   crediti e disclaimer. Dettagli e prove mancanti in fondo a STATUS.md.

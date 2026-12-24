@@ -1347,3 +1347,36 @@ Verificato:
 Da fare: provare interruttore HDR e bianco del desktop dalla GUI sul
 pannello vero; `--apply` e `--restore` dello script sul sistema reale.
 L'audio non è cambiato in questa release.
+
+## Installer universale e pacchetti — 24 dicembre 2026
+
+Branch locale `pacchetti-distro`, pacchetto 0.1.0-43.
+
+- `install.sh` riconosce il sistema da os-release o, se il nome è ignoto,
+  dal gestore di pacchetti. Elenca cosa manca e chiede prima di agire.
+  `--check` non cambia nulla, `--remove` disinstalla.
+- Ubuntu, Fedora e Arch ricevono un pacchetto vero, con le dipendenze lette
+  dai file del pacchetto stesso (`packaging/debian`, spec, PKGBUILD).
+- openSUSE, Void, Alpine, Gentoo e sistemi ignoti: installazione file per
+  file con elenco in `/usr/share/ananke-linux/installed-files`. Un file già
+  presente e non nell'elenco blocca l'installazione; la rimozione tocca solo
+  percorsi di Ananke sotto /usr.
+- Fedora Atomic (Bazzite, Silverblue): RPM costruito in un container Fedora
+  e aggiunto con rpm-ostree. Verificata solo la costruzione.
+- Esclusi: Debian e derivate dirette, NixOS, Guix, SteamOS e gli altri
+  sistemi in sola lettura.
+- `qml/Main.qml` usava `long` come nome di parametro, che il compilatore QML
+  di Qt 6.10 e precedenti rifiuta. `malloc_trim` solo con glibc.
+- systemd non è necessario: su Void e Alpine D-Bus avvia i servizi da solo,
+  ma senza le restrizioni che systemd applica alle due unità.
+
+Verificato in container, con hardware assente:
+- Ubuntu 26.04, Fedora 45, Arch: installer, seconda esecuzione, `--remove`;
+  pacchetto in un sistema pulito con le sole dipendenze obbligatorie, demo
+  su tre pagine, unità systemd, reinstallazione e rimozione senza residui.
+- openSUSE Tumbleweed, Void, Alpine, Gentoo (profilo Plasma): installazione, demo, servizi avviati
+  dal bus di sistema, file altrui non sovrascritti, rimozione pulita.
+- Test 13/13 CTest e 42/42 Python sul Legion.
+
+Non verificato: comandi hardware su sistemi diversi da CachyOS, sessione
+Plasma reale sulle altre distro, installazione su Fedora Atomic.
