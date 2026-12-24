@@ -86,6 +86,33 @@ code, so the next person does not have to rediscover it.
 
 ---
 
+## Lenovo's factory colour profiles
+
+The request that fetches a machine's factory calibration,
+`supportapi.lenovo.com/ColorCalibration/GetFileBySn?sn=1S<model><serial>`,
+is the one X-Rite Color Assistant makes. It was written down in Lenovo Legion
+Toolkit's issue 1480. The profiles are Lenovo's own, downloaded to the machine
+they were measured on.
+
+<https://github.com/BartoszCichecki/LenovoLegionToolkit/issues/1480>
+
+## Equalizer APO
+
+The equaliser engine, by Jonas Thedering, under GPL-2.0. Ananke does not
+bundle it: it downloads the official 1.4.2 installer from SourceForge, runs
+it, and writes its filters to `ananke.txt` in Equalizer APO's config folder.
+How it records its devices (`HKLM\SOFTWARE\EqualizerAPO\Child APOs`) and the
+`Device:` command come from its source and its configuration reference.
+
+<https://sourceforge.net/projects/equalizerapo/>
+
+## Microsoft's display calibration pipeline
+
+The MHC2 tag and the `ColorProfile*` association APIs.
+
+<https://learn.microsoft.com/en-us/windows/win32/wcs/display-calibration-mhc>
+
+---
 # Inherited from the OMEN edition
 
 Everything below was true of the original and is kept because the program is

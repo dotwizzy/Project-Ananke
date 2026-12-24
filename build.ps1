@@ -40,7 +40,7 @@ New-Item -ItemType Directory -Force (Join-Path $dist 'resources\icons') | Out-Nu
 # The order of the sources does not matter to csc, but keeping it stable makes
 # the error messages readable.
 $sources = 'Version', 'Resources', 'Startup', 'Hardware', 'Radeon', 'PowerMeter', 'SystemTools', 'FnKeys', 'Automation', 'ThermalGuard', 'SystemTheme', 'Theme',
-           'Controls', 'Pixel', 'HudOverlay', 'FanCurveEditor', 'SpectrumKeyboard', 'LightingLibrary', 'EffectGrid', 'RadeonPage', 'AboutWindow',
+           'Controls', 'Pixel', 'HudOverlay', 'FanCurveEditor', 'SpectrumKeyboard', 'LightingLibrary', 'EffectGrid', 'RadeonPage', 'ColorTools', 'SoundTools', 'ColorSoundPage', 'AboutWindow',
            'Tray', 'MainWindow', 'Program' |
            ForEach-Object { Join-Path $root "src\$_.cs" }
 
@@ -51,7 +51,8 @@ $icon = Join-Path $root 'resources\ananke.ico'
 $arguments = @('/nologo', '/target:winexe', '/optimize+', "/out:$exe", "/win32icon:$icon",
                '/reference:System.dll', '/reference:System.Drawing.dll',
                '/reference:System.Windows.Forms.dll', '/reference:System.Management.dll',
-               '/reference:System.Core.dll', '/reference:System.ServiceProcess.dll') + $sources
+               '/reference:System.Core.dll', '/reference:System.ServiceProcess.dll',
+               '/reference:System.IO.Compression.dll') + $sources
 & $csc $arguments
 if ($LASTEXITCODE -ne 0) { Write-Host 'BUILD FAILED' -ForegroundColor Red; exit 1 }
 

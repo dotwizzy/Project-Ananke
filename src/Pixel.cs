@@ -241,6 +241,10 @@ static class Icons
                     using (GraphicsPath m = PixelUi.Rounded(new RectangleF(3, 4, 18, 12), 2)) g.DrawPath(p, m);
                     g.DrawLine(p, 8, 20, 16, 20); g.DrawLine(p, 12, 16, 12, 20);
                     break;
+                case "sound":
+                    g.DrawLine(p, 4, 10, 4, 14); g.DrawLine(p, 8, 6, 8, 18); g.DrawLine(p, 12, 9, 12, 15);
+                    g.DrawLine(p, 16, 4, 16, 20); g.DrawLine(p, 20, 8, 20, 16);
+                    break;
                 case "chip":
                     using (GraphicsPath c = PixelUi.Rounded(new RectangleF(6, 6, 12, 12), 2)) g.DrawPath(p, c);
                     foreach (float v in new float[] { 9, 12, 15 })

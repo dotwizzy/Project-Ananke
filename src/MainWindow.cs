@@ -44,6 +44,7 @@ class MainWindow : Form
     NavItem navAbout;
     Surface pageHome, pagePerf, pageCool, pageKeys, pageGpu, pageSystem, pageApps;
     RadeonPage pageRadeon;
+    ColourSoundPage pageColour;
     Surface[] pages = new Surface[0];
     Timer clock, safetyClock, autoClock;
 
@@ -217,7 +218,7 @@ class MainWindow : Form
         KeyPreview = true;
         KeyDown += delegate(object s, KeyEventArgs e)
         {
-            if (e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D8)
+            if (e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D9)
             { ShowPage(e.KeyCode - Keys.D1); e.Handled = true; }
         };
 
@@ -238,7 +239,8 @@ class MainWindow : Form
         pageSystem = BuildSystem();
         pageApps = BuildApps();
         pageRadeon = new RadeonPage(Osd);
-        pages = new Surface[] { pageHome, pagePerf, pageCool, pageKeys, pageGpu, pageRadeon, pageSystem, pageApps };
+        pageColour = new ColourSoundPage(Osd);
+        pages = new Surface[] { pageHome, pagePerf, pageCool, pageKeys, pageGpu, pageColour, pageRadeon, pageSystem, pageApps };
         foreach (Surface p in pages) Controls.Add(p);
         Controls.Add(navPanel);
         ShowPage(0);
@@ -318,16 +320,17 @@ class MainWindow : Form
         if (km != null) km.Zoom = zoom;
     }
 
-    static readonly string[] PAGE_GLYPHS = { "home", "bolt", "fan", "keyboard", "monitor", "gpu", "chip", "list" };
-    static readonly string[] PAGE_TITLES = { "Overview", "Performance", "Fans", "Keyboard", "Display & battery", "Radeon", "System", "Apps" };
+    static readonly string[] PAGE_GLYPHS = { "home", "bolt", "fan", "keyboard", "monitor", "sound", "gpu", "chip", "list" };
+    static readonly string[] PAGE_TITLES = { "Overview", "Performance", "Fans", "Keyboard", "Display & battery", "Colour & sound", "Radeon", "System", "Apps" };
     static readonly string[] PAGE_NOTES =
     {
         "--", "Profiles and power limits", "Curve, full speed, cleaning", "Lighting slots and locks",
-        "Refresh rate, graphics, charge", "Adrenalin: games, screen, quality", "Power mode, automation, disks", "Startup and GPU apps"
+        "Refresh rate, graphics, charge", "Calibration, HDR, equaliser", "Adrenalin: games, screen, quality",
+        "Power mode, automation, disks", "Startup and GPU apps"
     };
     // Each page keeps its own colour in the navigation, as the Pixel settings
     // do; the overview takes the accent itself.
-    static readonly double[] PAGE_HUES = { -1, 95, 185, 330, 60, 15, 280, 140 };
+    static readonly double[] PAGE_HUES = { -1, 95, 185, 330, 60, 235, 15, 280, 140 };
 
     void BuildNavigation()
     {
@@ -398,10 +401,11 @@ class MainWindow : Form
                 DescribeProfile(now);
             }
         }
-        // The Radeon page (5) reads itself whenever it comes on screen,
-        // including when the window comes back from the tray.
-        if (index == 6) LoadSystem();
-        if (index == 7) LoadApps();
+        // The colour and sound page (5) and the Radeon page (6) read
+        // themselves whenever they come on screen, including when the window
+        // comes back from the tray.
+        if (index == 7) LoadSystem();
+        if (index == 8) LoadApps();
     }
 
     // ------------------------------------------------------------ overview
@@ -826,6 +830,7 @@ class MainWindow : Form
         ArrangeSystem(S, s, pw, ph);
         ArrangeApps(S, s, pw, ph);
         pageRadeon.Arrange(S, s, pw, ph);
+        pageColour.Arrange(S, s, pw, ph);
     }
 
     void ArrangeHome(Func<float, int> S, float z, int W, int H)
@@ -1888,7 +1893,7 @@ class MainWindow : Form
         bool keyboard = currentPage == 3 || home;
         bool graphics = currentPage == 4 || home;
         bool cooling = currentPage == 2 || home;
-        bool system = currentPage == 6;
+        bool system = currentPage == 7;
         bool panel = quickPanel != null && quickPanel.Visible;
         keyboard |= panel; graphics |= panel; cooling |= panel;
 
