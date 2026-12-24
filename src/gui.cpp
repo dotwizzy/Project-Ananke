@@ -131,7 +131,9 @@ int main(int argc,char** argv) {
         if (anyVisible()) return;
         if (auto* scene = qobject_cast<QQuickWindow*>(window)) scene->releaseResources();
         engine.collectGarbage();
+#ifdef __GLIBC__   // musl, as in Alpine, has no such call
         malloc_trim(0);
+#endif
     });
     const auto updateMonitoring = [&] {
         const bool mainVisible = window->isVisible() && window->visibility() != QWindow::Minimized;

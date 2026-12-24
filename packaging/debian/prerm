@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl stop ananke-hardware.service ananke-spectrum.service || true
+fi
+#DEBHELPER#
+exit 0

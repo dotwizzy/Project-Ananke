@@ -3,15 +3,16 @@ import gzip
 import hashlib
 import io
 from pathlib import Path
+import sys
 import tarfile
 
 root = Path(__file__).resolve().parents[1]
 name = "ananke-linux-0.1.0"
-files = [root / p for p in ["CMakeLists.txt", "README.md", "PLAN.md", "NOTICE.md", "CREDITS.md", "LICENSE"]]
+files = [root / p for p in ["CMakeLists.txt", "install.sh", "README.md", "PLAN.md", "NOTICE.md", "CREDITS.md", "LICENSE"]]
 for folder in ["include", "src", "qml", "scripts", "packaging", "docs", "tests", "tools"]:
     files.extend(p for p in (root / folder).rglob("*")
                  if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc")
-out = root / "artifacts"
+out = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root / "artifacts"
 out.mkdir(exist_ok=True)
 archive = out / f"{name}.tar.gz"
 with archive.open("wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", filename="", mtime=0) as zipped:

@@ -4,12 +4,12 @@
 # included; nothing is downloaded.
 pkgname=ananke-linux
 pkgver=0.1.0
-pkgrel=42
+pkgrel=43
 pkgdesc='Native control panel for the Lenovo Legion 5 15AHP10 (83M0)'
 arch=('x86_64')
 url='https://github.com/dotwizzy/project-ananke-legionlaptop'
 license=('GPL-3.0-or-later')
-depends=('qt6-base' 'qt6-declarative' 'layer-shell-qt' 'polkit' 'libpulse'
+depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'layer-shell-qt' 'polkit' 'libpulse'
          'wireplumber' 'upower' 'power-profiles-daemon' 'systemd' 'dbus')
 makedepends=('cmake' 'ninja' 'python')
 checkdepends=('python')

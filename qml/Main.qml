@@ -101,16 +101,16 @@ ApplicationWindow {
      window.snapshotData.profile === "custom" && window.reading("Alimentazione esterna") === "online"
  // Why the fan overrides are off, so the switches do not just stay grey:
  // the firmware takes fan targets only in Custom, and the service only on mains.
- function fanBlock(long) {
+ function fanBlock(detailed) {
   if (window.isDemo) return ""
-  if (performanceControl.fanMode !== 0) return long ? "Another fan override is running" : "Busy"
-  if (performanceControl.busy) return long ? "Waiting for the hardware service" : "Busy"
-  if (window.snapshotData.profile !== "custom") return long ? "Switch Performance to Custom first" : "Needs Custom"
-  if (window.reading("Alimentazione esterna") !== "online") return long ? "Plug in the charger first" : "Needs charger"
+  if (performanceControl.fanMode !== 0) return detailed ? "Another fan override is running" : "Busy"
+  if (performanceControl.busy) return detailed ? "Waiting for the hardware service" : "Busy"
+  if (window.snapshotData.profile !== "custom") return detailed ? "Switch Performance to Custom first" : "Needs Custom"
+  if (window.reading("Alimentazione esterna") !== "online") return detailed ? "Plug in the charger first" : "Needs charger"
   return ""
  }
- function fanDetail(seconds, long) {
-  const block = fanBlock(long)
+ function fanDetail(seconds, detailed) {
+  const block = fanBlock(detailed)
   return seconds + " s" + (block ? " · " + block : "")
  }
  function useFanMode(mode) {
