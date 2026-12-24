@@ -1,4 +1,5 @@
 #include "display_info.hpp"
+#include "hdr_safety.hpp"
 
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -17,6 +18,28 @@ void expect(bool condition, const char* message) {
 
 QByteArray outputList(const QJsonArray& outputs) {
     return QJsonDocument(QJsonObject{{"outputs", outputs}}).toJson(QJsonDocument::Compact);
+}
+
+void testHdrSafety() {
+    using namespace ananke;
+    const QJsonObject panel{{"name", "eDP-1"}, {"brightness", 0.6}, {"sdr-brightness", 300}};
+    const auto light = readOutputLight(outputList({panel}), "eDP-1");
+    expect(light && light->slider == 0.6 && light->hdrWhite == 300, "Panel light not read");
+    expect(!readOutputLight(outputList({panel}), "HDMI-A-1"), "Light read from another output");
+    expect(!readOutputLight(outputList({panel, panel}), "eDP-1"), "Duplicate output guessed");
+    expect(!readOutputLight("not json", "eDP-1"), "Malformed output accepted");
+    const auto odd = readOutputLight(outputList({QJsonObject{{"name", "eDP-1"}, {"brightness", 7}, {"sdr-brightness", "x"}}}), "eDP-1");
+    expect(odd && odd->slider < 0 && odd->hdrWhite < 0, "Out of range light accepted");
+
+    expect(hdrWhiteAllowed(203) && hdrWhiteAllowed(300) && hdrWhiteAllowed(400), "Offered white refused");
+    expect(!hdrWhiteAllowed(500) && !hdrWhiteAllowed(1015) && !hdrWhiteAllowed(0), "Unsafe white allowed");
+
+    // Read on the Legion: 60% is 302400 of 504000; HDR raises it to 1007524.
+    expect(!backlightStuck(0.6, 302400, 504000), "Restored backlight called stuck");
+    expect(backlightStuck(0.6, 504000, 504000) && backlightStuck(0.6, 1007524, 504000), "Stuck backlight missed");
+    expect(!backlightStuck(1.0, 504000, 504000), "Full slider called stuck");
+    expect(!backlightStuck(-1, 504000, 504000) && !backlightStuck(0.6, -1, 504000) && !backlightStuck(0.6, 1, 0),
+           "Unknown light called stuck");
 }
 
 void testPreview() {
@@ -138,6 +161,7 @@ int main(int argc, char** argv) {
         outputs.removeLast();
         expect(ananke::parseInternalDisplay(outputList(outputs)).isEmpty(), "External-only setup guessed");
         testPreview();
+        testHdrSafety();
         std::cout << "Internal display checks passed\n";
         return 0;
     } catch (const std::exception& error) {

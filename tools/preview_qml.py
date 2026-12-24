@@ -261,6 +261,12 @@ class HdrPreview(QObject):
     def backlightModulation(self): return 0
     @Property(str, constant=True)
     def vrrPolicy(self): return "incapable"
+    @Property(int, constant=True)
+    def hdrWhite(self): return 300
+    @Property("QVariantList", constant=True)
+    def hdrWhiteChoices(self): return [203, 300, 400]
+    @Slot(int)
+    def setHdrWhite(self, nits): pass
     @Property(str, constant=True)
     def colourSource(self): return "sRGB"
     @Property(str, constant=True)

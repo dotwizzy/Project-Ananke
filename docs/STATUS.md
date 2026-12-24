@@ -1319,3 +1319,31 @@ Da fare:
 - Sospensione/ripresa con Spectrum e RTX in D3 su CachyOS; HDMI-A-1 e DP-6
   a caldo.
 - `check_theme.py` e `preview_qml.py` richiedono `pyside6`, non installato.
+
+## CachyOS: HDR, ottimizzazioni e licenza — 24 dicembre 2026
+
+Branch `cachyos-tuning`, pacchetto 0.1.0-42, unito alla versione pubblica
+di `linux` (GPL-3.0-or-later).
+
+- HDR: l'interruttore muove anche il gamut ampio, come quello di KDE. Dopo
+  lo spegnimento Ananke confronta cursore e `actual_brightness`: se il
+  pannello è rimasto al massimo (bug KDE 526345, corretto in KWin 6.8.4)
+  sposta il cursore di due punti e lo rimette; se non basta, lo dice. Con
+  il cursore sopra il 90% il blocco non si distingue e non viene segnalato.
+- Bianco del desktop in HDR: 203, 300 o 400 nit. Altri valori sono
+  rifiutati; i limiti di picco del pannello non vengono toccati. La scelta
+  sostituisce la riga "Auto HDR", che su Linux non aveva una funzione.
+- `scripts/cachyos-tune.sh`: ADIOS, pci-latency, menu Limine e limite degli
+  snapshot, ciascuno a richiesta e annullabile. Gli snapshot eliminati non
+  si recuperano.
+- README e CREDITS nuovi, disclaimer, licenza allineata nel PKGBUILD.
+
+Verificato:
+- HdrControl con un kscreen-doctor finto: ritorno normale, blocco risolto
+  dallo spostamento del cursore, blocco non risolto e segnalato.
+- Script CachyOS in una sandbox con comandi finti: applicazione, seconda
+  esecuzione, ripristino e rifiuti. Sul Legion solo il controllo in lettura.
+
+Da fare: provare interruttore HDR e bianco del desktop dalla GUI sul
+pannello vero; `--apply` e `--restore` dello script sul sistema reale.
+L'audio non è cambiato in questa release.

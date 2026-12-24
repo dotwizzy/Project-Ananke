@@ -4,11 +4,11 @@
 # included; nothing is downloaded.
 pkgname=ananke-linux
 pkgver=0.1.0
-pkgrel=41
+pkgrel=42
 pkgdesc='Native control panel for the Lenovo Legion 5 15AHP10 (83M0)'
 arch=('x86_64')
 url='https://github.com/dotwizzy/project-ananke-legionlaptop'
-license=('LicenseRef-Proprietary')
+license=('GPL-3.0-or-later')
 depends=('qt6-base' 'qt6-declarative' 'layer-shell-qt' 'polkit' 'libpulse'
          'wireplumber' 'upower' 'power-profiles-daemon' 'systemd' 'dbus')
 makedepends=('cmake' 'ninja' 'python')
@@ -41,7 +41,7 @@ check() {
 
 package() {
   DESTDIR="$pkgdir" cmake --install build
-  install -Dm644 "$_tree/NOTICE.md" "$pkgdir/usr/share/licenses/$pkgname/NOTICE.md"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" "$_tree/LICENSE" "$_tree/NOTICE.md"
   install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" \
-    "$_tree/README.md" "$_tree/docs/STATUS.md" "$_tree/docs/HARDWARE_SERVICE.md"
+    "$_tree/README.md" "$_tree/CREDITS.md" "$_tree/docs/STATUS.md" "$_tree/docs/HARDWARE_SERVICE.md"
 }

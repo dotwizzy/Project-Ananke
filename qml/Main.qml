@@ -1897,7 +1897,24 @@ Column {
   actionable: !window.isDemo && !hdrControl.busy && reportedState >= 0 && !displayInfo.changeBusy
   onActivated: hdrControl.toggle()
  }
- ToggleRow { width: parent.width; height: 58; raised: true; heading: "Auto HDR" }
+ Rectangle {
+  width: parent.width; height: 58; radius: 16; color: window.tile
+  Txt { x: 16; y: 8; height: 22; text: "Desktop white in HDR"; font.pixelSize: 13; font.weight: Font.DemiBold }
+  Small {
+   x: 16; y: 31; height: 18; font.pixelSize: 11
+   text: hdrControl.hdrWhite <= 0 ? "Unavailable" : hdrControl.hdrWhite > 400 ? hdrControl.hdrWhite + " nits · high for an OLED" : hdrControl.hdrWhite + " nits · peaks unchanged"
+  }
+  Options {
+   id: hdrWhiteOptions
+   objectName: "hdrWhite"
+   anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+   spacing: 6; buttonWidth: 54; showSelectionMark: false
+   items: hdrControl.hdrWhiteChoices.map(nits => String(nits))
+   selected: hdrControl.hdrWhiteChoices.indexOf(hdrControl.hdrWhite)
+   interactive: !window.isDemo && !hdrControl.busy && hdrControl.state >= 0 && hdrControl.hdrWhite > 0 && !displayInfo.changeBusy
+   onChosen: index => hdrControl.setHdrWhite(hdrControl.hdrWhiteChoices[index])
+  }
+ }
 }
 Row {
  x: 12; y: 192; width: parent.width-24; spacing: 8
