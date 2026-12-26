@@ -1,0 +1,80 @@
+# Elimina i vecchi artefatti di Actions. Le release e i file allegati alle
+# release sono separati e non vengono mai toccati.
+name: Cleanup artifacts
+
+on:
+  schedule:
+    # Ogni lunedi alle 04:17 UTC. L'esecuzione programmata elimina davvero.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: only list what would be deleted"
+        type: boolean
+        default: true
+
+permissions:
+  actions: write
+  contents: read # read: elenca i tag, per riconoscere le build di release
+
+concurrency:
+  group: cleanup-artifacts
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Delete artifacts older than 7 days
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAX_AGE_DAYS: "7"
+          # Solo l'avvio manuale puo essere una prova, e lo e se non si toglie la spunta.
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          cutoff=$(date -u -d "$MAX_AGE_DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)
+          echo "Repository: $GITHUB_REPOSITORY | cutoff: $cutoff | dry run: $DRY_RUN"
+
+          # Legge tutto prima di eliminare: se una chiamata fallisce, il job si ferma qui.
+          work=$(mktemp -d)
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" \
+            --jq '.[].commit.sha' > "$work/tags"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq '.artifacts[]' > "$work/artifacts"
+
+          # Un artefatto appartiene a una release se nasce da un commit con un tag.
+          # Se il commit non e noto non si puo verificare, quindi resta.
+          jq -r --arg cutoff "$cutoff" --rawfile tags "$work/tags" '
+            ($tags | split("\n") | map(select(. != ""))) as $released
+            | select((.expired | not) and .created_at < $cutoff)
+            | (.workflow_run.head_sha // "") as $sha
+            | (if $sha == "" or ($released | index($sha)) then "keep" else "delete" end) as $action
+            | [$action, .id, .created_at, .size_in_bytes, .name] | @tsv
+          ' "$work/artifacts" | sort -t "$(printf '\t')" -k1,1 -k3,3 > "$work/plan"
+
+          deleted=0 kept=0 failed=0 bytes=0
+          while IFS=$'\t' read -r action id created size name; do
+            line=$(printf 'id=%s  created=%s  size=%s MB  name=%s' "$id" "$created" \
+              "$(awk -v b="$size" 'BEGIN { printf "%.1f", b / 1e6 }')" "$name")
+            if [ "$action" = keep ]; then
+              echo "KEPT (release)  $line"
+              kept=$((kept + 1))
+              continue
+            elif [ "$DRY_RUN" != false ]; then
+              echo "WOULD DELETE  $line"
+            elif gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" < /dev/null; then
+              echo "DELETED  $line"
+            else
+              echo "::warning::FAILED  $line"
+              failed=$((failed + 1))
+              continue
+            fi
+            deleted=$((deleted + 1))
+            bytes=$((bytes + size))
+          done < "$work/plan"
+
+          verb=$([ "$DRY_RUN" = false ] && echo "Deleted" || echo "Would delete")
+          echo "$verb $deleted artifacts, $((bytes / 1000000)) MB. Kept for releases: $kept. Failed: $failed." \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$failed" -eq 0 ]

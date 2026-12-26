@@ -47,4 +47,5 @@ jobs:
         with:
           name: Ananke-Setup
           path: dist/Ananke-Setup.exe
+          retention-days: 7
           if-no-files-found: error
